@@ -1,0 +1,302 @@
+{
+  "00 Meta/Bug Log.md": {
+    "mtime": 1796275674.366521,
+    "seen": 1796275741.992446,
+    "ast_hash": "12cd4104cf7b9716ebe61ea6d679c2d0",
+    "semantic_hash": ""
+  },
+  "00 Meta/Changelog.md": {
+    "mtime": 1796275674.353862,
+    "seen": 1796275741.9924543,
+    "ast_hash": "b61a0243a0fbc1f357fa28a9dbf893f4",
+    "semantic_hash": ""
+  },
+  "00 Meta/Design Decisions.md": {
+    "mtime": 1796275674.382834,
+    "seen": 1796275741.9924588,
+    "ast_hash": "8880f61969a0cd61c16ddfa9256475f7",
+    "semantic_hash": ""
+  },
+  "00 Meta/House Rules.md": {
+    "mtime": 1796275674.542223,
+    "seen": 1796275741.9924612,
+    "ast_hash": "8555cbdc896d3e5426f39c41fc3c0bd4",
+    "semantic_hash": ""
+  },
+  "00 Meta/Open Work.md": {
+    "mtime": 1796275674.543114,
+    "seen": 1796275741.992463,
+    "ast_hash": "f041ab390adbc926776b4a4c1312fef3",
+    "semantic_hash": ""
+  },
+  "01 Campaign and Fronts/Area System.md": {
+    "mtime": 1796275674.542737,
+    "seen": 1796275741.9924648,
+    "ast_hash": "d704fd6d65a4b0da0ee64831cb49e9ee",
+    "semantic_hash": ""
+  },
+  "01 Campaign and Fronts/Battlefield Events.md": {
+    "mtime": 1796275674.568326,
+    "seen": 1796275741.992467,
+    "ast_hash": "9add6c25e730a25200bfaa3192e850f9",
+    "semantic_hash": ""
+  },
+  "01 Campaign and Fronts/Campaign Overview.md": {
+    "mtime": 1796275674.712818,
+    "seen": 1796275741.9924686,
+    "ast_hash": "d7055f521ffe2e57bfd3b81e05a7b9cd",
+    "semantic_hash": ""
+  },
+  "01 Campaign and Fronts/Japan Campaign.md": {
+    "mtime": 1796275674.71827,
+    "seen": 1796275741.9924705,
+    "ast_hash": "e8483fbb2e4aa08fc92a6fa49ae3daf9",
+    "semantic_hash": ""
+  },
+  "01 Campaign and Fronts/UK Campaign.md": {
+    "mtime": 1796275674.735979,
+    "seen": 1796275741.9924724,
+    "ast_hash": "30c80a94f4ff2af0512a2641e3d0fcb0",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Armour and Penetration.md": {
+    "mtime": 1796275674.774554,
+    "seen": 1796275741.992474,
+    "ast_hash": "5f49ee1fb83001477145b0cc297ddb70",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Crew.md": {
+    "mtime": 1796275674.897117,
+    "seen": 1796275741.9924762,
+    "ast_hash": "bfc4979769a23afd5abdfba17cd48e2f",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Damage Modules.md": {
+    "mtime": 1796275674.894137,
+    "seen": 1796275741.992478,
+    "ast_hash": "91c46d7655a4b65d48781a0d036f2d95",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Rarity and Crates.md": {
+    "mtime": 1796275674.937484,
+    "seen": 1796275741.9924798,
+    "ast_hash": "c5b43f2e77cadf8371118950a5ff7a4d",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Running Gear.md": {
+    "mtime": 1796275674.964467,
+    "seen": 1796275741.9924812,
+    "ast_hash": "57a7bdbeba377e9669a24b731c27d97e",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Tank Catalog.md": {
+    "mtime": 1796275675.069869,
+    "seen": 1796275741.9924831,
+    "ast_hash": "6a15badd80496f1e84dd95bf13274928",
+    "semantic_hash": ""
+  },
+  "02 Tanks/Turret and Gun Rig.md": {
+    "mtime": 1796275675.092693,
+    "seen": 1796275741.9924848,
+    "ast_hash": "8a43697c87d787c3f4947de1e432de6d",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Air War and Fighters.md": {
+    "mtime": 1796275675.114667,
+    "seen": 1796275741.992487,
+    "ast_hash": "89cbfa56969dccf706a3a50238e573ce",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Destruction.md": {
+    "mtime": 1796275675.160031,
+    "seen": 1796275741.9924884,
+    "ast_hash": "aeb06f76703399cdaf8ad42e4b1b1b33",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Enemy Armour.md": {
+    "mtime": 1796275675.247116,
+    "seen": 1796275741.9924903,
+    "ast_hash": "72c06286029084628d289da87a41907e",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Enemy Infantry.md": {
+    "mtime": 1796275675.315464,
+    "seen": 1796275741.9924917,
+    "ast_hash": "0ca0d88dccdf1ab281f1ac9dcb98101f",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Recovery ARV.md": {
+    "mtime": 1796275675.300507,
+    "seen": 1796275741.9924936,
+    "ast_hash": "40577d3e613e7fecca206997a0793862",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Reinforcements.md": {
+    "mtime": 1796275675.337822,
+    "seen": 1796275741.9924953,
+    "ast_hash": "650877fd9af230323d375aff2776f5bb",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Squad Commands.md": {
+    "mtime": 1796275675.437723,
+    "seen": 1796275741.9924972,
+    "ast_hash": "8784c1d167df097fdcf26ccf2f9a5293",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Support and Manpower.md": {
+    "mtime": 1796275675.546783,
+    "seen": 1796275741.9924986,
+    "ast_hash": "75d87a338e4c15902b083ba41e2d989a",
+    "semantic_hash": ""
+  },
+  "03 Combat and AI/Tank Combat.md": {
+    "mtime": 1796275675.516861,
+    "seen": 1796275741.9925005,
+    "ast_hash": "69d64b380b350e638962034bc20a05bc",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Mastery.md": {
+    "mtime": 1796275675.502638,
+    "seen": 1796275741.9925022,
+    "ast_hash": "e501bdc00aa93bbbdbe8533ffe6fdd0f",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Missions.md": {
+    "mtime": 1796275675.621148,
+    "seen": 1796275741.992504,
+    "ast_hash": "e723ac88b5489fea655825eb9011878d",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Monetisation.md": {
+    "mtime": 1796275675.679585,
+    "seen": 1796275741.9925053,
+    "ast_hash": "a55fcb370ffffa163e5ac819e8103808",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Profiles and Saving.md": {
+    "mtime": 1796275675.715478,
+    "seen": 1796275741.9925072,
+    "ast_hash": "2f8c3f1ce33e3330519c49e4848ccd9d",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Ranks and Rebirth.md": {
+    "mtime": 1796275675.744692,
+    "seen": 1796275741.9925086,
+    "ast_hash": "db51fd00bfe857ae86e8857de88c172d",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Supplies and Economy.md": {
+    "mtime": 1796275675.820872,
+    "seen": 1796275741.9925103,
+    "ast_hash": "18c95354f061b245def1f0a54be4e985",
+    "semantic_hash": ""
+  },
+  "04 Economy and Progression/Upgrades.md": {
+    "mtime": 1796275675.86715,
+    "seen": 1796275741.9925117,
+    "ast_hash": "5f0ab0234178243a41258f7295c85444",
+    "semantic_hash": ""
+  },
+  "05 Crates and Cutscenes/Crate Opening.md": {
+    "mtime": 1796275675.910661,
+    "seen": 1796275741.9925134,
+    "ast_hash": "9e03e51c0ffe21dc6376233e6ee4a528",
+    "semantic_hash": ""
+  },
+  "05 Crates and Cutscenes/Cutscene Battle Engine.md": {
+    "mtime": 1796275675.947503,
+    "seen": 1796275741.992515,
+    "ast_hash": "b1e95e1a5e8c610adaa0877c16f87710",
+    "semantic_hash": ""
+  },
+  "05 Crates and Cutscenes/Cutscene Kit.md": {
+    "mtime": 1796275675.997999,
+    "seen": 1796275741.9925165,
+    "ast_hash": "20592287ad4e8dcdcccbceb00b30394f",
+    "semantic_hash": ""
+  },
+  "05 Crates and Cutscenes/Legendary Cutscenes.md": {
+    "mtime": 1796275676.043279,
+    "seen": 1796275741.9925184,
+    "ast_hash": "7901d48667f84d836880871385975944",
+    "semantic_hash": ""
+  },
+  "06 Client and UI/Day and Night.md": {
+    "mtime": 1796275676.127734,
+    "seen": 1796275741.9925199,
+    "ast_hash": "21bfd210d701764b1491580667ed6c32",
+    "semantic_hash": ""
+  },
+  "06 Client and UI/HQ Menu.md": {
+    "mtime": 1796275676.223032,
+    "seen": 1796275741.9925215,
+    "ast_hash": "2559947a8039d493c8863047eb3598c6",
+    "semantic_hash": ""
+  },
+  "06 Client and UI/Input and Platforms.md": {
+    "mtime": 1796275676.185612,
+    "seen": 1796275741.9925232,
+    "ast_hash": "a669affbec8a8c7e4952e1e3290f2567",
+    "semantic_hash": ""
+  },
+  "06 Client and UI/Tank Driver.md": {
+    "mtime": 1796275676.22475,
+    "seen": 1796275741.992525,
+    "ast_hash": "2e15a9547fa0559fffa9582d3ce09c23",
+    "semantic_hash": ""
+  },
+  "06 Client and UI/Tank FX and Audio.md": {
+    "mtime": 1796275676.315364,
+    "seen": 1796275741.9925265,
+    "ast_hash": "de2115d3dbf4e4fe569761bf1f1b8836",
+    "semantic_hash": ""
+  },
+  "06 Client and UI/Tutorial.md": {
+    "mtime": 1796275676.377124,
+    "seen": 1796275741.9925287,
+    "ast_hash": "8361ac4820ca2bf29a8eee8c955d85ac",
+    "semantic_hash": ""
+  },
+  "07 Maps and World/Map Building Tools.md": {
+    "mtime": 1796275676.397091,
+    "seen": 1796275741.9925318,
+    "ast_hash": "c64e34dd5989e8b0aba4460682c80aa5",
+    "semantic_hash": ""
+  },
+  "08 Server and Sessions/Admin and Live Ops.md": {
+    "mtime": 1796275676.44581,
+    "seen": 1796275741.9925332,
+    "ast_hash": "a8690a205cef53d336c539b5cd0fedb4",
+    "semantic_hash": ""
+  },
+  "08 Server and Sessions/Session Manager.md": {
+    "mtime": 1796275676.50353,
+    "seen": 1796275741.9925382,
+    "ast_hash": "910f4acfaee2850cd748cbb31c1354fa",
+    "semantic_hash": ""
+  },
+  "09 Performance/Performance.md": {
+    "mtime": 1796275676.548922,
+    "seen": 1796275741.99254,
+    "ast_hash": "43bba2e55d2cc6ee01ad4dd49f1655cf",
+    "semantic_hash": ""
+  },
+  "10 Script Index/Script Index.md": {
+    "mtime": 1796275676.589491,
+    "seen": 1796275741.9925416,
+    "ast_hash": "6faa68b714bc21634b50a778c76f8e6d",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1796275684.944317,
+    "seen": 1796275741.9925432,
+    "ast_hash": "cf0f5a1a597ab2c56751bc3bc507d468",
+    "semantic_hash": ""
+  },
+  "Home.md": {
+    "mtime": 1796275674.352312,
+    "seen": 1796275741.9925451,
+    "ast_hash": "d95d10e4c90f0356948b5e98fca7ab41",
+    "semantic_hash": ""
+  }
+}

@@ -1,0 +1,2578 @@
+{
+ "scripts": [
+  {
+   "path": "ReplicatedFirst.LoadingScreen",
+   "kb": 15,
+   "what": "Field-dossier loading screen while the battle is made ready",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "ReplicatedFirst.TankSketches",
+   "kb": 10,
+   "what": "Side-on pencil outlines of the tank models (loading screen)",
+   "notes": []
+  },
+  {
+   "path": "RS.CollapsePose",
+   "kb": 2,
+   "what": "How the pieces of a collapsing building move (server final pose, clients animate)",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "RS.Credits",
+   "kb": 10,
+   "what": "Credits for other people's models (Settings > Credits; CC-BY)",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "RS.Squads.AnimClips",
+   "kb": 145,
+   "what": "Soldier keyframed animations baked from Blender (R15, IK)",
+   "notes": [
+    "Enemy Infantry"
+   ]
+  },
+  {
+   "path": "RS.Squads.AreaDefs",
+   "kb": 21,
+   "what": "The campaign in order: areas, factions, platoon issue, enemy armour",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "RS.Squads.AudioMix",
+   "kb": 2,
+   "what": "Sound mixer behind Settings (master + per-category)",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "RS.Squads.AutoConfig",
+   "kb": 1,
+   "what": "Who gets AUTO mode (group / pass / everyone)",
+   "notes": [
+    "Monetisation"
+   ]
+  },
+  {
+   "path": "RS.Squads.ClipPlayer",
+   "kb": 7,
+   "what": "Plays the AnimClips on R15 joints",
+   "notes": [
+    "Enemy Infantry"
+   ]
+  },
+  {
+   "path": "RS.Squads.CrateCinematic",
+   "kb": 150,
+   "what": "Crate opening as a 3D cutscene on its own depot set",
+   "notes": [
+    "Crate Opening"
+   ]
+  },
+  {
+   "path": "RS.Squads.CrateModels",
+   "kb": 18,
+   "what": "3D supply crates, one look per front",
+   "notes": [
+    "Crate Opening"
+   ]
+  },
+  {
+   "path": "RS.Squads.CraterMesh",
+   "kb": 7,
+   "what": "Smooth crater meshes (EditableMesh)",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneBackdrops",
+   "kb": 5,
+   "what": "Far scenery for legendary films",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneBattle",
+   "kb": 25,
+   "what": "~30 s action film from a spec (battle / WHAT IF films)",
+   "notes": [
+    "Legendary Cutscenes",
+    "Cutscene Battle Engine",
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneBlackPrince",
+   "kb": 12,
+   "what": "Black Prince - \"A week too late\" (proof trial, May 1945)",
+   "notes": [
+    "Legendary Cutscenes",
+    "UK Campaign"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneChiRi",
+   "kb": 37,
+   "what": "Chi-Ri - \"The prototype\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneChiTo",
+   "kb": 51,
+   "what": "Chi-To - \"Sagami Arsenal\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneComet",
+   "kb": 17,
+   "what": "Comet - \"The Rhine\" (Wesel, March 1945)",
+   "notes": [
+    "Legendary Cutscenes",
+    "UK Campaign"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneCrew",
+   "kb": 14,
+   "what": "Katyusha battery crew (BM-13 film)",
+   "notes": [
+    "Legendary Cutscenes",
+    "Crew"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneCrocodile",
+   "kb": 44,
+   "what": "Churchill Crocodile - \"The wood south of Crepon\"",
+   "notes": [
+    "Legendary Cutscenes",
+    "UK Campaign"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneDuel",
+   "kb": 30,
+   "what": "\"One shot\" film shared by IS-2 and Tiger",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneExtras",
+   "kb": 15,
+   "what": "Helpers for the late-2026 films (splines, mist, crows, hall...)",
+   "notes": [
+    "Legendary Cutscenes",
+    "Cutscene Kit"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneFerdinand",
+   "kb": 17,
+   "what": "Ferdinand - Kursk, July 1943",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneHoRi",
+   "kb": 35,
+   "what": "Ho-Ri - \"The prototype\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneISU152",
+   "kb": 16,
+   "what": "ISU-152 \"Zveroboy\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneIndex",
+   "kb": 2,
+   "what": "Registry of module scenes: id, title, subtitle",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneJagdpanther",
+   "kb": 35,
+   "what": "Jagdpanther - Normandy, August 1944",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneJagdtiger",
+   "kb": 15,
+   "what": "Jagdtiger - Ardennes, December 1944, night",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneJumbo",
+   "kb": 18,
+   "what": "M4A3E2 Jumbo - Assenois, 26 December 1944",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneKV1Z",
+   "kb": 44,
+   "what": "KV-1 (ZiS-5) - Leningrad, winter 1942",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneKV2",
+   "kb": 20,
+   "what": "KV-2 - Raseiniai, June 1941",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneKV220",
+   "kb": 10,
+   "what": "KV-220 - \"Straight from the factory\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneKit",
+   "kb": 135,
+   "what": "Shared set-dressing, subtitles, buildings and gunnery for films",
+   "notes": [
+    "Legendary Cutscenes",
+    "Cutscene Kit"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneM26",
+   "kb": 19,
+   "what": "M26 Pershing - Cologne, 6 March 1945",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneOI",
+   "kb": 31,
+   "what": "O-I - \"The hundred-tonne secret\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutscenePantherSperber",
+   "kb": 14,
+   "what": "Panther \"Sperber\" - Lake Balaton, March 1945",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneSMK",
+   "kb": 15,
+   "what": "SMK - Winter War, December 1939",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneSU100Y",
+   "kb": 27,
+   "what": "SU-100Y - Moscow, November 1941",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneT26E4",
+   "kb": 13,
+   "what": "T26E4 Super Pershing - Dessau, April 1945",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneTOGII",
+   "kb": 16,
+   "what": "TOG II - \"The Old Gang\"",
+   "notes": [
+    "Legendary Cutscenes",
+    "UK Campaign"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneTigerII",
+   "kb": 67,
+   "what": "Tiger II - \"Through the sight\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.CutsceneTigerJP",
+   "kb": 34,
+   "what": "Tiger (Japan) - \"The voyage that never was\"",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.DayNight",
+   "kb": 2,
+   "what": "One server clock from shared server time",
+   "notes": [
+    "Day and Night"
+   ]
+  },
+  {
+   "path": "RS.Squads.GearKit",
+   "kb": 8,
+   "what": "Own running gear for models with baked-in wheels",
+   "notes": [
+    "Running Gear"
+   ]
+  },
+  {
+   "path": "RS.Squads.GroundCut",
+   "kb": 4,
+   "what": "Cuts holes in ground slabs (client) for crater bowls",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "RS.Squads.GunSights",
+   "kb": 16,
+   "what": "Each vehicle's real gunner sight and reticle",
+   "notes": [
+    "Tank Driver"
+   ]
+  },
+  {
+   "path": "RS.Squads.InputMode",
+   "kb": 6,
+   "what": "Device / platform detection and pointing ray",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "RS.Squads.LegendaryCutscenes",
+   "kb": 227,
+   "what": "Film for each Legendary+ tank (crate opening / admin SCENES)",
+   "notes": [
+    "Legendary Cutscenes"
+   ]
+  },
+  {
+   "path": "RS.Squads.Mastery",
+   "kb": 3,
+   "what": "Per-tank XP, mastery level and upgrade tree",
+   "notes": [
+    "Mastery"
+   ]
+  },
+  {
+   "path": "RS.Squads.MissionDefs",
+   "kb": 4,
+   "what": "Login streak, daily and weekly mission definitions",
+   "notes": [
+    "Missions"
+   ]
+  },
+  {
+   "path": "RS.Squads.Outfitter",
+   "kb": 26,
+   "what": "Dresses infantry in real uniforms and kit",
+   "notes": [
+    "Enemy Infantry"
+   ]
+  },
+  {
+   "path": "RS.Squads.Outskirts",
+   "kb": 42,
+   "what": "Town / countryside past the battlefield edge",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "RS.Squads.PassConfig",
+   "kb": 2,
+   "what": "Game passes (Luck Boost, AutoSkip) and Bonds packs",
+   "notes": [
+    "Monetisation"
+   ]
+  },
+  {
+   "path": "RS.Squads.Ranks",
+   "kb": 4,
+   "what": "Rank ladder, one promotion per rebirth",
+   "notes": [
+    "Ranks and Rebirth"
+   ]
+  },
+  {
+   "path": "RS.Squads.SoundProfiles",
+   "kb": 16,
+   "what": "Gun and engine sounds",
+   "notes": [
+    "Profiles and Saving",
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "RS.Squads.SupplyIcon",
+   "kb": 2,
+   "what": "The Supplies logo",
+   "notes": []
+  },
+  {
+   "path": "RS.Squads.Support",
+   "kb": 80,
+   "what": "What MANPOWER calls in (shared data)",
+   "notes": [
+    "Support and Manpower"
+   ]
+  },
+  {
+   "path": "RS.Squads.TankCatalog",
+   "kb": 201,
+   "what": "Every vehicle: stats, guns, armour, rarity, crates",
+   "notes": [
+    "Tank Catalog"
+   ]
+  },
+  {
+   "path": "RS.Squads.Tracers",
+   "kb": 1,
+   "what": "Tracer colour per nation",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "RS.Squads.UpgradeKit",
+   "kb": 13,
+   "what": "Heavy / Medium upgrades shown on the tank models",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "RS.Squads.Upgrades",
+   "kb": 13,
+   "what": "Upgrade paths bought with Supplies; U.Apply",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "RS.Squads.WorkshopAnims",
+   "kb": 18,
+   "what": "Workshop crew movements (Blender, baked)",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "RS.Squads.WorkshopExtras",
+   "kb": 128,
+   "what": "The rest of the Tank Works at work",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "RS.Squads.WorkshopHall",
+   "kb": 26,
+   "what": "The Tank Works building",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "RS.Squads.WorkshopLife",
+   "kb": 144,
+   "what": "The Tank Works hall at work (crane, crew, radio)",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "RS.Squads.ZoneMap",
+   "kb": 4,
+   "what": "Helpers over the active area's baked map data",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "RS.TankKit.TankController",
+   "kb": 12,
+   "what": "Reusable tank movement and aiming",
+   "notes": []
+  },
+  {
+   "path": "SSS.AdminServer",
+   "kb": 19,
+   "what": "Admin panel server side",
+   "notes": [
+    "Admin and Live Ops"
+   ]
+  },
+  {
+   "path": "SSS.BondsServer",
+   "kb": 2,
+   "what": "War Bonds packs; the one ProcessReceipt",
+   "notes": [
+    "Monetisation"
+   ]
+  },
+  {
+   "path": "SSS.CampaignServer",
+   "kb": 4,
+   "what": "CAMPAIGNS tab: which campaigns, progress, travel",
+   "notes": [
+    "Ranks and Rebirth"
+   ]
+  },
+  {
+   "path": "SSS.ClientDiagLog",
+   "kb": 2,
+   "what": "Server end of ClientDiag reports",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "SSS.DeviceLog",
+   "kb": 2,
+   "what": "Records each player's device",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "SSS.PassServer",
+   "kb": 8,
+   "what": "Game-pass ownership as player attributes",
+   "notes": [
+    "Monetisation"
+   ]
+  },
+  {
+   "path": "SSS.ProfileServer",
+   "kb": 0,
+   "what": "Starts the profile service",
+   "notes": [
+    "Profiles and Saving"
+   ]
+  },
+  {
+   "path": "SSS.ServerUpdate",
+   "kb": 5,
+   "what": "Soft shutdown / update push",
+   "notes": [
+    "Admin and Live Ops"
+   ]
+  },
+  {
+   "path": "SSS.SessionManager",
+   "kb": 15,
+   "what": "Every player fights their own war (SessionKit clone)",
+   "notes": [
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "SSS.SquadColors",
+   "kb": 1,
+   "what": "Each player's colour",
+   "notes": [
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "SS.AreaStage",
+   "kb": 5,
+   "what": "Which maps are in the world (AreaStore)",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SS.CamoWrap",
+   "kb": 26,
+   "what": "Camouflage nets shrink-wrapped to vehicles",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Combat.Armor",
+   "kb": 21,
+   "what": "Plate-by-plate armour resolution",
+   "notes": [
+    "Armour and Penetration"
+   ]
+  },
+  {
+   "path": "SS.Combat.Battle",
+   "kb": 10,
+   "what": "Shared combat state (older copy)",
+   "notes": [
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "SS.Combat.Crew",
+   "kb": 10,
+   "what": "Vehicle crews, War Thunder style",
+   "notes": [
+    "Crew"
+   ]
+  },
+  {
+   "path": "SS.Combat.Destruction",
+   "kb": 9,
+   "what": "What a shell does to what it hits (older copy)",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "SS.Combat.EnemyArmor",
+   "kb": 17,
+   "what": "Enemy armour (older copy)",
+   "notes": [
+    "Armour and Penetration",
+    "Enemy Armour"
+   ]
+  },
+  {
+   "path": "SS.Combat.HullRide",
+   "kb": 10,
+   "what": "Hull riding on its suspension",
+   "notes": [
+    "Running Gear"
+   ]
+  },
+  {
+   "path": "SS.Combat.Modules",
+   "kb": 4,
+   "what": "Internal damage: Engine, Track, Barrel",
+   "notes": [
+    "Damage Modules"
+   ]
+  },
+  {
+   "path": "SS.Combat.Steer",
+   "kb": 4,
+   "what": "Tracked steering without neutral turns",
+   "notes": [
+    "Squad Commands"
+   ]
+  },
+  {
+   "path": "SS.Combat.TankDeath",
+   "kb": 6,
+   "what": "Knocked-out tank wreck look",
+   "notes": [
+    "Damage Modules"
+   ]
+  },
+  {
+   "path": "SS.Combat.TankNav",
+   "kb": 6,
+   "what": "Route-finder for self-driving vehicles",
+   "notes": [
+    "Squad Commands"
+   ]
+  },
+  {
+   "path": "SS.Combat.TankRig",
+   "kb": 7,
+   "what": "Tank rig (older copy)",
+   "notes": [
+    "Turret and Gun Rig"
+   ]
+  },
+  {
+   "path": "SS.Combat.WheelRig",
+   "kb": 10,
+   "what": "Finds wheels and hangs them on motors",
+   "notes": [
+    "Running Gear"
+   ]
+  },
+  {
+   "path": "SS.DesignNotes",
+   "kb": 3,
+   "what": "Owner's design notes (comments only)",
+   "notes": [
+    "Design Decisions"
+   ]
+  },
+  {
+   "path": "SS.Destruction",
+   "kb": 43,
+   "what": "What a shell does to what it hits",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "SS.DevHarness",
+   "kb": 2,
+   "what": "DEV ONLY - delete from ReplicatedStorage before saving",
+   "notes": [
+    "Cutscene Kit"
+   ]
+  },
+  {
+   "path": "SS.FrontPipeline",
+   "kb": 9,
+   "what": "Builds a front's map from nothing, in phases",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Missions",
+   "kb": 7,
+   "what": "Login streak and missions (server)",
+   "notes": [
+    "Missions"
+   ]
+  },
+  {
+   "path": "SS.Profiles",
+   "kb": 52,
+   "what": "Player profiles in DataStore TankProfiles_v1",
+   "notes": [
+    "Profiles and Saving"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.AirWar",
+   "kb": 13,
+   "what": "Enemy aircraft for AA to shoot",
+   "notes": [
+    "Air War and Fighters"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.AreaServer",
+   "kb": 13,
+   "what": "Runs this player's campaign; exit gates",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.ArmourServer",
+   "kb": 1,
+   "what": "Puts enemy armour on the field per front",
+   "notes": [
+    "Enemy Armour"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.BalanceLog",
+   "kb": 10,
+   "what": "Battle telemetry for balancing",
+   "notes": [
+    "Admin and Live Ops"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Battle",
+   "kb": 34,
+   "what": "Shared combat state for the session",
+   "notes": [
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Destruction",
+   "kb": 54,
+   "what": "Shell damage to buildings, props, ground",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.EnemyArmor",
+   "kb": 40,
+   "what": "Enemy tanks, guns and trucks; positions",
+   "notes": [
+    "Armour and Penetration",
+    "Enemy Armour"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.EnemyServer",
+   "kb": 74,
+   "what": "Enemy infantry garrison and AI",
+   "notes": [
+    "Enemy Infantry"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Events",
+   "kb": 79,
+   "what": "Battlefield events (artillery, raids...)",
+   "notes": [
+    "Battlefield Events"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Fighters",
+   "kb": 49,
+   "what": "Fighter cover and dogfights",
+   "notes": [
+    "Air War and Fighters"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Kit",
+   "kb": 8,
+   "what": "Session context and collision groups",
+   "notes": [
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Recovery",
+   "kb": 22,
+   "what": "ARV recovers wrecks for Supplies",
+   "notes": [
+    "Recovery ARV"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.Reinforcements",
+   "kb": 12,
+   "what": "Enemy armour reinforcements at 75% / 50%",
+   "notes": [
+    "Reinforcements"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.SquadServer",
+   "kb": 121,
+   "what": "The player's platoon: orders, formation, repairs",
+   "notes": [
+    "Squad Commands"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.SupportServer",
+   "kb": 74,
+   "what": "Manpower call-ins",
+   "notes": [
+    "Support and Manpower"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.TankCombat",
+   "kb": 92,
+   "what": "Turret, sights, spotting, weapons for every vehicle",
+   "notes": [
+    "Tank Combat"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.TankRig",
+   "kb": 19,
+   "what": "Template -> rigged tank (turret ring, gun, mounts)",
+   "notes": [
+    "Turret and Gun Rig"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.TreeFell",
+   "kb": 5,
+   "what": "Tanks knock trees over",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.TutorialServer",
+   "kb": 7,
+   "what": "Tutorial targets",
+   "notes": [
+    "Tutorial"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.ZoneMap",
+   "kb": 3,
+   "what": "Session copy of ZoneMap, per-player ownership",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SS.SessionKit.ZoneServer",
+   "kb": 8,
+   "what": "Zone capture",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SS.Tools.AAEmplacementBuilder",
+   "kb": 5,
+   "what": "AA mount -> placeable emplacement",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.ARVBuilder",
+   "kb": 25,
+   "what": "Builds each nation's ARV from a tank hull",
+   "notes": [
+    "Recovery ARV",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.AircraftBuild",
+   "kb": 4,
+   "what": "Source aircraft -> Squads.Aircraft entry",
+   "notes": [
+    "Air War and Fighters",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.Architect",
+   "kb": 47,
+   "what": "Period buildings per front",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.AreaApproach",
+   "kb": 30,
+   "what": "Countryside before the town of a front",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.AreaBuilder",
+   "kb": 28,
+   "what": "Lays out a campaign area",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.AreaDressing",
+   "kb": 45,
+   "what": "Period set-dressing per battle",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.AreaExpand",
+   "kb": 28,
+   "what": "Grows a battlefield outward",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.AreaExpand2",
+   "kb": 30,
+   "what": "Second ring of growth",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.Blockouts",
+   "kb": 85,
+   "what": "Playable first passes of later areas",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.BorderMountains",
+   "kb": 5,
+   "what": "Border ranges per front",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.BuildingPolish",
+   "kb": 6,
+   "what": "Cheaper + better-looking buildings pass",
+   "notes": [
+    "Map Building Tools",
+    "Performance"
+   ]
+  },
+  {
+   "path": "SS.Tools.BushDetail",
+   "kb": 7,
+   "what": "Shrubs instead of green balls",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.CSBuild",
+   "kb": 6,
+   "what": "Creator Store tank model -> template",
+   "notes": [
+    "Turret and Gun Rig",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.CampBuilder",
+   "kb": 18,
+   "what": "Lived-in base camps",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.CutsceneStepper",
+   "kb": 2,
+   "what": "Dev: freeze a film at given times",
+   "notes": [
+    "Legendary Cutscenes",
+    "Cutscene Kit",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.DDBuilder",
+   "kb": 6,
+   "what": "Sherman DD build",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.DoorFix",
+   "kb": 9,
+   "what": "Garrison can walk through every doorway",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.Facade",
+   "kb": 14,
+   "what": "Windows, wall finishes, roofs",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.Furnish",
+   "kb": 27,
+   "what": "Furniture in small enterable buildings",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.GateBuilder",
+   "kb": 4,
+   "what": "The exit gate",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.GearBuild",
+   "kb": 9,
+   "what": "Writes measured running gear onto templates",
+   "notes": [
+    "Running Gear",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.GearScan",
+   "kb": 13,
+   "what": "Finds running gear baked into meshes",
+   "notes": [
+    "Running Gear",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.GroundDetail",
+   "kb": 10,
+   "what": "Crater lips and ground detail",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.HillSmoother",
+   "kb": 13,
+   "what": "Makes hills drivable",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.InteriorBuilder",
+   "kb": 32,
+   "what": "Enterable buildings with rooms and garrison nav",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.IzbaDress",
+   "kb": 8,
+   "what": "Log-house izbas",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.MakeEnterable",
+   "kb": 10,
+   "what": "Makes some buildings enterable",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.PartMerge",
+   "kb": 4,
+   "what": "Map optimisation: merges tiny parts",
+   "notes": [
+    "Map Building Tools",
+    "Performance"
+   ]
+  },
+  {
+   "path": "SS.Tools.Restyle",
+   "kb": 5,
+   "what": "Swaps generic boxes for Architect designs",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.RoadLinks",
+   "kb": 12,
+   "what": "No road ends in nowhere",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.RoadWorks",
+   "kb": 17,
+   "what": "Joins and dresses road networks",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.RollingHills",
+   "kb": 11,
+   "what": "Smooth rolling hills",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.RuinDress",
+   "kb": 19,
+   "what": "Shelled-out city blocks",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.RunningGearBuild",
+   "kb": 4,
+   "what": "Film-only part running gear (CutShow/CutHide)",
+   "notes": [
+    "Running Gear",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.SPABuilder",
+   "kb": 3,
+   "what": "Downloaded vehicle -> casemate template",
+   "notes": [
+    "Turret and Gun Rig",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.SU152Builder",
+   "kb": 14,
+   "what": "SU-152 build",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.StorchBuilder",
+   "kb": 18,
+   "what": "Fi 156 Storch model",
+   "notes": [
+    "Air War and Fighters",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.StreetWar",
+   "kb": 18,
+   "what": "Street battle damage",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.StuIGBuilder",
+   "kb": 16,
+   "what": "StuIG 33B build",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.SuspensionCourse",
+   "kb": 16,
+   "what": "Admin test lane for running gear",
+   "notes": [
+    "Running Gear",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TankAdapter",
+   "kb": 6,
+   "what": "Imported model -> template",
+   "notes": [
+    "Turret and Gun Rig",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TankClassify",
+   "kb": 7,
+   "what": "Finds turret and gun by geometry",
+   "notes": [
+    "Turret and Gun Rig",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.Topography",
+   "kb": 18,
+   "what": "Real landforms per battlefield",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TrackProfile",
+   "kb": 7,
+   "what": "Records each tank's track shape",
+   "notes": [
+    "Running Gear",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TreeDetail",
+   "kb": 11,
+   "what": "Detailed trees per front",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TreeMesh",
+   "kb": 3,
+   "what": "Mesh trees from TreeLibrary",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TunisiaRebuild",
+   "kb": 41,
+   "what": "Tunisia as desert country",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.TurretSplit",
+   "kb": 2,
+   "what": "Splits turret from hull",
+   "notes": [
+    "Turret and Gun Rig",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.WTAssemble",
+   "kb": 6,
+   "what": "Blender War Thunder rig -> template",
+   "notes": [
+    "Turret and Gun Rig",
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SS.Tools.WindowDetail",
+   "kb": 6,
+   "what": "Real casement windows",
+   "notes": [
+    "Map Building Tools"
+   ]
+  },
+  {
+   "path": "SPS.AACrewClient",
+   "kb": 17,
+   "what": "AA gun crews (client)",
+   "notes": [
+    "Crew"
+   ]
+  },
+  {
+   "path": "SPS.AdminClient",
+   "kb": 40,
+   "what": "Admin panel (F6)",
+   "notes": [
+    "Admin and Live Ops"
+   ]
+  },
+  {
+   "path": "SPS.AllyMarks",
+   "kb": 11,
+   "what": "Other commanders' tank tags and pennants",
+   "notes": [
+    "Session Manager"
+   ]
+  },
+  {
+   "path": "SPS.AntennaSway",
+   "kb": 3,
+   "what": "Whip antennas spring",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "SPS.AreaBackdrop",
+   "kb": 6,
+   "what": "Horizon beyond the front (local)",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SPS.AreaLighting",
+   "kb": 15,
+   "what": "Light, sky and weather per front",
+   "notes": [
+    "Day and Night"
+   ]
+  },
+  {
+   "path": "SPS.AreaTitle",
+   "kb": 5,
+   "what": "Title cards",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SPS.Banners",
+   "kb": 3,
+   "what": "Top-of-screen messages",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "SPS.CampDetailJP",
+   "kb": 21,
+   "what": "Japanese camp detail",
+   "notes": [
+    "Japan Campaign"
+   ]
+  },
+  {
+   "path": "SPS.CampFlagSwap",
+   "kb": 5,
+   "what": "Your side's flag over shared camps",
+   "notes": [
+    "Japan Campaign"
+   ]
+  },
+  {
+   "path": "SPS.ClientDiag",
+   "kb": 4,
+   "what": "Client diagnostics to server",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "SPS.ClockHUD",
+   "kb": 3,
+   "what": "Day/night clock pill",
+   "notes": [
+    "Day and Night"
+   ]
+  },
+  {
+   "path": "SPS.CollapseAnim",
+   "kb": 1,
+   "what": "Plays building collapses locally",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "SPS.CombatFX",
+   "kb": 102,
+   "what": "Gunfire, shells, explosions, damage FX and sound",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "SPS.ConsolePerf",
+   "kb": 3,
+   "what": "Lighter graphics on consoles",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "SPS.CraterClient",
+   "kb": 10,
+   "what": "Mesh craters on the client",
+   "notes": [
+    "Destruction"
+   ]
+  },
+  {
+   "path": "SPS.CrewAnim",
+   "kb": 6,
+   "what": "Towed-gun crew animation",
+   "notes": [
+    "Crew"
+   ]
+  },
+  {
+   "path": "SPS.DamageFX",
+   "kb": 36,
+   "what": "Damaged-tank visuals (track, engine, barrel)",
+   "notes": [
+    "Damage Modules"
+   ]
+  },
+  {
+   "path": "SPS.DetailCuller",
+   "kb": 6,
+   "what": "Hides small far scenery",
+   "notes": [
+    "Performance"
+   ]
+  },
+  {
+   "path": "SPS.DistantWar",
+   "kb": 12,
+   "what": "Flak and bombers past the map edge",
+   "notes": [
+    "Air War and Fighters"
+   ]
+  },
+  {
+   "path": "SPS.EventClient",
+   "kb": 11,
+   "what": "Event banners, circles, routes",
+   "notes": [
+    "Battlefield Events"
+   ]
+  },
+  {
+   "path": "SPS.FPSCounter",
+   "kb": 1,
+   "what": "FPS readout",
+   "notes": []
+  },
+  {
+   "path": "SPS.FactoryClient",
+   "kb": 56,
+   "what": "The Tank Works / UPGRADES scene",
+   "notes": [
+    "Upgrades"
+   ]
+  },
+  {
+   "path": "SPS.FireFlicker",
+   "kb": 1,
+   "what": "Fire light flicker",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "SPS.FlagClient",
+   "kb": 7,
+   "what": "Flag rise and capture bar",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SPS.GamepadControls",
+   "kb": 20,
+   "what": "Console / controller support",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "SPS.GunCrewClient",
+   "kb": 9,
+   "what": "8.8 cm Flak crew",
+   "notes": [
+    "Crew"
+   ]
+  },
+  {
+   "path": "SPS.GunRecoil",
+   "kb": 2,
+   "what": "Barrel recoil",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "SPS.HatchCrew",
+   "kb": 50,
+   "what": "Head-out commanders in hatches",
+   "notes": [
+    "Crew"
+   ]
+  },
+  {
+   "path": "SPS.MenuClient",
+   "kb": 195,
+   "what": "HQ menu (store, inventory, index, upgrades, settings)",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "SPS.MobileLayout",
+   "kb": 9,
+   "what": "HUD on phones",
+   "notes": [
+    "Input and Platforms"
+   ]
+  },
+  {
+   "path": "SPS.NetSway",
+   "kb": 7,
+   "what": "Camo nets move like cloth",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "SPS.NightLights",
+   "kb": 4,
+   "what": "Town lights at night",
+   "notes": [
+    "Day and Night"
+   ]
+  },
+  {
+   "path": "SPS.NightVision",
+   "kb": 5,
+   "what": "Night vision setting",
+   "notes": [
+    "Day and Night"
+   ]
+  },
+  {
+   "path": "SPS.OutskirtsClient",
+   "kb": 7,
+   "what": "Hides other fronts, builds outskirts",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SPS.PartyClient",
+   "kb": 19,
+   "what": "Co-op parties",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "SPS.PlayerBoard",
+   "kb": 9,
+   "what": "TAB roll call",
+   "notes": [
+    "HQ Menu"
+   ]
+  },
+  {
+   "path": "SPS.RankCeremony",
+   "kb": 14,
+   "what": "Rebirth promotion ceremony",
+   "notes": [
+    "Ranks and Rebirth"
+   ]
+  },
+  {
+   "path": "SPS.RevealClient",
+   "kb": 3,
+   "what": "Outlines the last defenders",
+   "notes": [
+    "Enemy Infantry"
+   ]
+  },
+  {
+   "path": "SPS.ScoutIcons",
+   "kb": 5,
+   "what": "Binoculars over spotted enemies",
+   "notes": []
+  },
+  {
+   "path": "SPS.ServerNoticeClient",
+   "kb": 2,
+   "what": "Server update banner",
+   "notes": [
+    "Admin and Live Ops"
+   ]
+  },
+  {
+   "path": "SPS.SessionView",
+   "kb": 9,
+   "what": "What this client sees of the shared world",
+   "notes": [
+    "Area System"
+   ]
+  },
+  {
+   "path": "SPS.SmokeBudget",
+   "kb": 3,
+   "what": "Smoke and fire budget",
+   "notes": [
+    "Performance"
+   ]
+  },
+  {
+   "path": "SPS.SoldierAnim",
+   "kb": 21,
+   "what": "Infantry animation by Pose",
+   "notes": [
+    "Enemy Infantry"
+   ]
+  },
+  {
+   "path": "SPS.SquadClient",
+   "kb": 56,
+   "what": "Platoon command UI; turret animation",
+   "notes": [
+    "Squad Commands"
+   ]
+  },
+  {
+   "path": "SPS.SupportClient",
+   "kb": 139,
+   "what": "Support targeting and call-ins",
+   "notes": [
+    "Support and Manpower"
+   ]
+  },
+  {
+   "path": "SPS.TankAudio",
+   "kb": 10,
+   "what": "Engine, track and squeal sounds",
+   "notes": [
+    "Tank FX and Audio"
+   ]
+  },
+  {
+   "path": "SPS.TankDriver",
+   "kb": 54,
+   "what": "Drive a tank yourself",
+   "notes": [
+    "Tank Driver"
+   ]
+  },
+  {
+   "path": "SPS.TankFX",
+   "kb": 70,
+   "what": "Wheels, suspension, link tracks, exhaust",
+   "notes": [
+    "Running Gear"
+   ]
+  },
+  {
+   "path": "SPS.TrackMarks",
+   "kb": 7,
+   "what": "Track prints and flattened grass",
+   "notes": [
+    "Running Gear"
+   ]
+  },
+  {
+   "path": "SPS.Tutorial",
+   "kb": 41,
+   "what": "Tutorial coach",
+   "notes": [
+    "Tutorial"
+   ]
+  }
+ ],
+ "relations": [
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.SessionKit.TankRig",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.SessionKit.TankCombat",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.SessionKit.Battle",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.SessionKit.ZoneServer",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.SessionKit.Recovery",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "RS.Squads.Upgrades",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "RS.Squads.TankCatalog",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "RS.Squads.AreaDefs",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.Combat.TankNav",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.Combat.Steer",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.Combat.HullRide",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.Combat.TankDeath",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.Combat.Modules",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.Combat.Crew",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SquadServer",
+   "calls",
+   "SS.CamoWrap",
+   1.0
+  ],
+  [
+   "SS.SessionKit.EnemyArmor",
+   "calls",
+   "SS.SessionKit.TankRig",
+   1.0
+  ],
+  [
+   "SS.SessionKit.EnemyArmor",
+   "calls",
+   "SS.SessionKit.TankCombat",
+   1.0
+  ],
+  [
+   "SS.SessionKit.EnemyArmor",
+   "calls",
+   "SS.Combat.TankNav",
+   1.0
+  ],
+  [
+   "SS.SessionKit.EnemyArmor",
+   "calls",
+   "SS.Combat.HullRide",
+   1.0
+  ],
+  [
+   "SS.SessionKit.EnemyArmor",
+   "calls",
+   "SS.Combat.TankDeath",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankCombat",
+   "calls",
+   "SS.Combat.Armor",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankCombat",
+   "calls",
+   "SS.Combat.Modules",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankCombat",
+   "calls",
+   "SS.Combat.Crew",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankCombat",
+   "calls",
+   "SS.SessionKit.Destruction",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankCombat",
+   "calls",
+   "SS.SessionKit.Battle",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankCombat",
+   "calls",
+   "RS.Squads.TankCatalog",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankRig",
+   "calls",
+   "SS.Combat.WheelRig",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TankRig",
+   "calls",
+   "RS.Squads.TankCatalog",
+   1.0
+  ],
+  [
+   "SPS.SquadClient",
+   "shares_data_with",
+   "SS.SessionKit.TankCombat",
+   1.0
+  ],
+  [
+   "SPS.TankDriver",
+   "shares_data_with",
+   "SS.SessionKit.TankCombat",
+   1.0
+  ],
+  [
+   "SPS.TankDriver",
+   "calls",
+   "RS.Squads.GunSights",
+   1.0
+  ],
+  [
+   "SPS.TankFX",
+   "shares_data_with",
+   "SS.Combat.WheelRig",
+   1.0
+  ],
+  [
+   "SPS.TankFX",
+   "calls",
+   "RS.Squads.GearKit",
+   1.0
+  ],
+  [
+   "SS.Tools.GearBuild",
+   "calls",
+   "SS.Tools.GearScan",
+   1.0
+  ],
+  [
+   "SPS.TankFX",
+   "shares_data_with",
+   "SS.Tools.TrackProfile",
+   1.0
+  ],
+  [
+   "SPS.DamageFX",
+   "shares_data_with",
+   "SS.Combat.Modules",
+   1.0
+  ],
+  [
+   "SPS.CombatFX",
+   "calls",
+   "RS.Squads.SoundProfiles",
+   1.0
+  ],
+  [
+   "SPS.CombatFX",
+   "calls",
+   "RS.Squads.Tracers",
+   1.0
+  ],
+  [
+   "SPS.TankAudio",
+   "calls",
+   "RS.Squads.SoundProfiles",
+   1.0
+  ],
+  [
+   "RS.Squads.LegendaryCutscenes",
+   "calls",
+   "RS.Squads.CutsceneIndex",
+   1.0
+  ],
+  [
+   "RS.Squads.LegendaryCutscenes",
+   "calls",
+   "RS.Squads.CutsceneKit",
+   1.0
+  ],
+  [
+   "RS.Squads.LegendaryCutscenes",
+   "calls",
+   "RS.Squads.CutsceneBackdrops",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneBattle",
+   "calls",
+   "RS.Squads.CutsceneKit",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneBattle",
+   "calls",
+   "RS.Squads.CutsceneExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneExtras",
+   "calls",
+   "RS.Squads.CutsceneKit",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneCrocodile",
+   "calls",
+   "RS.Squads.CutsceneExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneComet",
+   "calls",
+   "RS.Squads.CutsceneExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneTOGII",
+   "calls",
+   "RS.Squads.CutsceneExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneBlackPrince",
+   "calls",
+   "RS.Squads.CutsceneExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneKV220",
+   "calls",
+   "RS.Squads.CutsceneExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.CutsceneKit",
+   "calls",
+   "RS.Squads.Outfitter",
+   1.0
+  ],
+  [
+   "RS.Squads.CrateCinematic",
+   "calls",
+   "RS.Squads.LegendaryCutscenes",
+   1.0
+  ],
+  [
+   "RS.Squads.CrateCinematic",
+   "calls",
+   "RS.Squads.CrateModels",
+   1.0
+  ],
+  [
+   "SPS.MenuClient",
+   "calls",
+   "RS.Squads.CrateCinematic",
+   1.0
+  ],
+  [
+   "SPS.MenuClient",
+   "calls",
+   "RS.Squads.TankCatalog",
+   1.0
+  ],
+  [
+   "SPS.MenuClient",
+   "calls",
+   "RS.Squads.AudioMix",
+   1.0
+  ],
+  [
+   "SPS.MenuClient",
+   "calls",
+   "RS.Squads.Upgrades",
+   1.0
+  ],
+  [
+   "SPS.FactoryClient",
+   "calls",
+   "RS.Squads.WorkshopHall",
+   1.0
+  ],
+  [
+   "SPS.FactoryClient",
+   "calls",
+   "RS.Squads.WorkshopLife",
+   1.0
+  ],
+  [
+   "RS.Squads.WorkshopLife",
+   "calls",
+   "RS.Squads.WorkshopExtras",
+   1.0
+  ],
+  [
+   "RS.Squads.WorkshopLife",
+   "calls",
+   "RS.Squads.WorkshopAnims",
+   1.0
+  ],
+  [
+   "SPS.FactoryClient",
+   "calls",
+   "RS.Squads.UpgradeKit",
+   1.0
+  ],
+  [
+   "SS.Profiles",
+   "calls",
+   "RS.Squads.TankCatalog",
+   1.0
+  ],
+  [
+   "SS.Profiles",
+   "calls",
+   "SS.Missions",
+   1.0
+  ],
+  [
+   "SS.Profiles",
+   "calls",
+   "RS.Squads.Mastery",
+   1.0
+  ],
+  [
+   "SS.Missions",
+   "calls",
+   "RS.Squads.MissionDefs",
+   1.0
+  ],
+  [
+   "SSS.ProfileServer",
+   "calls",
+   "SS.Profiles",
+   1.0
+  ],
+  [
+   "SSS.BondsServer",
+   "calls",
+   "SS.Profiles",
+   1.0
+  ],
+  [
+   "SSS.BondsServer",
+   "calls",
+   "RS.Squads.PassConfig",
+   1.0
+  ],
+  [
+   "SSS.PassServer",
+   "calls",
+   "RS.Squads.PassConfig",
+   1.0
+  ],
+  [
+   "SSS.CampaignServer",
+   "calls",
+   "RS.Squads.AreaDefs",
+   1.0
+  ],
+  [
+   "SSS.CampaignServer",
+   "calls",
+   "RS.Squads.Ranks",
+   1.0
+  ],
+  [
+   "SPS.RankCeremony",
+   "calls",
+   "RS.Squads.Ranks",
+   1.0
+  ],
+  [
+   "SSS.SessionManager",
+   "calls",
+   "SS.SessionKit.Kit",
+   1.0
+  ],
+  [
+   "SSS.SessionManager",
+   "calls",
+   "SS.AreaStage",
+   1.0
+  ],
+  [
+   "SPS.SessionView",
+   "shares_data_with",
+   "SSS.SessionManager",
+   1.0
+  ],
+  [
+   "SS.SessionKit.AreaServer",
+   "calls",
+   "RS.Squads.AreaDefs",
+   1.0
+  ],
+  [
+   "SS.SessionKit.AreaServer",
+   "calls",
+   "SS.AreaStage",
+   1.0
+  ],
+  [
+   "SS.SessionKit.AreaServer",
+   "calls",
+   "SS.SessionKit.ZoneServer",
+   1.0
+  ],
+  [
+   "SS.SessionKit.ZoneServer",
+   "calls",
+   "SS.SessionKit.ZoneMap",
+   1.0
+  ],
+  [
+   "SPS.FlagClient",
+   "shares_data_with",
+   "SS.SessionKit.ZoneServer",
+   1.0
+  ],
+  [
+   "SS.SessionKit.ArmourServer",
+   "calls",
+   "SS.SessionKit.EnemyArmor",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Reinforcements",
+   "calls",
+   "SS.SessionKit.EnemyArmor",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Reinforcements",
+   "calls",
+   "RS.Squads.AreaDefs",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Recovery",
+   "calls",
+   "SS.Combat.TankNav",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Recovery",
+   "shares_data_with",
+   "SS.Tools.ARVBuilder",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Fighters",
+   "calls",
+   "SS.SessionKit.AirWar",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SupportServer",
+   "calls",
+   "SS.SessionKit.AirWar",
+   1.0
+  ],
+  [
+   "SS.SessionKit.SupportServer",
+   "calls",
+   "RS.Squads.Support",
+   1.0
+  ],
+  [
+   "SPS.SupportClient",
+   "calls",
+   "RS.Squads.Support",
+   1.0
+  ],
+  [
+   "SS.SessionKit.AirWar",
+   "calls",
+   "RS.Squads.Support",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Events",
+   "calls",
+   "RS.Squads.DayNight",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Events",
+   "calls",
+   "SS.SessionKit.AirWar",
+   1.0
+  ],
+  [
+   "SPS.EventClient",
+   "shares_data_with",
+   "SS.SessionKit.Events",
+   1.0
+  ],
+  [
+   "SS.SessionKit.EnemyServer",
+   "calls",
+   "SS.SessionKit.Battle",
+   1.0
+  ],
+  [
+   "SPS.SoldierAnim",
+   "calls",
+   "RS.Squads.ClipPlayer",
+   1.0
+  ],
+  [
+   "RS.Squads.ClipPlayer",
+   "calls",
+   "RS.Squads.AnimClips",
+   1.0
+  ],
+  [
+   "SPS.SoldierAnim",
+   "shares_data_with",
+   "SS.SessionKit.EnemyServer",
+   1.0
+  ],
+  [
+   "SPS.CraterClient",
+   "calls",
+   "RS.Squads.CraterMesh",
+   1.0
+  ],
+  [
+   "SPS.CraterClient",
+   "calls",
+   "RS.Squads.GroundCut",
+   1.0
+  ],
+  [
+   "SPS.CollapseAnim",
+   "calls",
+   "RS.CollapsePose",
+   1.0
+  ],
+  [
+   "SS.SessionKit.Destruction",
+   "calls",
+   "RS.CollapsePose",
+   1.0
+  ],
+  [
+   "SPS.AreaLighting",
+   "calls",
+   "RS.Squads.DayNight",
+   1.0
+  ],
+  [
+   "SPS.ClockHUD",
+   "calls",
+   "RS.Squads.DayNight",
+   1.0
+  ],
+  [
+   "SPS.NightLights",
+   "calls",
+   "RS.Squads.DayNight",
+   1.0
+  ],
+  [
+   "SPS.NightVision",
+   "calls",
+   "RS.Squads.DayNight",
+   1.0
+  ],
+  [
+   "SPS.GamepadControls",
+   "calls",
+   "RS.Squads.InputMode",
+   1.0
+  ],
+  [
+   "SPS.ConsolePerf",
+   "calls",
+   "RS.Squads.InputMode",
+   1.0
+  ],
+  [
+   "SPS.ClientDiag",
+   "shares_data_with",
+   "SSS.ClientDiagLog",
+   1.0
+  ],
+  [
+   "SPS.OutskirtsClient",
+   "calls",
+   "RS.Squads.Outskirts",
+   1.0
+  ],
+  [
+   "SPS.AdminClient",
+   "shares_data_with",
+   "SSS.AdminServer",
+   1.0
+  ],
+  [
+   "SSS.AdminServer",
+   "calls",
+   "SSS.ServerUpdate",
+   1.0
+  ],
+  [
+   "SPS.Tutorial",
+   "shares_data_with",
+   "SS.SessionKit.TutorialServer",
+   1.0
+  ],
+  [
+   "SS.SessionKit.TutorialServer",
+   "calls",
+   "SS.SessionKit.EnemyArmor",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.Blockouts",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.AreaExpand",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.AreaExpand2",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.AreaApproach",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.Topography",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.BorderMountains",
+   1.0
+  ],
+  [
+   "SS.FrontPipeline",
+   "calls",
+   "SS.Tools.CampBuilder",
+   1.0
+  ],
+  [
+   "SS.Tools.Blockouts",
+   "calls",
+   "SS.Tools.AreaBuilder",
+   1.0
+  ],
+  [
+   "SS.Tools.Restyle",
+   "calls",
+   "SS.Tools.Architect",
+   1.0
+  ],
+  [
+   "SS.Tools.MakeEnterable",
+   "calls",
+   "SS.Tools.InteriorBuilder",
+   1.0
+  ],
+  [
+   "SS.Tools.TreeMesh",
+   "calls",
+   "SS.Tools.TreeDetail",
+   1.0
+  ],
+  [
+   "SS.Tools.CSBuild",
+   "calls",
+   "SS.Tools.TankAdapter",
+   1.0
+  ],
+  [
+   "SS.Tools.TankAdapter",
+   "calls",
+   "SS.Tools.TankClassify",
+   1.0
+  ],
+  [
+   "SS.Combat.TankRig",
+   "semantically_similar_to",
+   "SS.SessionKit.TankRig",
+   0.9
+  ],
+  [
+   "SS.Combat.EnemyArmor",
+   "semantically_similar_to",
+   "SS.SessionKit.EnemyArmor",
+   0.9
+  ],
+  [
+   "SS.Combat.Destruction",
+   "semantically_similar_to",
+   "SS.SessionKit.Destruction",
+   0.9
+  ],
+  [
+   "SS.Combat.Battle",
+   "semantically_similar_to",
+   "SS.SessionKit.Battle",
+   0.9
+  ],
+  [
+   "SS.Destruction",
+   "semantically_similar_to",
+   "SS.SessionKit.Destruction",
+   0.9
+  ]
+ ]
+}
