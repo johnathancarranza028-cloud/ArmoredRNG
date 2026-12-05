@@ -35,6 +35,22 @@ Storyboards go in `05 Crates and Cutscenes/Storyboards/`. The owner approves eac
 4. Tester and Mobile Tester play it; Critic and Exploit Hunter review it.
 5. Fixes, then the Director logs everything, cleans up and saves.
 
+## Studio windows and the test copy
+- **Real game:** the window named `ArmoredRNG (placeId: 137231521997520)`. The only window ever saved.
+- **Test copy:** `testcopy/ArmoredRNG_test.rbxl` (made 5 Dec), opened as a second window. Testers can play there while another agent edits the real game. Never saved to the cloud; not in git.
+- One hands-on agent per window; read-only work can run alongside.
+
+**Refreshing the test copy** (after each real save; the owner or the Director can do it). Note: Download a Copy fetches the **last saved** version from Roblox, so save first.
+1. In the real window: File → **Download a Copy** (current Studio has no "Save to File As") → overwrite `Documents\ArmoredRNG\testcopy\ArmoredRNG_test.rbxl`.
+2. Check the real window is still `ArmoredRNG (placeId: 137231521997520)` (`list_roblox_studios` shows `persistedToCloud: true`).
+3. Close the old test copy window and open the new `.rbxl`.
+
+Nothing made in the test copy carries over to the real game.
+
+## Watching the team
+- **Team Radio:** [[Team Radio]], short live updates from every agent, newest on top. Keep it open in Obsidian.
+- **Sessions:** big jobs run as their own Claude sessions in the sidebar. Open one, or several side by side in split view, to watch its messages and tool calls live.
+
 ## Talking to one agent
 The owner can ask for one agent directly, e.g. "have the critic look at the HQ menu".
 

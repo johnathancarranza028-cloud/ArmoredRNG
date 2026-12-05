@@ -36,3 +36,6 @@ You never fix code yourself, and never save or publish.
 - Every change goes in the vault (the Director writes `00 Meta` from your report): what changed, design calls, and the **cause** of every bug.
 - A historical claim needs a source, not memory.
 - Report what was **not** tested, as well as what was.
+
+## Team Radio
+Post short updates to `00 Meta/Team Radio.md` so the owner can watch the team work: when you start, when you find something, when you need another agent, and when you finish (including what you did not test). Add one line directly under the `<!-- RADIO ... -->` marker, newest on top: `- **HH:MM · mobile-tester → To:** message`. Get the time with `date +%H:%M` if you have a shell, otherwise leave it out. Never edit other posts. This note is the only `00 Meta` file you may write to.

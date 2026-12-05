@@ -6,7 +6,7 @@ updated: 2026-12-02
 
 ArmoredRNG is a Roblox WW2 platoon-command game: fight through the war's fronts with six tanks, open supply crates for historical tanks (Common → Exotic), and watch Legendary+ films. Place 137231521997520.
 
-**Start here:** [[House Rules]] · [[Agent Team]] · [[Open Work]] · [[Changelog]] · [[Design Decisions]] · [[Bug Log]] · [[Script Index]]
+**Start here:** [[House Rules]] · [[Agent Team]] · [[Team Radio]] · [[Open Work]] · [[Changelog]] · [[Design Decisions]] · [[Bug Log]] · [[Script Index]]
 
 **Knowledge graph** (Graphify, built from these notes + every game script): [[GRAPH_REPORT]] (summary, god nodes, communities, suggested questions) · `graphify-out/graph.html` (interactive graph, open in a browser) · `graphify-out/graph.json` (what Claude queries). Rebuild: `python graphify-out/rebuild_graph.py`.
 
@@ -17,6 +17,7 @@ ArmoredRNG is a Roblox WW2 platoon-command game: fight through the war's fronts 
 - [[House Rules]]
 - [[Open Work]]
 - [[Agent Team]]
+- [[Team Radio]]
 
 ## 01 Campaign and Fronts
 - [[Area System]]

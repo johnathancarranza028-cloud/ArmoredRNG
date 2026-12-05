@@ -31,7 +31,7 @@ The owner gives instructions to the main session. The main session acts as **Dir
 - **One writer per thing.** Never let two agents edit the same script, model or note at once. Reviewers that only read scripts (historian, exploit-hunter) can run in parallel.
 - **One hands-on agent per Studio window.** Only one agent edits, plays or saves in a given Studio window at a time. Read-only agents (script reads, searches, inspection) can run alongside it.
 - **Only the real place's window is ever saved.** v1538 was saved from a second Studio window the owner had open; what it changed is still unchecked (see Open Work). For parallel testing, use a local `.rbxl` test copy in a second window: test there, never save it to the cloud, and refresh it after each real save. Nothing made in the copy carries over.
-- **Only the Director writes `00 Meta`** (Changelog, Design Decisions, Bug Log, Open Work), from the agents' reports, so parallel agents never clash there.
+- **Only the Director writes `00 Meta`** (Changelog, Design Decisions, Bug Log, Open Work), from the agents' reports, so parallel agents never clash there. The one exception is `00 Meta/Team Radio.md`: every agent and session posts short live updates there so the owner can follow along.
 - **Ask the owner** before any design call, anything historically questionable, and before a film is built (storyboard approval). Don't ask about routine steps.
 - **Usual order:** Designer (and Historian) → owner approves → Coder / Builder / Film Unit → Tester and Mobile Tester → Critic and Exploit Hunter → fix → Director cleans up and saves.
 - **Saving is the Director's job:** after a finished task, do the House Rules cleanup, then `save_place`. Never publish.
