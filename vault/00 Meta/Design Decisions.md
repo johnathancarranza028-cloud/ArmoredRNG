@@ -6,6 +6,12 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-04: aircraft are modelled in Blender from scale drawings, with War Thunder as a visual check
+- **Call:** the five new aircraft are low-poly meshes built in Blender by script (`tools/blender`), not parts. Every outline is traced in metres from a scale three-view, then compared with War Thunder's and other Sketchfab models in the browser until they match. Those models are only references: nothing is downloaded or reused. Budget: under 8,000 polygons and about 20 MeshParts per plane, one texture each for the body, wings and tail.
+- **Why:** owner (4 Dec): "replicate the models down to the tee... look around the models to see any faults we made, correct it, and repeat", "we are using them to make our own realistic accurate models that doesnt make games lag". The part-built versions couldn't hold a lofted fuselage or camouflage edges without hundreds of parts.
+- **Landing gear:** not modelled; the owner will decide on retractable, animated gear later (see [[Open Work]]).
+- **Notes:** [[Air War and Fighters]].
+
 ## 2026-12-04: base rarity follows the real vehicle; crate rarity follows the fight
 - **Call:** a tank's catalog rarity (inventory, index, any crate without its own override) reflects how rare the real vehicle was: how many were built and how many fought. Rough bands: thousands = Common/Uncommon, hundreds = Rare/Epic, tens = Legendary/Mythic, one-offs = Unique/Exotic. Two limits: every tank with a film stays Legendary or above, and the starter tanks stay Common. The per-crate tables still rank tanks inside a crate by how they fight on that front (a stronger tank is never an easier pull).
 - **Why:** owner (4 Dec): "fix the catalog rarities so whichever tank deserves its rarity", after the T-35 (61 built) had been dropped to Epic. Examples of the old mismatch: T-34 1943 (35,000 built) was Epic; Ka-Chi (19 built) was Rare.

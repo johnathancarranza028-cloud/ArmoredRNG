@@ -8,6 +8,12 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1535. The five new aircraft are now Blender-built meshes, traced from scale three-views and checked against War Thunder's models.**
+  - **Models** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, replaced; the part-built ones kept as `ServerStorage.ModelSources.<id>_Parts`). Each is 14-21 MeshParts, 4,400-7,800 polygons, with a painted camouflage texture on the body, wings and tail. Built by `tools/blender/aircraft_kit.py` and `aircraft_planes.py` (repo), imported with the 3D Importer, then turned nose to -Z, scaled to 1.55 studs per metre, with a `Core` PrimaryPart, `Skin` / `LWing_Skin` / `RWing_Skin` / `Tail_Skin` region names, and `Spin` / `SpinHub` on the blades and spinners plus a `PropBlur` disc.
+  - **Shapes:** every outline traced in metres from a scale three-view (Wikimedia Commons, the-blueprints.com), then re-checked against War Thunder's and other Sketchfab models (used only as visual references; nothing downloaded) until they matched within a few centimetres.
+  - **Detail:** framed canopies with seated crew and armour plates, radio masts, pointed spinners, exhaust stacks, gun barrels. MiG-3: the BS and two ShKAS lie in troughs on top of the cowling. Ki-44: anti-glare panel and yellow ID strips. Beaufighter: Hercules cylinders behind each cowling lip, carburettor scoops, oil-cooler intakes in the wing leading edges, yellow prop tips.
+  - **Beaufighter rework** (owner: "it looks like booty"): the upper fuselage narrows to 0.42 m either side so the pilot's hood stands proud of it; flat-sided belly; nacelles keep their width back to the wing; the azure underside on the nacelles ends at a line low on their sides.
+  - **Reference page:** "Aircraft reference" Design artifact (v10) with each model's three views and its outline over the drawing.
 - **Saved v1529. T-35 stays Unique in the Moscow crate; catalog rarities follow the real vehicles; five new aircraft.**
   - **T-35** (`Squads.TankCatalog` `RarityRebalance`): the Moscow crate's Epic override is gone, so it is a Unique pull with its film. A few of the 61 built fought in the Battle of Moscow (winter 1941-42), so it stays in that crate.
   - **Base rarities** (`Squads.TankCatalog`, tank rows and `CRATE_RARITY`): mass-produced vehicles down, rare ones up. Every tank with a film is kept at Legendary or above.

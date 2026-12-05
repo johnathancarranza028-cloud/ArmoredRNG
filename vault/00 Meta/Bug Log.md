@@ -8,6 +8,9 @@ Every bug fixed, with its **cause**. Format: symptom → cause → fix → where
 
 
 ## 2026-12-04
+- **MiG-3: the cowling guns were invisible.** Cause: the barrels sat 0.42 m up the nose, inside the cowling (its top is 0.45-0.50 m there). Fix: troughs painted into the top of the cowling and the barrels laid in them, muzzles proud. Where: `tools/blender/aircraft_planes.py` `mig3`, `Squads.Aircraft.MiG3`.
+- **Beaufighter looked fat and blobby.** Cause: the fuselage sections were superellipses of one width top to bottom, so the upper fuselage was as wide as the belly (0.6 m either side at canopy height, War Thunder's is 0.42) and buried the pilot's hood. Fix: sections can now narrow toward the top (`pinch`) and have a squarer belly (`e_low`). Where: `tools/blender/aircraft_kit.py` `ring`, `aircraft_planes.py` `beaufighter`.
+- **Twin-engine nacelles were half azure on their sides.** Cause: away from the fuselage, the underside colour went wherever a face pointed even slightly down. Fix: nacelles take a demarcation line along their sides like the fuselage (`camo_fn` `nac`). Where: `tools/blender/aircraft_kit.py`.
 - **Escape didn't close HQ windows (Index, Factory).** Cause: the input handlers returned early on `gameProcessed`, and Roblox marks Escape as processed (it opens its own menu), so the close code never ran. Fix: Escape is checked before the `gp` early-out. Where: SPS.MenuClient, SPS.FactoryClient.
 - **The Tank Works menu stayed on screen after F put you in a tank.** Cause: nothing in `FactoryClient` listened for driving. Fix: `leave()` on the player's `Driving` attribute. Where: SPS.FactoryClient.
 - **A thin dark line after the tutorial spotlight closed.** Cause: the four shade frames round the spotlight were placed on fractional pixels, so their edges blended into a 1 px line. Fix: floor/ceil to whole pixels. Where: SPS.Tutorial.

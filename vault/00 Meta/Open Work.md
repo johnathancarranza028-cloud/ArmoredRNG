@@ -41,5 +41,7 @@ The owner's open requests, as of 2 Dec 2026. Tick them off here and record each 
   - [x] Ki-102 repaint (v1525).
   - [x] Missing aircraft: MiG-3, Pe-3, Beaufighter, Potez 631 and Ki-44 built and flying (v1529). The Whirlwind was left out: it never flew over any of the game's fronts.
   - [x] Catalog rarities follow the real vehicles (v1529, see [[Design Decisions]]).
+- [x] The five new aircraft as accurate low-poly models, checked against real and War Thunder counterparts, cockpits included; MiG-3 guns and Beaufighter reworked (v1535, see [[Air War and Fighters]]).
+- [ ] Aircraft landing gear: retractable and animated? The owner will decide later ("we'll do something later about the gears").
 
 [[Home]]
