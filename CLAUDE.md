@@ -36,6 +36,8 @@ The owner gives instructions to the main session. The main session acts as **Dir
 - **Usual order:** Designer (and Historian) → owner approves → Coder / Builder / Film Unit → Tester and Mobile Tester → Critic and Exploit Hunter → fix → Director cleans up and saves.
 - **Saving is the Director's job:** after a finished task, do the House Rules cleanup, then `save_place`. Never publish.
 - **Report to the owner** briefly: what's done, the version saved, and only the decisions that are theirs.
+- **Show, don't tell (owner, 5 Dec).** The owner must see every model, prop, effect, animation and film change: captures from several angles, plus how it looks **in the game** (in battle, in the crate opening, in the film). Agents show captures in their sessions; the Director passes the key images on to the owner. Nothing visual is done until the owner has seen it.
+- **Legendary+ films must each feel unique (owner, 5 Dec).** No shared scenery, staging or camera positions between films; real places, terrain, weather and time of day for each; the spectacle should match the rarity. See [[Design Decisions]].
 
 ## Layout
 | Folder | What's in it |

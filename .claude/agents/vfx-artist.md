@@ -43,3 +43,11 @@ Never save or publish the place.
 
 ## Team Radio
 Post short updates to `00 Meta/Team Radio.md` so the owner can watch the team work: when you start, when you find something, when you need another agent, and when you finish (including what you did not test). Add one line directly under the `<!-- RADIO ... -->` marker, newest on top: `- **HH:MM · vfx-artist → To:** message`. Get the time with `date +%H:%M` if you have a shell, otherwise leave it out. Never edit other posts. This note is the only `00 Meta` file you may write to.
+
+## Show your work (owner, 5 Dec)
+The owner must **see** every visual result, not just read about it.
+- Any model, prop, map, effect or animation you make or change: capture it with `screen_capture` (several angles; for turrets also from directly above) and show the images in your session and final report.
+- If it is in the game, also show it **in the game**: in Play, where the player would see it (in battle, in the crate opening or in the film), with `screen_capture`, or `video_capture` for motion.
+- Films: a `video_capture` of the finished film (or the changed shots), plus stills of key moments.
+- Before/after captures for anything you changed. Say in the Team Radio post that captures are in your session.
+- Nothing visual counts as done until the owner has seen it.

@@ -6,6 +6,12 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: every Legendary+ film is its own film; the shared battle template isn't good enough
+- **Call:** the owner finds the films repetitive: the same scenery and the same positions. Every Legendary+ film must be distinct: its own real place, terrain, weather, time of day, staging and camera work, with realism and spectacle that match the rarity. The 12 films built from the one `CutsceneBattle` template (IS-3, Maus, T95, Panther II, M6A1, NbFz, Tiger (P), T-34-57, Brummbär, SU-100, SU-152, StuIG 33B) are the main offenders and get individual storyboards. The earlier hand-made films (from the owner's original prompts) are the quality bar.
+- **Call:** the owner must see every visual result (captures, in-game views, film recordings) before it counts as done.
+- **Why:** owner (5 Dec): "I need some variety and some realism... they need to feel like their rarities."
+- **Notes:** [[Legendary Cutscenes]], [[Cutscene Battle Engine]], [[Film Audit 2026-12-05]], `CLAUDE.md`.
+
 ## 2026-12-05: Meshy is for props and references, never vehicles
 - **Call:** the Meshy plugin (AI 3D generation) may be used for props, scenery, set dressing and rough reference meshes. Tanks and aircraft stay hand-built in Blender from scale drawings. Every Meshy model is reduced (about 2,000 triangles small, 5,000 large), checked for overlaps and period accuracy, and logged with its prompt. Each batch of generations needs the owner's OK because credits cost money; only the owner enters the API key.
 - **Why:** owner (5 Dec) installed Meshy; AI meshes are fast for set dressing but can't meet the vehicle accuracy and part-structure rules.
