@@ -591,7 +591,7 @@ local function step(pl, now)
 			if agl0 < 90 then pl.DeckReached = true; pl.LowUntil = math.max(pl.LowUntil, now + 9); if pl.ChasedBy then pl.ChasedBy.LowUntil = pl.LowUntil end end
 			local to = Vector3.new(a.X - pl.SP.X, 0, a.Z - pl.SP.Z)
 			if to.Magnitude < 60 then to = ab end
-			want = to.Unit * 60 + Vector3.new(0, math.clamp((wantY - pl.SP.Y) * 0.9, -110, 30), 0)
+			want = to.Unit * 60 + Vector3.new(0, math.clamp((wantY - pl.SP.Y) * 0.9, -75, 30), 0)
 		else
 			want = Vector3.new(ahead.X + side.X - pl.SP.X, 0, ahead.Z + side.Z - pl.SP.Z)
 			want = want.Unit * 80 + Vector3.new(0, math.clamp((wantY - pl.SP.Y) * 0.9, -60, 40), 0)
@@ -729,8 +729,16 @@ local function step(pl, now)
 	if low and pl.DeckGround then agl = pl.SP.Y - pl.DeckGround; floor = DECK_CLEAR
 	elseif low and pl.BomberRun then floor = pl.BomberRun
 	elseif pl.LowUntil and not low then pl.LowUntil = nil; pl.DeckLine = nil; pl.Chasing = nil; pl.ChasedBy = nil; pl.DeckReached = nil; pl.BomberRun = nil end
-	-- (it starts pulling up 40 studs before the floor, harder the closer it gets)
+	-- (it starts pulling up before the floor, harder the closer it gets: at least 40 studs before it - 6 on the
+	-- deck - and, in a dive, early enough to round out at this speed. The height a pull-out takes is the turn
+	-- radius (speed / turn rate) times (1 - cos dive angle); without it a steep dive ran through the floor and was
+	-- snapped level in one tick, which looked like the aircraft bounced off the ground.)
 	local margin = low and 6 or 40
+	local sink = pl.SV.Magnitude > 1 and -pl.SV.Unit.Y or 0
+	if sink > 0.05 then
+		local r = pl.Speed / math.max(0.3, (pl.TurnRate or TURN) * (low and 1.25 or 1) * 0.8)
+		margin = math.max(margin, r * (1 - math.sqrt(1 - math.min(sink, 1) ^ 2)) * 1.3 + 6)
+	end
 	if agl < floor + margin then want = Vector3.new(want.X, math.max(want.Y, 0) + (floor + margin - agl) / 18 * want.Magnitude, want.Z) end
 	if agl > CEILING then want = Vector3.new(want.X, math.min(want.Y, -0.2 * want.Magnitude - (agl - CEILING) / 60 * want.Magnitude), want.Z) end
 	-- over the battlefield: past the edge of the map it turns back in (not when it's leaving for good)
@@ -771,7 +779,15 @@ local function step(pl, now)
 	end
 	local nv = rotateToward(pl.SV, want, turn * DT)
 	-- (and never goes on down through it, whatever it's chasing)
-	if agl < floor and nv.Y < 0.12 and not pl.Dead then nv = Vector3.new(nv.X, 0.12, nv.Z).Unit end
+	-- (below it, it pulls up at a little past the airframe's limit; only right down near the ground is it snapped
+	-- level, as a last resort)
+	if agl < floor and nv.Y < 0.12 and not pl.Dead then
+		local hz = Vector3.new(nv.X, 0, nv.Z)
+		if hz.Magnitude < 1e-3 then hz = Vector3.xAxis end
+		nv = rotateToward(pl.SV, hz.Unit + Vector3.new(0, 0.25, 0), turn * DT * 1.6)
+		F.Stats.BelowFloor = (F.Stats.BelowFloor or 0) + 1
+		if agl < floor * 0.4 and nv.Y < 0.05 then nv = Vector3.new(nv.X, 0.05, nv.Z).Unit; F.Stats.FloorSnaps = (F.Stats.FloorSnaps or 0) + 1 end
+	end
 	local bend = math.acos(math.clamp(nv:Dot(pl.SV.Unit), -1, 1)) / DT
 	-- (how long it's been in a hard turn: the energy fighters won't stay in one)
 	if bend > turn * 0.7 then pl.TurnT = (pl.TurnT or 0) + DT else pl.TurnT = math.max(0, (pl.TurnT or 0) - DT * 2) end

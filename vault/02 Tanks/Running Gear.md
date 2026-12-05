@@ -17,6 +17,7 @@ Wheels, suspension and tracks.
 - **`SPS.TrackMarks`:** track prints and flattened grass.
 
 ## Known issue
+- **Tanks on `KeepTrack`** (Dec 2026, their link chains came out wrong): Black Prince, Churchill VII, Crocodile, TOG II (track wraps round the hull side), Comet (profile sagged under the wheels). Their own modelled tracks show; they don't animate.
 Some non-wheel parts are picked up as wheels and spin, for example on the Sherman TRV ([[Open Work]]). The likely cause is `WheelRig`'s name or shape guess matching hubs, crane drums or spare wheels.
 
 Related: [[Turret and Gun Rig]], [[Recovery ARV]].
