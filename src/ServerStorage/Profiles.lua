@@ -79,7 +79,7 @@ local function publish(player)
 	player:SetAttribute("RebirthCost", Ranks.SupplyCost(d.Rebirths or 0))
 	player:SetAttribute("CanRebirth", d.Flags.CanRebirth == true)
 	player:SetAttribute("MaxSlots", P.MaxSlots(player))
-	for k, v in d.Flags do if k:sub(1, 4) == "Tut_" or k:sub(1, 4) == "Tip_" then player:SetAttribute(k, v) end end
+	for k, v in d.Flags do if k:sub(1, 4) == "Tut_" or k:sub(1, 4) == "Tip_" or k:sub(1, 4) == "Unl_" or k:sub(1, 7) == "Strike_" then player:SetAttribute(k, v) end end
 end
 local function load(player)
 	local d, saving = nil, false
@@ -140,6 +140,30 @@ local function load(player)
 		end
 		if d.Flags.Free_Paris then swap("PzII", "PzIIC") end
 		if d.Flags.Starter_Germany or d.Flags.Starter_Bundle then swap("PzIV", "PzIVC") end
+	end
+	-- (one-off, Dec 2026) the heaviest strikes became challenge-locked (Support.Locks). Whoever could already call
+	-- one in keeps it: a commander with a rebirth has been everywhere; otherwise every front he has fought on
+	-- where that strike was in service. Brand-new players earn them.
+	if not d.Flags.Mig_StrikeLocks then
+		d.Flags.Mig_StrikeLocks = true
+		local okS, SL = pcall(require, game.ReplicatedStorage.Squads.Support)
+		if okS and SL and SL.Locks then
+			local veteran = (d.Rebirths or 0) > 0
+			local fronts = {}
+			for k, v in d.Flags do if v == true and typeof(k) == "string" and k:sub(1, 6) == "Visit_" then table.insert(fronts, k:sub(7)) end end
+			if veteran or #fronts > 0 then
+				for id in SL.Locks do
+					if SL.LockNew and SL.LockNew[id] then continue end
+					local def = SL.ById[id]
+					local had = veteran
+					for _, a in fronts do
+						local ad = Defs.Get(a)
+						if ad and def and SL.Available(def, ad.Player, ad.Year) then had = true break end
+					end
+					if had then d.Flags["Strike_" .. id] = true end
+				end
+			end
+		end
 	end
 	-- slots 5 and 6 need rebirths 1 and 3
 	d.Unlocked = math.min(d.Unlocked, 4 + (d.Rebirths >= 1 and 1 or 0) + (d.Rebirths >= 3 and 1 or 0))
@@ -348,13 +372,44 @@ local function autoFill(d, faction, def)
 	d.Slots[faction] = {}
 	for i = 1, math.min(d.Unlocked or 1, #pool) do d.Slots[faction][i] = pool[i] end
 end
+-- the tutorial front: once slot #2 is bought and a tank of the front's nation is spare (the first crate,
+-- opened before or after the slot), it goes into slot #2 beside the lent M2A4 - no trip to camp, no picking
+function P.TutorialSlot2(player)
+	local d = P.Data[player]
+	local def = activeDef(player)
+	if not (d and def and def.Tutorial) or d.Flags.Tut_Slot2 or (d.Unlocked or 1) < 2 then return end
+	local f = def.Player
+	d.Slots[f] = d.Slots[f] or {}
+	if d.Slots[f][2] then return end
+	local pick
+	-- (one in service on this front first; failing that any of the nation's - the step must never stall)
+	for pass = 1, 2 do
+		for id, n in d.Owned do
+			local t = C.Tanks[id]
+			if t and t.Faction == f and (n or 0) > 0 and not t.Static and (pass == 2 or C.InServiceAt(def, id)) then
+				local used = 0
+				for k = 1, UNITS do if d.Slots[f][k] == id then used += 1 end end
+				if used < n then pick = id break end
+			end
+		end
+		if pick then break end
+	end
+	if not pick then return end
+	d.Slots[f][2] = pick
+	P.Flag(player, "Tut_Slot2", true)
+	changed:Fire(player, f)
+	publish(player)
+end
 function P.SlotIds(player, faction)
 	local d = P.Data[player]
 	-- the year lock (C.InServiceAt) applies on the front you're fighting on
 	local def = activeDef(player)
 	-- (admins bring anything, from any year)
 	local lockEra = def ~= nil and def.Player == faction and not (player and player:GetAttribute("Admin") == true)
-	if d and d.Slots then autoFill(d, faction, lockEra and def or nil) end
+	-- (not on the tutorial front: there slot #1 is the lent M2A4 - autoFill would swap the first crate tank into
+	--  it and leave the new slot #2 empty with nothing spare to put in it, a dead end in the tutorial)
+	local tut = def ~= nil and def.Tutorial and def.Player == faction
+	if d and d.Slots and not tut then autoFill(d, faction, lockEra and def or nil) end
 	local out, used, benched = {}, {}, {}
 	for i = 1, UNITS do
 		local id = d and i <= d.Unlocked and d.Slots[faction] and d.Slots[faction][i]
@@ -401,6 +456,26 @@ function P.Device(player, dev)
 	d.Devices = d.Devices or {}
 	if d.LastDevice ~= dev or not player:GetAttribute("DeviceLogged") then d.Devices[dev] = (d.Devices[dev] or 0) + 1 end
 	d.LastDevice = dev
+end
+-- a challenge counter (Support.Locks) goes up; returns the strikes it has just opened, if any
+function P.UnlockProgress(player, stat, n)
+	local d = P.Data[player]; if not d then return {} end
+	local SL = require(game.ReplicatedStorage.Squads.Support)
+	local function get(k) return d.Flags[k] end
+	local was = {}
+	for id in SL.Locks do was[id] = SL.LockOpen(id, get) end
+	local k = "Unl_" .. stat
+	d.Flags[k] = (tonumber(d.Flags[k]) or 0) + (n or 1)
+	player:SetAttribute(k, d.Flags[k])
+	local opened = {}
+	for id in SL.Locks do
+		if not was[id] and SL.LockOpen(id, get) then
+			d.Flags["Strike_" .. id] = true
+			player:SetAttribute("Strike_" .. id, true)
+			table.insert(opened, id)
+		end
+	end
+	return opened
 end
 function P.Flag(player, name, value)
 	local d = P.Data[player]; if not d then return false end
@@ -772,6 +847,9 @@ function handle(player, action, a, b, c)
 		if not isNew then P.TankXP(player, id, Mastery.DUPE_XP) end
 		local refund = 0
 		if not d.Flags.Tut_Crate then P.Flag(player, "Tut_Crate", true) elseif d.Flags.Tut_Unlock and not d.Flags.Tut_Crate2 then P.Flag(player, "Tut_Crate2", true) end
+		-- the tutorial: the crate's tank goes straight into the new slot #2 (out in the field too - the tutorial
+		-- never sends the player back to camp to do it)
+		P.TutorialSlot2(player)
 		publish(player)
 		busy[player] = nil
 		task.spawn(save, player)
@@ -780,7 +858,8 @@ function handle(player, action, a, b, c)
 		local faction, index, id = a, b, c
 		if typeof(faction) ~= "string" or not C.Defaults[faction] or typeof(index) ~= "number" then return { Error = "Bad slot" } end
 		index = math.floor(index)
-		if index < 1 or index > UNITS then return { Error = "Bad slot" } end
+		-- (NaN passes both comparisons below and would then crash on d.Slots[faction][NaN])
+		if index ~= index or index < 1 or index > UNITS then return { Error = "Bad slot" } end
 		if index > d.Unlocked then return { Error = "Unlock this slot first" } end
 		if not P.AtBase(player) then return { Error = "Return to the base camp to change your platoon" } end
 		if id ~= nil and (typeof(id) ~= "string" or not C.Tanks[id] or C.Tanks[id].Faction ~= faction or not P.Owns(player, id)) then
@@ -817,7 +896,7 @@ function handle(player, action, a, b, c)
 		if d.Supplies < cost then return { Error = "Not enough Supplies (" .. cost .. ")" } end
 		d.Supplies -= cost
 		d.Unlocked = nextSlot
-		if nextSlot == 2 then P.Flag(player, "Tut_Unlock", true) end
+		if nextSlot == 2 then P.Flag(player, "Tut_Unlock", true); P.TutorialSlot2(player) end
 		publish(player)
 		changed:Fire(player, nil)     -- a bigger platoon: the new tank rolls out of camp
 		task.spawn(save, player)

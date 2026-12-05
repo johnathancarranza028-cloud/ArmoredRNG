@@ -39,6 +39,15 @@ S.List = {
 		Blurb = "Five riflemen (one with your nation's anti-tank weapon) come up from camp. FOLLOW: they keep up behind your tanks. DEFEND: they dig in round the point you pick. Three men at a flag count as a tank when taking it. Up to 5 groups." },
 	{ Id = "LightTank", Tab = "Offensive", Name = "Light tank support", Cost = 40, Kind = "Unit", Radius = 8, Cooldown = 20, Max = 4,
 		Blurb = "A light tank of your nation's from the year's reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. Up to 4." },
+	-- (Dec 2026) the bigger reinforcements: a medium (up to 2 each) and a heavy (1 each - in a party, 1 per commander)
+	{ Id = "MediumTank", Tab = "Offensive", Name = "Medium tank support", Cost = 90, Kind = "Unit", Radius = 8, Cooldown = 45, Max = 2,
+		Blurb = "A medium tank of your nation's from the year's reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. Up to 2." },
+	{ Id = "HeavyTank", Tab = "Offensive", Name = "Heavy tank support", Cost = 160, Kind = "Unit", Radius = 8, Cooldown = 90, Max = 1,
+		Blurb = "A heavy tank of your nation's from the year's reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. One at a time (one each in a party)." },
+	-- ...and, earned with 100 tank reinforcements, one of the prototypes and oddities that really existed by then. It takes
+	-- the whole Manpower bar, and Manpower comes back at half speed for the rest of the front.
+	{ Id = "ExpTank", Tab = "Offensive", Name = "Experimental tank", Cost = 300, Kind = "Unit", Radius = 8, Cooldown = 120, Max = 1, AllManpower = true,
+		Blurb = "One of your nation's prototypes or oddities, brought up from the proving ground. FOLLOW or DEFEND like the others. It takes ALL your Manpower (a full bar), and your Manpower comes back 50% slower for the rest of this front. One per commander." },
 	{ Id = "Carpet", Tab = "Offensive", Name = "Carpet bombing (light)", Cost = 7500, Kind = "Point", Radius = 7, Length = 230, Cooldown = 600, Carpet = "Light", Passes = 2,
 		Blurb = "A chevron of bombers lays a dense carpet of light bombs along the line you choose (hold right-click and drag to turn it); each plane bombs its own lane, so bigger bombers cover a wider strip. A second chevron follows the first along the same line. Shreds infantry, soft vehicles and light buildings. Keep your own tanks well clear." },
 	{ Id = "CarpetHeavy", Tab = "Offensive", Name = "Carpet bombing (heavy)", Cost = 12500, Kind = "Point", Radius = 13, Length = 230, Cooldown = 840, Carpet = "Heavy", Passes = 2,
@@ -68,10 +77,41 @@ S.List = {
 S.MANPOWER = { Start = 100, Max = 300, Regen = 0.5, PayDiv = 10 }
 S.MP = { MGNest = 20, ATGun = 30, AAGun = 25, AAHeavyGun = 50, MobileAA = 45, HeavyAA = 60, AntiCAS = 55,
 	Recon = 10, Strafe = 20, GroundPound = 35, Bomb = 30, Artillery = 40, Infantry = 15, LightTank = 40,
-	Carpet = 120, CarpetHeavy = 170, ProjectZ = 200, AirRaid = 260, Karl = 150, Tallboy = 130 }
+	Carpet = 120, CarpetHeavy = 170, ProjectZ = 200, AirRaid = 260, Karl = 150, Tallboy = 130,
+	MediumTank = 90, HeavyTank = 160, ExpTank = 300 }
 for _, d in S.List do if S.MP[d.Id] then d.Cost = S.MP[d.Id] end end
 S.ById = {}
 for _, d in S.List do S.ById[d.Id] = d end
+-- CHALLENGE LOCKS (Dec 2026, the owner's call): the heaviest strikes are earned, not just bought. A lock opens
+-- for good when ANY one of its goals is met; a goal is a counter in the player's profile (flag Unl_<Stat>,
+-- mirrored as a player attribute) reaching N. Once open: profile flag Strike_<Id>. Players who already had a
+-- strike before the locks came in keep it (Profiles, Mig_StrikeLocks).
+S.Locks = {
+	CarpetHeavy = { { Stat = "LightCarpet", N = 5, Short = "5 light carpet bombings", Text = "Call in 5 light carpet bombings" } },
+	AirRaid = { { Stat = "Carpet", N = 5, Short = "5 carpet bombings", Text = "Call in 5 carpet bombings" },
+		{ Stat = "CoverKills", N = 10, Short = "10 fighter covers that down an enemy strike plane", Text = "Call in fighter cover against 10 enemy air strikes (it has to shoot one of their strike planes down)" } },
+	ProjectZ = { { Stat = "RaidSurvived", N = 10, Short = "survive 10 enemy bombing runs without losing a tank", Text = "Survive 10 enemy bombing runs (air strikes, carpet bombings, air raids) without losing a tank" } },
+	Karl = { { Stat = "Artillery", N = 10, Short = "10 artillery barrages", Text = "Call in 10 artillery barrages" } },
+	Tallboy = { { Stat = "HeavyCarpet", N = 5, Short = "5 heavy carpet bombings", Text = "Call in 5 heavy carpet bombings" } },
+	ExpTank = { { Stat = "TankCalls", N = 100, Short = "100 tank reinforcements", Text = "Call in 100 tank reinforcements (light, medium or heavy)" } },
+}
+-- (locks that came in after the first ones: never handed out to existing players)
+S.LockNew = { ExpTank = true }
+-- open? get(name) reads the player's flag or attribute (Strike_<Id>, Unl_<Stat>)
+function S.LockOpen(id, get)
+	local L = S.Locks[id]
+	if not L or get("Strike_" .. id) == true then return true end
+	for _, g in L do if (tonumber(get("Unl_" .. g.Stat)) or 0) >= g.N then return true end end
+	return false
+end
+-- what's still to do: "LOCKED - 5 carpet bombings (2/5) or ..." (long = the full sentences)
+function S.LockText(id, get, long)
+	local L = S.Locks[id]
+	if not L then return nil end
+	local parts = {}
+	for _, g in L do table.insert(parts, string.format("%s (%d/%d)", long and g.Text or g.Short, math.min(tonumber(get("Unl_" .. g.Stat)) or 0, g.N), g.N)) end
+	return "LOCKED - " .. table.concat(parts, long and ", or " or "  or  ")
+end
 -- strikes flown along a line the player turns (the targeting marker is a strip, not a circle)
 function S.IsLine(d) return d ~= nil and (d.Id == "Strafe" or d.Id == "GroundPound" or d.Id == "AirRaid" or d.Carpet ~= nil) end
 -- the towed gun each nation brings
@@ -233,6 +273,48 @@ S.LightTankBy = {
 	USSR = { { 0, "T26" }, { 1942, "T60" }, { 1943, "T70" } }, Japan = { { 0, "HaGo" } }, France = { { 0, "H39" } },
 	UK = { { 0, "MatildaUK" }, { 1941, "StuartUK" }, { 1944, "Cromwell" } },
 }
+-- Medium / heavy / experimental tank support, by nation and the year of the front (Dec 2026). What was actually
+-- issued in numbers that year; no entry = that nation had none in service then (no heavy tanks for Japan; no US
+-- heavy before the M4A3E2 Jumbo of 1944; the British heavy is the Churchill from 1944, the Matilda before it).
+-- The experimental ones are prototypes and oddities that really existed by that year.
+S.MediumTankBy = {
+	US = { { 0, "M3Lee" }, { 1942, "M4A1" }, { 1944, "M4A3_76W" } },
+	Germany = { { 0, "PzIIIF" }, { 1942, "PzIIIJ1" }, { 1943, "PzIVG" }, { 1944, "PzIVH" }, { 1945, "PzIVJ" } },
+	USSR = { { 0, "T34_1940" }, { 1941, "T34" }, { 1942, "T34_1942" }, { 1943, "T34_1943" }, { 1944, "T3485" } },
+	Japan = { { 0, "ChiHa" }, { 1942, "ChiHaKai" } },
+	UK = { { 0, "MatildaUK" }, { 1941, "ValentineUK" }, { 1942, "ShermanUK" } },
+}
+S.HeavyTankBy = {
+	US = { { 1944, "Jumbo75" }, { 1945, "M26" } },
+	Germany = { { 1942, "Tiger" }, { 1944, "TigerII" } },
+	USSR = { { 0, "KV1" }, { 1944, "IS2" } },
+	UK = { { 0, "MatildaUK" }, { 1944, "ChurchillVII" } },
+}
+S.ExpTankBy = {
+	-- the M6A1 heavy (40 built, 1942-44, never sent overseas); the T26E4 Super Pershing (one fought in 1945)
+	US = { { 1942, "M6A1" }, { 1945, "T26E4" } },
+	-- the Neubaufahrzeug (Norway 1940); the Porsche Tiger (1942); the Maus (1944 prototypes)
+	Germany = { { 0, "NbFz" }, { 1942, "TigerP" }, { 1944, "Maus" } },
+	-- the SMK (Finland 1939-40); the KV-220 (Leningrad 1941); the T-34-57 tank hunter (1941-43); the IS-3 (1945)
+	USSR = { { 0, "SMK" }, { 1941, "KV220" }, { 1943, "T3457" }, { 1945, "IS3" } },
+	-- the Ka-Chi amphibious tank (1943); the Tiger bought from Germany (1943-44); the O-I super-heavy (1945)
+	Japan = { { 1943, "KaChi" }, { 1944, "TigerJP" }, { 1945, "OI" } },
+	-- the TOG II* (1941-43 trials); the Black Prince (1945 prototypes)
+	UK = { { 1941, "TOGII" }, { 1945, "BlackPrince" } },
+}
+S.TankUnit = { LightTank = true, MediumTank = true, HeavyTank = true, ExpTank = true }
+local TANK_SETS = { MediumTank = "MediumTankBy", HeavyTank = "HeavyTankBy", ExpTank = "ExpTankBy" }
+function S.SupportTankFor(kind, fac, year)
+	if kind == "LightTank" then return S.LightTankFor(fac, year) end
+	local tbl = TANK_SETS[kind] and S[TANK_SETS[kind]]
+	if not tbl then return nil end
+	local set = tbl[fac or ""] or tbl[NAT[fac or "US"] or ((tostring(fac or ""):find("Germany")) and "Germany") or "US"]
+	if not set then return nil end
+	local y = tonumber(year) or 1943
+	local pick
+	for _, t in set do if y >= t[1] then pick = t[2] end end
+	return pick
+end
 function S.LightTankFor(fac, year)
 	local set = S.LightTankBy[fac or ""] or S.LightTankBy[NAT[fac or "US"] or ((tostring(fac or ""):find("Germany")) and "Germany") or "US"] or S.LightTankBy.US
 	local y = tonumber(year) or 1943
@@ -260,6 +342,12 @@ function S.Available(d, fac, year)
 		if y and y < d.FromYear then return false end
 	end
 	if d and (d.Id == "MobileAA" or d.Id == "HeavyAA") then return S.AAVehicle(d.Id, fac, 1943) ~= nil end
+	-- (a tank order: only if that nation had one that year)
+	if d and S.TankUnit[d.Id] and d.Id ~= "LightTank" then
+		local y = tonumber(year)
+		if not y then local ok, ZM = pcall(require, script.Parent:FindFirstChild("ZoneMap")); y = ok and ZM and ZM.Def and tonumber(ZM.Def.Year) end
+		return S.SupportTankFor(d.Id, fac, y) ~= nil
+	end
 	return true
 end
 -- the aircraft each nation sends (models in Squads.Aircraft, nose toward -Z)
@@ -455,6 +543,15 @@ function S.Describe(d, fac)
 		local id = S.LightTankFor(fac, ok and ZM and ZM.Def and ZM.Def.Year)
 		local n = (C.Tanks[id] and C.Tanks[id].Short) or id
 		return "Light tank (" .. n .. ")", "A " .. n .. " from the reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. Up to 4 out at once."
+	end
+	if S.TankUnit[d.Id] and d.Id ~= "LightTank" then
+		local ok, ZM = pcall(require, script.Parent:FindFirstChild("ZoneMap"))
+		local C = require(script.Parent:WaitForChild("TankCatalog"))
+		local id = S.SupportTankFor(d.Id, fac, ok and ZM and ZM.Def and ZM.Def.Year)
+		local n = id and ((C.Tanks[id] and C.Tanks[id].Short) or id)
+		local what = d.Id == "MediumTank" and "Medium tank" or d.Id == "HeavyTank" and "Heavy tank" or "Experimental tank"
+		if not n then return what, "Your nation had no " .. what:lower() .. " in service this year." end
+		return what .. " (" .. n .. ")", (d.Blurb:gsub("^A medium tank of your nation's", "A " .. n):gsub("^A heavy tank of your nation's", "A " .. n):gsub("^One of your nation's prototypes or oddities", "The " .. n))
 	end
 	if d.Id == "Assault" then
 		local ok, ZM = pcall(require, script.Parent:FindFirstChild("ZoneMap"))

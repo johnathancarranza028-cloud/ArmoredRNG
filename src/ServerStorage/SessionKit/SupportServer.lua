@@ -990,12 +990,17 @@ local function kamikaze(p: Vector3, dir: Vector3, def, st)
 	local h = skyDrop(aim)
 	if h then impact(h.Position, h.Normal, h.Instance, st.R or 16, st.Power or 5.8, HEAVY_BOMB) end
 end
+local bomb   -- (defined below)
 local function pound(p: Vector3, dir: Vector3, def)
 	local fac = faction()
 	local st = planFor().Pound
 	local ptype = S.AttackType(fac)
 	if st.Cannon then kanonenvogel(p, dir, def, st) return end
-	if st.Kamikaze then kamikaze(p, dir, def, st) return end
+	-- (no kamikaze before Leyte: the Zero glide-bombs the spot instead - Support.KamikazeOK)
+	if st.Kamikaze then
+		if S.KamikazeOK(ZoneMap.Def) then kamikaze(p, dir, def, st) else bomb(p, dir, def) end
+		return
+	end
 	local len = def.Length
 	local a, b = p - dir * len / 2, p + dir * len / 2
 	local t0 = os.clock()
@@ -1010,7 +1015,7 @@ local function pound(p: Vector3, dir: Vector3, def)
 	gunRun(p, dir, def, st, pl)
 	task.wait(st.Fall + 0.5)
 end
-local function bomb(p: Vector3, dir: Vector3, def)
+function bomb(p: Vector3, dir: Vector3, def)
 	local fac = faction()
 	local bp = planFor().Bomb
 	local bg = S.BombGeom(bp)
@@ -1154,10 +1159,31 @@ local function airRaid(p: Vector3, d: Vector3, def)
 	task.wait(20)
 end
 
+-- (challenge locks, Support.Locks) a strike that has just been earned: tell that player
+local function announceUnlocks(who, list)
+	for _, u in list or {} do
+		local dd = S.ById[u]
+		if dd and who and who.Parent then Feed:FireClient(who, 0, "UNLOCKED: " .. dd.Name:upper() .. " - it's in your Support menu now") end
+	end
+end
+-- fighter cover against an enemy air strike: the first enemy strike plane (not a fighter) a cover flight brings
+-- down counts once for that call
+Fighters.OnKill = function(pl, tgt)
+	local tag = pl and pl.CoverOf
+	if tag and not tag.Done and tgt and not tgt.Fighter and tag.Player and tag.Player.Parent then
+		tag.Done = true
+		announceUnlocks(tag.Player, Profiles.UnlockProgress(tag.Player, "CoverKills", 1))
+	end
+end
 local function use(id, p, dir)
 	local player = current or player
 	local def = S.ById[id]
 	if not def then return end
+	-- (a challenge-locked strike: not until it's been earned)
+	if S.Locks[id] and not S.LockOpen(id, function(k) return Profiles.Flag(player, k) end) then
+		say(S.LockText(id, function(k) return Profiles.Flag(player, k) end, true))
+		return
+	end
 	if onCD(id) then say(def.Name:upper() .. " — not ready yet") return end
 	if id == "AntiCAS" then
 		-- fighter cover: a pair on patrol; the enemy may well send his own to contest it
@@ -1175,6 +1201,8 @@ local function use(id, p, dir)
 		say("FIGHTER COVER - a flight of " .. (AirWar.Names[kind] or "fighters") .. "s (" .. S.ArmsText(kind, ZoneMap.Def and ZoneMap.Def.Year) .. ") with " .. nInt .. " " .. (AirWar.Names[ik] or ik) .. " interceptor" .. (nInt > 1 and "s" or "") .. ", on patrol for " .. math.floor(def.Duration / 60) .. " min " .. def.Duration % 60 .. " s")
 		local ok, err = pcall(Fighters.Launch, "Allied", 4, def.Duration, nil, { Interceptors = nInt })
 		if not ok then warn("[Support] AntiCAS: " .. tostring(err)) end
+		-- (whose cover this is: for the Air Raid challenge, Support.Locks)
+		if ok and type(err) == "table" then local tag = { Player = player }; for _, pl in err do pl.CoverOf = tag end end
 		task.spawn(function()
 			task.wait(12 + math.random() * 18)
 			if Kit.Alive() and math.random() < 0.6 and Fighters.Count("Allied") > 0 then
@@ -1192,16 +1220,35 @@ local function use(id, p, dir)
 		local at = typeof(p) == "Vector3" and p or nil
 		if Ev.UnitCount(id, player) >= (def.Max or 4) then
 			local n = Ev.RetaskUnits(id, player, at)
-			say((at and "Your " or "Your ") .. (id == "Infantry" and "infantry groups" or "light tanks") .. (at and " are moving to hold that point" or " are falling in behind your tanks") .. " (" .. n .. " out - the most you can have)")
+			say((at and "Your " or "Your ") .. (id == "Infantry" and "infantry groups" or id == "LightTank" and "light tanks" or id == "MediumTank" and "medium tanks" or "tanks") .. (at and " are moving to hold that point" or " are falling in behind your tanks") .. " (" .. n .. " out - the most you can have)")
 			return
 		end
-		if not Kit.SpendManpower(player, def.Cost) then say("Not enough Manpower (" .. def.Cost .. ")") return end
+		if not S.Available(def, faction(), ZoneMap.Def and ZoneMap.Def.Year) then say("Your nation has no " .. def.Name:lower() .. " this year") return end
+		-- (the experimental tank: the WHOLE Manpower bar - it must be full - and Manpower comes back at half speed
+		--  for the rest of the front)
+		local price = def.Cost
+		if def.AllManpower then
+			local full = S.MANPOWER.Max + (player:GetAttribute("MPBonus") or 0)
+			local have = player:GetAttribute("Manpower") or 0
+			if have < full - 0.5 then say("The experimental tank needs a FULL Manpower bar (" .. math.floor(have) .. " / " .. full .. ")") return end
+			price = have
+		end
+		if not Kit.SpendManpower(player, price) then say("Not enough Manpower (" .. price .. ")") return end
 		setCD(id, def.Cooldown, player)
 		local who = player
 		task.spawn(function()
 			local ok, ok2, why = pcall(Ev.CallUnit, id, at, who)
+			if ok and ok2 then
+				-- (the challenge counter for the experimental tank; and its price: Manpower at half speed from now on)
+				if id == "LightTank" or id == "MediumTank" or id == "HeavyTank" then
+					announceUnlocks(who, Profiles.UnlockProgress(who, "TankCalls", 1))
+				elseif def.AllManpower then
+					who:SetAttribute("MPRegenPenalty", 0.5)
+					Feed:FireClient(who, 0, "Your Manpower now comes back at HALF SPEED until this front is over")
+				end
+			end
 			if not ok or not ok2 then
-				Kit.AddManpower(who, def.Cost); who:SetAttribute("CD_" .. id, 0)
+				Kit.AddManpower(who, price); who:SetAttribute("CD_" .. id, 0)
 				if not ok then warn("[Support] unit: " .. tostring(ok2)) end
 				say((ok and why) or "They couldn't be brought up")
 			end
@@ -1260,6 +1307,13 @@ local function use(id, p, dir)
 	if not Kit.SpendManpower(player, def.Cost) then say("Not enough Manpower (" .. def.Cost .. ")") return end
 	setCD(id, def.Cooldown, player)
 	inAir[key] = true
+	-- (the challenge counters: carpet bombings and artillery barrages called in)
+	if id == "Carpet" or id == "CarpetHeavy" then
+		announceUnlocks(player, Profiles.UnlockProgress(player, "Carpet", 1))
+		announceUnlocks(player, Profiles.UnlockProgress(player, id == "Carpet" and "LightCarpet" or "HeavyCarpet", 1))
+	elseif id == "Artillery" then
+		announceUnlocks(player, Profiles.UnlockProgress(player, "Artillery", 1))
+	end
 	local d = typeof(dir) == "Vector3" and flat(dir).Magnitude > 0.1 and flat(dir).Unit or Vector3.new(0, 0, -1)
 	-- the enemy's fighters may be up to meet your aircraft (your own fighter cover, if it's up, takes them on)
 	if id ~= "Artillery" and id ~= "Karl" and id ~= "AirRaid" and id ~= "Assault" and math.random() < 0.22 and Fighters.Count("Axis") == 0 then
@@ -1295,14 +1349,14 @@ end
 -- Max); Kit.Pay and the kill bounties add their share. Never saved.
 do
 	local MPC = S.MANPOWER
-	for _, q in Kit.Each() do Kit.ResetManpower(q) end
-	Kit.Bind(Kit.MembersChanged.Event, function(q, joined) if joined and q.Parent then Kit.ResetManpower(q) end end)
-	Kit.Bind(ZoneMap.Changed, function() for _, q in Kit.Each() do Kit.ResetManpower(q) end end)
+	for _, q in Kit.Each() do Kit.ResetManpower(q); q:SetAttribute("MPRegenPenalty", nil) end
+	Kit.Bind(Kit.MembersChanged.Event, function(q, joined) if joined and q.Parent then Kit.ResetManpower(q); q:SetAttribute("MPRegenPenalty", nil) end end)
+	Kit.Bind(ZoneMap.Changed, function() for _, q in Kit.Each() do Kit.ResetManpower(q); q:SetAttribute("MPRegenPenalty", nil) end end)
 	task.spawn(function()
 		while Kit.Alive() do
 			task.wait(1)
 			for _, q in Kit.Each() do
-				if (q:GetAttribute("Manpower") or 0) < MPC.Max + (q:GetAttribute("MPBonus") or 0) then Kit.AddManpower(q, MPC.Regen * (q:GetAttribute("MPRegenMul") or 1)) end
+				if (q:GetAttribute("Manpower") or 0) < MPC.Max + (q:GetAttribute("MPBonus") or 0) then Kit.AddManpower(q, MPC.Regen * (q:GetAttribute("MPRegenMul") or 1) * (q:GetAttribute("MPRegenPenalty") or 1)) end
 			end
 		end
 	end)

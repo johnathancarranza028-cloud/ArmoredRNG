@@ -502,8 +502,8 @@ end
 local function airPound(fac, p, dir)
   local st = S.AttackPlan(fac).Pound
   -- (the kamikaze attacks began at Leyte in October 1944: before that, a Zero strafes and dive-bombs like anyone)
-  local yr = ZoneMap.Def and tonumber(ZoneMap.Def.Year) or 1945
-  if st and st.Kamikaze and yr >= 1944 then
+  -- (by front, not by year: Saipan and Peleliu were 1944 but before Leyte)
+  if st and st.Kamikaze and S.KamikazeOK(ZoneMap.Def) then
     local h0 = skyDrop(p)
     local aim = h0 and h0.Position or p
     local id = AirWar.NewId()
@@ -1358,8 +1358,11 @@ end
 -- men. Order FOLLOW (no spot): they keep up with his platoon, a little behind it, each in its own place;
 -- DEFEND (a spot): they go and hold it. Calling one more at the limit re-tasks those already out.
 local units = {}      -- list of { Kind, Owner, Order = "Follow"|"Defend", At, Tank = u, Men = { f }, Slot }
+-- (the tank orders: light, medium, heavy, experimental - Support.TankUnit)
+local TANK_UNIT = S.TankUnit or { LightTank = true }
+local TANK_WORD = { LightTank = "LIGHT TANK", MediumTank = "MEDIUM TANK", HeavyTank = "HEAVY TANK", ExpTank = "EXPERIMENTAL TANK" }
 local function unitAlive(x)
-  if x.Kind == "LightTank" then return x.Tank and not x.Tank.Destroyed end
+  if TANK_UNIT[x.Kind] then return x.Tank and not x.Tank.Destroyed end
   for _, f in x.Men do if not f.Dead then return true end end
   return false
 end
@@ -1383,7 +1386,7 @@ local function unitGoal(x)
   if x.Order == "Defend" and x.At then
     -- (round the point, each in its own spot)
     local a = (x.Slot or 1) * 1.3
-    local r = x.Kind == "LightTank" and 9 or 4
+    local r = TANK_UNIT[x.Kind] and 9 or 4
     return x.At + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), nil
   end
   local tk = ownerTanks(x.Owner)
@@ -1396,13 +1399,13 @@ local function unitGoal(x)
   local side = back:Cross(Vector3.yAxis)
   local k = (x.Slot or 1)
   local lat = ((k % 2 == 0) and 1 or -1) * (6 + math.floor((k - 1) / 2) * 7)
-  local behind = x.Kind == "LightTank" and 12 or 18
+  local behind = TANK_UNIT[x.Kind] and 12 or 18
   return c + back * behind + side * lat, flat(c - cp)
 end
 local function unitStep(x)
   if not unitAlive(x) then return end
   local goal, face = unitGoal(x)
-  if x.Kind == "LightTank" then
+  if TANK_UNIT[x.Kind] then
     local u = x.Tank
     unstick(u)
     if flat(goal - u.Pos).Magnitude > 10 and (not x.Goal or flat(goal - x.Goal).Magnitude > 8 or u.Arrived) then
@@ -1441,18 +1444,18 @@ function E.CallUnit(kind, at, owner)
   for _, x in units do if x.Kind == kind and x.Owner == owner and unitAlive(x) then used[x.Slot or 0] = true end end
   local slot = 1; while used[slot] do slot += 1 end
   local x = { Kind = kind, Owner = owner, Order = at and "Defend" or "Follow", At = at, Slot = slot, Men = {} }
-  if kind == "LightTank" then
-    local id = S.LightTankFor(fac, ZoneMap.Def and ZoneMap.Def.Year)
-    if not C.Tanks[id] then return false, "No light tank in reserve here" end
+  if TANK_UNIT[kind] then
+    local id = S.SupportTankFor(kind, fac, ZoneMap.Def and ZoneMap.Def.Year)
+    if not (id and C.Tanks[id]) then return false, "No " .. (TANK_WORD[kind] or "tank"):lower() .. " in reserve here" end
     local sp = spawnSpot(cp, goalFor, {})
     if not sp then return false, "No way out of camp for it" end
     local d0 = flat(goalFor - sp)
     local u = EA.Spawn(id, CFrame.new(sp) * CFrame.Angles(0, d0.Magnitude > 1 and yawOf(d0) or 0, 0), { Side = "Allied", Folder = sf })
-    if not u then return false, "The light tank couldn't be brought up" end
+    if not u then return false, "The " .. (TANK_WORD[kind] or "tank"):lower() .. " couldn't be brought up" end
     highlight(u.Model, Color3.fromRGB(110, 255, 110)); u.Model:SetAttribute("Friendly", true)
     u.Buyer = owner
     x.Tank = u
-    say("LIGHT TANK - a " .. (u.Short or id) .. (at and " is moving up to hold the point." or " is falling in with your platoon."))
+    say((TANK_WORD[kind] or "TANK") .. " - a " .. (u.Short or id) .. (at and " is moving up to hold the point." or " is falling in with your platoon."))
   else
     local rpg = worldParams()
     for k = 1, 5 do
@@ -1497,14 +1500,46 @@ end
 -- ================= director =================
 -- what's running now (the admin panel can stack several at once; the director only ever starts one)
 local runningEv = {}
+-- (challenge, Support.Locks.ProjectZ) an enemy bombing run - an air strike, a carpet bombing, an air raid - that a
+-- commander comes through without losing a single one of the tanks he had out when it began
+local BOMBING_RUN = { CAS = true, Carpet = true, CarpetLight = true, CarpetHeavy = true, AirRaid = true }
+local function tanksOutOf(q)
+  local sq = workspace:FindFirstChild("Squads"); sq = sq and sq:FindFirstChild(q.Name)
+  local out = {}
+  if not sq then return out end
+  for u in Battle.Tanks do if u.Side == "Allied" and not u.Destroyed and u.Model and u.Model:IsDescendantOf(sq) then table.insert(out, u) end end
+  return out
+end
 local function start(name, stack)
   if (active and not stack) or not E[name] then return false end
   if not active then active = name; Kit.EventActive = name end
   runningEv[name] = (runningEv[name] or 0) + 1
   local g = eventGen
   print(string.format("[Events] %s / %s: %s", player.Name, ZoneMap.Area, name))
+  local before
+  if BOMBING_RUN[name] then
+    before = {}
+    for _, q in Kit.Each() do before[q] = tanksOutOf(q) end
+  end
   task.spawn(function()
     local ok, res = pcall(E[name], g)
+    if before and ok and res ~= false then
+      task.delay(6, function()      -- (the last bombs still falling)
+        if g ~= eventGen then return end
+        for q, list in before do
+          if q.Parent and #list > 0 then
+            local lost = false
+            for _, u in list do if u.Destroyed then lost = true break end end
+            if not lost then
+              for _, u2 in Profiles.UnlockProgress(q, "RaidSurvived", 1) or {} do
+                local dd = S.ById[u2]
+                if dd then Feed:FireClient(q, 0, "UNLOCKED: " .. dd.Name:upper() .. " - it's in your Support menu now") end
+              end
+            end
+          end
+        end
+      end)
+    end
     if not ok then warn("[Events] " .. name .. ": " .. tostring(res)) end
     if ok and res == false then print("[Events] " .. name .. " couldn't run here (no target)") end
     if g == eventGen and runningEv[name] then

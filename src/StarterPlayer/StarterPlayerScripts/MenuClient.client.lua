@@ -971,7 +971,9 @@ function showCrates()
 		if not autoSkip then okC, how = pcall(Cine.Play, {
 			TankId = res.Tank, Name = t.Name, Rarity = tr, RarityColor = rarCol(tr), RarityRank = rank, Odds = odds,
 			New = res.New, Count = res.Count, TypeName = (TYPE_NAME[t.Type] or t.Type or "") .. (t.Year and ("  ·  " .. t.Year) or ""),
-			GunText = g and string.format("%s  ·  %d mm penetration", g.Name, g.Pen or 0) or "",
+			-- (the tank's own Pen, the figure its stat bar shows - the gun table's best round read 84 mm over a
+			--  66 mm bar on the M3 Stuart)
+			GunText = g and string.format("%s  ·  %d mm penetration", g.Name, t.Pen or g.Pen or 0) or "",
 			CrateName = (elite and "Elite " or "") .. ((crateDef and (crateDef.Name or crateDef.Title)) or crateId),
 			DrawStats = function(f) statBars(f, t, 0) end,
 			CanAgain = function() if isAdminBox then return ((res.State and res.State.AdminBoxes) or 0) > 0 end return canAfford() end,
@@ -1563,17 +1565,42 @@ local function showSupport(which)
 			-- (the price in Manpower: a small helmet-green tag)
 			local mpTag = label(c, "MP", UDim2.fromOffset(24, 16), UDim2.new(1, -86, 0, 7), 11, Color3.fromRGB(20, 26, 16), Enum.Font.GothamBlack)
 			mpTag.BackgroundTransparency = 0; mpTag.BackgroundColor3 = Color3.fromRGB(150, 196, 110); corner(mpTag, 4)
-			local cost = label(c, tostring(d.Cost), UDim2.fromOffset(62, 18), UDim2.new(1, -58, 0, 6), 14, Color3.fromRGB(190, 230, 150), Enum.Font.GothamBlack)
+			local cost = label(c, d.AllManpower and "ALL" or tostring(d.Cost), UDim2.fromOffset(62, 18), UDim2.new(1, -58, 0, 6), 14, Color3.fromRGB(190, 230, 150), Enum.Font.GothamBlack)
 			cost.TextStrokeTransparency = 0.6
 			cost.TextXAlignment = Enum.TextXAlignment.Left
 			local bl = label(c, dBlurb, UDim2.new(1, -20, 0, 100), UDim2.fromOffset(10, 38), 12, COL.Text, Enum.Font.Gotham)
 			bl.TextXAlignment = Enum.TextXAlignment.Left; bl.TextYAlignment = Enum.TextYAlignment.Top
 			local st = label(c, "", UDim2.new(1, -20, 0, 16), UDim2.fromOffset(10, 140), 11, COL.Dim, Enum.Font.GothamBold)
 			st.TextXAlignment = Enum.TextXAlignment.Left
+			-- (a challenge lock's line can be long: it shrinks to fit)
+			st.TextScaled = true; local stc = Instance.new("UITextSizeConstraint"); stc.MaxTextSize = 13; stc.MinTextSize = 7; stc.Parent = st
 			local unit = d.Kind == "Unit"
 			local b = button(c, unit and "DEFEND A POINT" or d.Kind == "Place" and "PLACE" or d.Kind == "Call" and "SEND OUT" or "CALL IN", unit and UDim2.new(0.5, -13, 0, 30) or UDim2.new(1, -20, 0, 30), unit and UDim2.new(0.5, 3, 0, 158) or UDim2.fromOffset(10, 158), KCOL)
 			b:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
 			b.TextSize = unit and 12 or 13
+			-- (the experimental tank: a warning first - what it costs and what it does to Manpower - then the order)
+			local function warnFirst(go)
+				if not d.AllManpower then go() return end
+				local sg = c:FindFirstAncestorOfClass("ScreenGui")
+				if not sg then go() return end
+				local old = sg:FindFirstChild("ExpTankWarn"); if old then old:Destroy() end
+				local shade = Instance.new("TextButton"); shade.Name = "ExpTankWarn"; shade.Text = ""; shade.AutoButtonColor = false
+				shade.Size = UDim2.fromScale(1, 1); shade.BackgroundColor3 = Color3.new(0, 0, 0); shade.BackgroundTransparency = 0.45; shade.ZIndex = 50; shade.Parent = sg
+				local box = Instance.new("Frame"); box.Size = UDim2.fromOffset(430, 236); box.AnchorPoint = Vector2.new(0.5, 0.5); box.Position = UDim2.fromScale(0.5, 0.5)
+				box.BackgroundColor3 = COL.Panel2; box.ZIndex = 51; box.Parent = shade; corner(box, 10)
+				local sk = Instance.new("UIStroke"); sk.Color = Color3.fromRGB(220, 70, 50); sk.Thickness = 2; sk.Parent = box
+				local full = Support.MANPOWER.Max + (player:GetAttribute("MPBonus") or 0)
+				local t = label(box, "EXPERIMENTAL TANK - ARE YOU SURE?", UDim2.new(1, -24, 0, 26), UDim2.fromOffset(12, 10), 16, Color3.fromRGB(255, 110, 80), Enum.Font.GothamBlack)
+				t.ZIndex = 52
+				local m = label(box, "This takes ALL your Manpower (" .. full .. ", a full bar).\n\nAfterwards your Manpower comes back 50% SLOWER for the rest of this front - every other support order will take twice as long to afford.\n\nOne experimental tank per commander. If it's knocked out, you don't get the Manpower back.",
+					UDim2.new(1, -24, 0, 140), UDim2.fromOffset(12, 40), 13, COL.Text, Enum.Font.Gotham)
+				m.TextWrapped = true; m.TextXAlignment = Enum.TextXAlignment.Left; m.TextYAlignment = Enum.TextYAlignment.Top; m.ZIndex = 52
+				local yes = button(box, "CALL IT IN", UDim2.new(0.5, -18, 0, 34), UDim2.new(0, 12, 1, -46), Color3.fromRGB(160, 52, 40)); yes.ZIndex = 52
+				local no = button(box, "CANCEL", UDim2.new(0.5, -18, 0, 34), UDim2.new(0.5, 6, 1, -46), Color3.fromRGB(70, 70, 64)); no.ZIndex = 52
+				no.Activated:Connect(function() shade:Destroy() end)
+				shade.Activated:Connect(function() shade:Destroy() end)
+				yes.Activated:Connect(function() shade:Destroy(); go() end)
+			end
 			-- (a unit: FOLLOW goes straight out behind your tanks; DEFEND picks a point first)
 			local fb
 			if unit then
@@ -1582,7 +1609,7 @@ local function showSupport(which)
 				fb.TextSize = 12
 				fb.Activated:Connect(function()
 					if b:GetAttribute("Blocked") then return end
-					SupportCmd:FireServer("Use", d.Id)
+					warnFirst(function() SupportCmd:FireServer("Use", d.Id) end)
 				end)
 			end
 			b.Activated:Connect(function()
@@ -1596,9 +1623,11 @@ local function showSupport(which)
 					end)
 					return
 				end
-				if closeWin then closeWin() end
-				local ev = player.PlayerGui:FindFirstChild("SupportTarget")
-				if ev then ev:Fire(d.Id) end
+				warnFirst(function()
+					if closeWin then closeWin() end
+					local ev = player.PlayerGui:FindFirstChild("SupportTarget")
+					if ev then ev:Fire(d.Id) end
+				end)
 			end)
 			table.insert(rows, { Def = d, Status = st, Button = b, Button2 = fb })
 		end
@@ -1620,7 +1649,15 @@ local function showSupport(which)
 			if player:GetAttribute("Air_" .. d.Id) then blocked = true; txt = "Under way..." end
 			if cd > 0 then blocked = true; txt = (d.Kind == "Place" and (txt .. "  ·  ") or "") .. string.format("ready in %d s", math.ceil(cd)) end
 			if sup < d.Cost then blocked = true; txt = "Not enough Manpower: need " .. (d.Cost - sup) .. " more" end
+			if d.AllManpower then
+				local full = Support.MANPOWER.Max + (player:GetAttribute("MPBonus") or 0)
+				if sup < full then blocked = true; txt = "Needs a FULL Manpower bar: " .. (full - sup) .. " more" elseif not blocked then txt = "Ready - takes ALL your Manpower" end
+			end
 			if Support.Available and not Support.Available(d, ZoneMap.Def and ZoneMap.Def.Player) then blocked = true; txt = "Not in service with your nation" end
+			-- (a challenge-locked strike, Support.Locks: what's still to do, and how far along it is)
+			if Support.Locks and Support.Locks[d.Id] and not Support.LockOpen(d.Id, function(k) return player:GetAttribute(k) end) then
+				blocked = true; txt = Support.LockText(d.Id, function(k) return player:GetAttribute(k) end)
+			end
 			r.Status.Text = txt
 			r.Status.TextColor3 = blocked and COL.Red or Color3.fromRGB(150, 225, 130)
 			r.Button:SetAttribute("Blocked", blocked)
@@ -2726,6 +2763,8 @@ UIS.InputBegan:Connect(function(input, gp)
 		elseif tab == "Offensive" then open("Defensive") else close() end
 		return
 	end
+	-- (Escape arrives game-processed - Roblox's own menu listens for it too - so it's checked before that test)
+	if input.KeyCode == Enum.KeyCode.Escape and win.Visible then close() return end
 	if gp then return end
 	if input.KeyCode == Enum.KeyCode.Y then if win.Visible and tab == "Settings" then return end; if win.Visible then close() end; toggleParty() return end
 	local which = KEYS[input.KeyCode]
@@ -2816,10 +2855,11 @@ do
 		task.wait(4)
 		local function busy()
 			local def = ZoneMap.Def
-			return (def and def.Tutorial and not player:GetAttribute("Tut_Ambush")) or win.Visible or player.PlayerGui:FindFirstChild("CrateCinematic") ~= nil
+			-- (not anywhere on the tutorial front: it came up over the shop steps and the map in the playtests)
+			return (def and def.Tutorial and not player:GetAttribute("Tut_Done")) or win.Visible or player.PlayerGui:FindFirstChild("CrateCinematic") ~= nil
 		end
 		local t0 = os.clock()
-		while busy() and os.clock() - t0 < 600 do task.wait(2) end
+		while busy() and os.clock() - t0 < 2400 do task.wait(2) end
 		if busy() then return end
 		local ok, st = pcall(function() return Garage:InvokeServer("Missions") end)
 		if not ok or not st or not st.Login or not st.Login.CanClaim then return end
@@ -2860,7 +2900,10 @@ do
 		end
 		claim.Activated:Connect(go)
 		-- (a controller claims with A; the reward is never lost - closing it any other way still claims)
-		conn = UIS.InputBegan:Connect(function(i) if i.KeyCode == Enum.KeyCode.ButtonA or i.KeyCode == Enum.KeyCode.ButtonB or i.KeyCode == Enum.KeyCode.Return then go() end end)
+		conn = UIS.InputBegan:Connect(function(i) if i.KeyCode == Enum.KeyCode.ButtonA or i.KeyCode == Enum.KeyCode.ButtonB or i.KeyCode == Enum.KeyCode.Return or i.KeyCode == Enum.KeyCode.Escape or i.KeyCode == Enum.KeyCode.Space then go() end end)
+		-- (a click anywhere on the dark shade outside the card closes it too - and still claims)
+		shade.Active = true
+		shade.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then go() end end)
 		-- (and above every other binding: the squad / support controls also listen for (A) and (B) and could
 		--  swallow the press before it got here on a console)
 		local CASv = game:GetService("ContextActionService")

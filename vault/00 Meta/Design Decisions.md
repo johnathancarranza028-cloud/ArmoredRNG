@@ -6,6 +6,11 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: the heaviest strikes and the experimental tank are earned through challenges
+- **Call:** Project Z, Air Raid, heavy carpet, Karl-Geraet and Tallboy unlock through in-game challenges (progress saved in the profile, shown in the Support menu); existing players keep what they could already call. Medium and heavy tank support added; an experimental tank unlocks after 100 tank reinforcements and costs a full Manpower bar plus half-speed Manpower for the rest of the front.
+- **Why:** owner (5 Dec), to make the strongest options a goal. In-game unlocks, not Roblox badges (owner's pick).
+- **Notes:** [[Support and Manpower]].
+
 ## 2026-12-05: fighters use their real low-level performance; unlimited ammunition
 - **Call:** speed and climb are each type's figures near sea level (where the game's fights are), turn/dive/roll unchanged; ammunition is unlimited.
 - **Why:** owner (5 Dec): "their performance as realistic too, except ammo keep that infinite". Best-height top speeds made the P-47 faster than the Fw 190 and Tempest on the deck, the reverse of what happened.

@@ -873,7 +873,7 @@ local function step(pl, now)
 					local aspect = (rel > 0.65 and "Tail") or (rel < -0.4 and "Front") or "Side"
 					local wasDead = tgt.Dead
 					AirWar.Hit(tgt, dmg, nil, { Class = cls, Aspect = aspect })
-					if tgt.Dead and not wasDead then F.Stats.Kills += 1 end
+					if tgt.Dead and not wasDead then F.Stats.Kills += 1; if F.OnKill then pcall(F.OnKill, pl, tgt) end end
 				end
 			end
 		end
