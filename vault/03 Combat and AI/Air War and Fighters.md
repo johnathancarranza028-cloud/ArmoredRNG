@@ -54,6 +54,7 @@ Any jam sends it limping home.
 - **Blender-built types** (4 Dec, v1535): MiG-3, Pe-3, Beaufighter, Potez 631, Ki-44.
   - Built by `tools/blender/aircraft_kit.py` + `aircraft_planes.py` (repo; run in Blender, which writes the GLBs, renders and outline dumps to `Documents/ArmoredRNG Aircraft`). Traced from scale three-views, checked against War Thunder's Sketchfab models with `tools/blender/overlay.py`.
   - In Studio: File > Import the GLBs, then nose to -Z, ×1.55, `Core` PrimaryPart, region names `Skin` / `LWing_Skin` / `RWing_Skin` / `Tail_Skin`, `Spin` + `SpinHub` on `Prop<n>` and `Spinner<n>`, a `PropBlur` disc per prop, flat colours set from the GLB materials (the importer drops them). The part-built versions are in `ServerStorage.ModelSources.<id>_Parts`.
+  - Exhausts, cockpits, propellers checked against photos (v1539): Beaufighter long outboard pipes, Ki-44 recessed outlets, Potez under-nacelle pipes and pointed spinners, instrument dials by layout (`DIALS` in `aircraft_planes.py`). Crew figures unchanged.
   - Paint (v1537): panel lines and control-surface gaps, per-aircraft camouflage polygons (Beaufighter traced from a 252 Squadron profile), light wear; `tools/blender/aircraft_detail.py`.
   - Details (v1536): exhaust stubs with soot staining, instrument panels and sights, goggles, shaped and twisted propeller blades.
   - No landing gear yet (owner's call pending).

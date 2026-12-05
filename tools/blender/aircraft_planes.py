@@ -68,15 +68,33 @@ def soot(colfn, banks):
     return f
 
 
-def panel(coll, z, y_top, hw, k):
+# instrument layouts, as (x, y below the coaming) for each dial: the RAF's "basic six" blind-flying panel with
+# the engine gauges either side for the twins; a central cluster with a column either side for the others
+DIALS = {
+    "raf_twin": [(x, y) for y in (0.08, 0.155) for x in (-0.075, 0.0, 0.075)] + [(x, y) for x in (-0.2, 0.2) for y in (0.08, 0.155)],
+    "single": [(x, y) for y in (0.08, 0.155) for x in (-0.07, 0.0, 0.07)] + [(x, 0.11) for x in (-0.16, 0.16)],
+    "twin": [(x, y) for y in (0.08, 0.155) for x in (-0.07, 0.0, 0.07)] + [(x, y) for x in (-0.19, 0.19) for y in (0.08, 0.155)],
+}
+
+
+def panel(coll, z, y_top, hw, k, layout="single"):
     """The pilot's instrument panel under its padded coaming, with the reflector sight on top, seen through the
-    windscreen: z = the panel's station (game z), y_top = the coaming's top, hw = half the cockpit's width."""
+    windscreen: z = the panel's station (game z), y_top = the coaming's top, hw = half the cockpit's width.
+    Returns (panel parts, dial faces)."""
     w = hw * 1.7
     parts = [K.box(f"Pan{k}", coll, (0, y_top - 0.15, z), (w, 0.24, 0.025), rot_x=-14),
              K.box(f"Coam{k}", coll, (0, y_top - 0.02, z - 0.04), (w, 0.05, 0.14)),
              K.box(f"Sight{k}", coll, (0, y_top + 0.05, z - 0.02), (0.06, 0.09, 0.11)),
              K.box(f"SightG{k}", coll, (0, y_top + 0.12, z - 0.05), (0.075, 0.07, 0.006), rot_x=-35)]
-    return parts
+    t = np.tan(np.radians(14))
+    dials = []
+    for i, (x, yb) in enumerate(DIALS[layout]):
+        if abs(x) + 0.03 > w / 2:
+            continue
+        y = y_top - 0.03 - yb
+        zf = z + 0.013 - (y - (y_top - 0.15)) * t          # (on the panel's face, which leans back 14 degrees)
+        dials.append(K.cylinder(f"Dial{k}_{i}", coll, (x, y, zf), (x, y, zf + 0.006), 0.028, 10))
+    return parts, dials
 
 
 def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(70, 54, 44), masts=(), mast_col=None, radials=(),
@@ -119,12 +137,16 @@ def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(70, 54, 44),
         K.flat_material(e, exh_col, f"ExhMat_{coll.name}", 0.75, metal=0.4)
         b = K.join(bores, "ExhaustBore")
         K.flat_material(b, rgb(16, 14, 12), f"BoreMat_{coll.name}", 0.9)
-    pp = []
-    for k, (z, yt, hw) in enumerate(panels):
-        pp += panel(coll, z, yt, hw, k)
+    pp, dd = [], []
+    for k, pnl in enumerate(panels):
+        a, b = panel(coll, pnl[0], pnl[1], pnl[2], k, pnl[3] if len(pnl) > 3 else "single")
+        pp += a; dd += b
     if pp:
         pn = K.join(pp, "Panel")
         K.flat_material(pn, rgb(36, 36, 34), f"PanelMat_{coll.name}", 0.7)
+    if dd:
+        dl = K.join(dd, "Dials")
+        K.flat_material(dl, rgb(96, 98, 94), f"DialMat_{coll.name}", 0.4)
     # radio masts: a tapered post (base, top)
     ms = []
     for i, (a, b) in enumerate(masts):
@@ -390,8 +412,8 @@ def pe3():
     banks = [(s * 2.3, d, -0.2, 0.04, 1.92 + Z0, 3.0 + Z0, 4.4 + Z0) for s in (-1, 1) for d in (-1, 1)]
     regions(c, [fus], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit], inner=rgb(96, 102, 94))
     K.crew("Crew", c, [(0, 0.88, 2.05 + Z0, -1), (0.12, 0.86, 2.95 + Z0, 1)], suit=rgb(70, 62, 46))
-    common_bits(c, [((s * 2.3, -0.22, 1.35 + Z0), 3.0, 0.2, 0.4, 3, rgb(30, 30, 30), G) for s in (-1, 1)],
-                exh=exh, panels=[(1.62 + Z0, 0.62, 0.3)],
+    common_bits(c, [((s * 2.3, -0.22, 1.35 + Z0), 3.0, 0.2, 0.4, 3, rgb(30, 30, 30), G, dict(root_c=0.26, tip_c=0.2)) for s in (-1, 1)],
+                exh=exh, panels=[(1.62 + Z0, 0.62, 0.3, "twin")],
                 guns=[((x, y, 0.55 + Z0), (x, y, 0.1 + Z0), r) for (x, y, r) in ((-0.1, 0.02, 0.035), (0.1, 0.02, 0.035), (0, -0.1, 0.025))],
                 masts=[((0, 0.98, 2.95 + Z0), (0, 1.5, 3.0 + Z0))], mast_col=G)
     return c
@@ -489,8 +511,8 @@ def beaufighter():
         nac_rings=[(s * 2.72, dd) for s in (-1, 1) for dd in (1.78, 2.45, 3.3)])
     col = skin(Z0, MS, AZ, marks, -0.18, 1.0, nac=[(s * 2.72, 0.78, -0.3) for s in (-1, 1)], top=top, side=side, lines=lines,
                walk=[(0.75, 1.4, 5.0, 6.0)], jitter=0.012)
-    exh = [((s * (2.72 + 0.6), -0.3, 1.75 + Z0), (s * 0.06, -0.03, 1.0), 1.15, 0.13, 0.12, 1.12) for s in (-1, 1)]
-    banks = [(s * 2.72, s, -0.42, -0.18, 2.8 + Z0, 3.1 + Z0, 4.8 + Z0) for s in (-1, 1)]
+    exh = [((s * (2.72 + 0.57), -0.45, 1.75 + Z0), (s * 0.05, -0.02, 1.0), 1.1, 0.13, 0.13, 1.1) for s in (-1, 1)]
+    banks = [(s * 2.72, s, -0.58, -0.3, 2.8 + Z0, 3.1 + Z0, 4.8 + Z0) for s in (-1, 1)]
     regions(c, [fus], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit, dome], inner=rgb(92, 98, 84))
     K.crew("Crew", c, [(0, 1.24, 2.95 + Z0, -1), (0, 1.32, 6.4 + Z0, 1)], suit=rgb(64, 58, 44), plate=rgb(60, 62, 56))
     common_bits(c, [((s * 2.72, 0.0, 0.36 + Z0), 3.89, 0.14, 0.33, 3, rgb(26, 26, 26), rgb(26, 26, 26),
@@ -500,7 +522,7 @@ def beaufighter():
                 guns=[((x, -0.63, 2.45 + Z0), (x, -0.63, 2.2 + Z0), 0.045) for x in (-0.36, -0.14, 0.14, 0.36)]
                 + [((x, wy(abs(x)) - 0.02, 2.75 + Z0), (x, wy(abs(x)) - 0.02, 2.45 + Z0), 0.025) for x in (4.2, 4.5, 4.8, 5.1, -4.4, -4.7)],
                 masts=[((0, 1.26, 4.6 + Z0), (0, 2.0, 4.75 + Z0))], mast_col=DE,
-                radials=[((s * 2.72, 0.0, 0.7 + Z0), 0.62, 7, 2) for s in (-1, 1)], exh=exh, panels=[(2.3 + Z0, 1.0, 0.27)])
+                radials=[((s * 2.72, 0.0, 0.7 + Z0), 0.62, 7, 2) for s in (-1, 1)], exh=exh, panels=[(2.3 + Z0, 1.0, 0.27, "raf_twin")])
     return c
 
 
@@ -579,10 +601,10 @@ def potez63():
     banks = [(s * 1.88, s, -0.92, -0.6, 1.85 + Z0, 2.1 + Z0, 3.4 + Z0) for s in (-1, 1)]
     regions(c, [fus, gon], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit], inner=rgb(98, 104, 100))
     K.crew("Crew", c, [(0, 0.82, 2.2 + Z0, -1), (0, 0.82, 3.3 + Z0, -1), (0, 0.8, 4.15 + Z0, 1)], suit=rgb(64, 60, 50))
-    common_bits(c, [((s * 1.88, -0.35, 0.8 + Z0), 2.8, 0.18, 0.35, 3, rgb(30, 30, 30), DARKMETAL) for s in (-1, 1)],
+    common_bits(c, [((s * 1.88, -0.35, 0.8 + Z0), 2.8, 0.21, 0.5, 3, rgb(30, 30, 30), DARKMETAL, dict(point=0.6, root_c=0.2, tip_c=0.13)) for s in (-1, 1)],
                 faces=[((s * 1.88, -0.35, 0.95 + Z0), 0.3) for s in (-1, 1)],
                 guns=[((x, -0.6, 2.6 + Z0), (x, -0.6, 2.0 + Z0), 0.05) for x in (-0.12, 0.12)],
-                masts=[((0, 0.94, 3.7 + Z0), (0, 1.6, 3.8 + Z0))], mast_col=KH, exh=exh, panels=[(1.72 + Z0, 0.6, 0.3)])
+                masts=[((0, 0.94, 3.7 + Z0), (0, 1.6, 3.8 + Z0))], mast_col=KH, exh=exh, panels=[(1.72 + Z0, 0.6, 0.3, "twin")])
     return c
 
 
@@ -635,7 +657,7 @@ def ki44():
     tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
     # three-piece windscreen, a sliding hood with two hoops, then the fixed rear glazing tapering into the spine
     pit = cockpit(c, Z0, [(2.75, 0.72, 0.02, 0.27), (3.05, 0.72, 0.25, 0.3), (3.4, 0.72, 0.28, 0.3), (3.95, 0.72, 0.27, 0.29),
-                          (4.4, 0.71, 0.15, 0.22), (4.85, 0.68, 0.02, 0.1)], [1, 2, 3, 4], [2, 3, 4], G, col_span=(0, 1))
+                          (4.4, 0.71, 0.15, 0.22), (4.85, 0.68, 0.02, 0.1)], [1, 3], [2, 4], G, col_span=(0, 1))
     lines = dict(surfaces=[
         dict(st=wing, yfn=lambda s: yb + (np.asarray(s) - 0.55) * 0.1051, chord=[(0.15, 0.55, 4.7), (0.45, 0.55, 1.6)],
              ribs=[1.6, (2.9, -0.1, 0.72)], cs=[(2.9, 4.6, 0.72, None), (0.55, 2.9, 0.78, "bot")]),
@@ -643,12 +665,11 @@ def ki44():
         dict(st=fin, vertical=True, x0=0.0, half=0.12, cs=[(0.2, 1.35, 0.55, None)])],
         rings=[1.55, 2.1, 2.75, 4.85, 5.9, 7.0, 8.0], longs=[(-0.2, 2.75, 8.2)])
     col = tuple(D.wear_fn(D.lines_fn(f, Z0, **lines), Z0, w) for f, w in zip(col, ((), [(0.45, 1.0, 2.2, 3.1)])))
-    exh = [((s * (side_x(st, 1.58, y) - 0.02), y, 1.58 + Z0), (s * 0.32, -0.06, 1.0), 0.12, 0.055, 0.075) for s in (-1, 1)
-           for y in (-0.33, -0.12, 0.09, 0.3)]
-    banks = [(0, s, -0.44, 0.42, 1.62 + Z0, 1.85 + Z0, 3.3 + Z0) for s in (-1, 1)]
+    exh = [((s * (side_x(st, 1.62, -0.28) - 0.035), -0.28, 1.62 + Z0), (s * 0.2, -0.05, 1.0), 0.07, 0.11, 0.2, 1.05) for s in (-1, 1)]
+    banks = [(0, s, -0.5, -0.08, 1.62 + Z0, 1.95 + Z0, 4.2 + Z0) for s in (-1, 1)]
     regions(c, [fus, oil], lw, rw, tl, (soot(col[0], banks), col[1]), pits=[pit], inner=rgb(104, 110, 84))
     K.crew("Crew", c, [(0, 0.88, 3.65 + Z0, -1)], suit=rgb(84, 74, 52), plate=rgb(64, 66, 56))
-    common_bits(c, [((0, 0, 0.52 + Z0), 3.0, 0.26, 0.52, 3, rgb(112, 84, 52), rgb(112, 84, 52), dict(point=0.5))],
+    common_bits(c, [((0, 0, 0.52 + Z0), 3.0, 0.26, 0.52, 3, rgb(112, 84, 52), rgb(112, 84, 52), dict(point=0.5, root_c=0.26, tip_c=0.2))],
                 faces=[((0, 0, 0.62 + Z0), 0.5)],
                 exh=exh, panels=[(3.0 + Z0, 0.76, 0.26)],
                 guns=[((x, 0.58, 1.1 + Z0), (x, 0.58, 0.85 + Z0), 0.025) for x in (-0.12, 0.12)]

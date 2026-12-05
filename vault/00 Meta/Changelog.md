@@ -8,6 +8,11 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1539. Aircraft exhausts, cockpits and propellers checked against period photos** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, rebuilt from `tools/blender/aircraft_planes.py`; crew figures unchanged). (v1538 was a save from a second Studio window the owner had open, not from this work.)
+  - **Exhausts:** Beaufighter Mk IC now has one long pipe low on the outboard side of each nacelle (IWM CM 1129, 272 Sqn). Ki-44 has no stacks: one recessed outlet a side low behind the cowling, with soot behind it (photo of a captured Ki-44). Potez 63: a pipe under each nacelle. MiG-3 (six stubs a side) and Pe-3 (six stubs a side on each nacelle's upper shoulder) checked and kept.
+  - **Cockpits:** instrument panels now carry dials (`Dials`, 96,98,94): the Beaufighter has the RAF basic six with engine gauges either side, the twins a twin-engine layout, the fighters a single-engine one.
+  - **Propellers:** per-type blade shapes (Pe-3 and Ki-44 broader chords); the Potez gets its big pointed dark spinner and narrower Ratier-style blades.
+  - Studio assembly (`scratchpad assemble.lua`, recorded in the Air War note): colours by part name, with a common table and per-aircraft frames, props and spinners.
 - **Saved v1537. Aircraft paint: panel lines, real camouflage layouts, wear; clearer canopies** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, rebuilt; new `tools/blender/aircraft_detail.py`). Texture only: polygon counts unchanged.
   - **Panel lines** (`aircraft_detail.lines_fn`): joints round and along the fuselage and nacelles, spar and rib lines on the wings, and darker gaps round the ailerons, flaps (split flaps on the underside only), elevators and rudders.
   - **Camouflage** (`aircraft_detail.pattern_fn`): laid out as polygons in plan and side view instead of the old wave formula. Beaufighter: the fuselage bands traced from a profile of T4767, BT-T of 252 Squadron (Wikimedia Commons); the upper surfaces continue them in the Air Ministry style. MiG-3 and Pe-3: large soft-edged AMT-6 black patches on AMT-4 green, as on 1941 factory aircraft. Potez 631: terre foncée and gris-bleu foncé bands on kaki. Ki-44 stays solid army green.
