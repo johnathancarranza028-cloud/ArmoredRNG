@@ -91,23 +91,27 @@ def view3d_override():
 
 
 # ---------------------------------------------------------------- shapes
-def ring(z, hw, top, bot, n=24, e=2.4, cx=0.0):
-    """A superellipse cross-section (game coords), starting at the top, going round toward +x."""
+def ring(z, hw, top, bot, n=24, e=2.4, cx=0.0, pinch=0.0, e_low=None):
+    """A superellipse cross-section (game coords), starting at the top, going round toward +x.
+    pinch narrows the upper half toward the top (0 = none; 0.4 = the shoulders 40% in, as on the Beaufighter's
+    narrow upper fuselage); e_low gives the lower half its own squareness (a flat-sided belly)."""
     mid, h = (top + bot) / 2, (top - bot) / 2
     pts = []
     for i in range(n):
         a = 2 * pi * i / n
         s, c = sin(a), cos(a)
-        x = cx + hw * math.copysign(abs(s) ** (2 / e), s)
-        y = mid + h * math.copysign(abs(c) ** (2 / e), c)
+        ee = e if (c >= 0 or e_low is None) else e_low
+        w = hw * (1 - pinch * c ** 0.6) if (c > 0 and pinch) else hw
+        x = cx + w * math.copysign(abs(s) ** (2 / ee), s)
+        y = mid + h * math.copysign(abs(c) ** (2 / ee), c)
         pts.append(B(x, y, z))
     return pts
 
 
 def densify(stations, k=3, e=2.4):
-    """Catmull-Rom through the stations' (z, hw, top, bot, e): k sub-steps between each pair, so the
-    fuselage's long curves come out smooth instead of a polygon of hoops."""
-    S = [tuple(s) + ((e,) if len(s) < 5 else ()) for s in stations]
+    """Catmull-Rom through the stations' (z, hw, top, bot, e[, pinch, e_low]): k sub-steps between each pair, so
+    the fuselage's long curves come out smooth instead of a polygon of hoops."""
+    S = [_pad(s, e) for s in stations]
     out = []
     for i in range(len(S) - 1):
         p0, p1, p2, p3 = S[max(i - 1, 0)], S[i], S[i + 1], S[min(i + 2, len(S) - 1)]
@@ -120,10 +124,22 @@ def densify(stations, k=3, e=2.4):
     return out
 
 
+def _pad(s, e):
+    """A station padded to (z, hw, top, bot, e, pinch, e_low)."""
+    s = tuple(s)
+    if len(s) < 5:
+        s = s + (e,)
+    if len(s) < 6:
+        s = s + (0.0,)
+    if len(s) < 7:
+        s = s + (s[4],)
+    return s
+
+
 def loft(name, stations, coll, n=32, front=None, back=None, cx=0.0, e=2.4, k=3):
     """stations: (z, hw, top, bot[, e]) ; front/back: tip points (game coords) closing the ends."""
-    stations = densify(stations, k, e) if k > 1 else stations
-    rings = [ring(s[0], s[1], s[2], s[3], n, s[4] if len(s) > 4 else e, cx) for s in stations]
+    stations = densify(stations, k, e) if k > 1 else [_pad(s, e) for s in stations]
+    rings = [ring(s[0], s[1], s[2], s[3], n, s[4], cx, s[5], s[6]) for s in stations]
     verts, faces = [], []
     for r in rings:
         verts.extend(r)
@@ -622,9 +638,13 @@ def marking_colours(P, N, marks, out):
                 out[sel] = col
 
 
-def camo_fn(top, under, extra=None, scale=1.0, under_y=-0.25, line=None, body_x=0.9):
-    """top: list of (colour, weight) - a smooth multi-tone pattern from layered waves; under below."""
+def camo_fn(top, under, extra=None, scale=1.0, under_y=-0.25, line=None, body_x=0.9, nac=()):
+    """top: list of (colour, weight) - a smooth multi-tone pattern from layered waves; under below.
+    line: the fuselage (|x| < body_x) takes its underside below this y, a line along the body rather than
+    wherever the facets turn down. nac: [(centre x, half-width, line y)] - engine nacelles, likewise painted to
+    a line along their sides (surfaces facing steeply down there, the wing's underside, stay underside)."""
     tops = [np.array(c[0]) for c in top]
+    under = np.array(under)
     def f(P, N):
         k = len(P)
         out = np.zeros((k, 3))
@@ -640,14 +660,15 @@ def camo_fn(top, under, extra=None, scale=1.0, under_y=-0.25, line=None, body_x=
             out[:] = tops[0]
             out[v > top[1][1]] = tops[1]
             out[w > top[2][1]] = tops[2]
+        und = np.full(k, N[1] < under_y)
         if line is not None:
-            # the fuselage: the demarcation is a line along the body, not where the facets turn down
             body = np.abs(P[:, 0]) < body_x
-            out[body & (P[:, 1] < line)] = np.array(under)
-            if N[1] < under_y:
-                out[~body] = np.array(under)
-        elif N[1] < under_y:
-            out[:] = np.array(under)
+            und[body] = P[body, 1] < line
+        if N[1] > -0.8:
+            for (ncx, nhw, nly) in nac:
+                zone = np.abs(P[:, 0] - ncx) < nhw
+                und[zone] = P[zone, 1] < nly
+        out[und] = under
         if extra:
             extra(P, N, out)
         return out
