@@ -1,11 +1,15 @@
 ---
 tags: [meta, log]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 # Changelog
 
 Every change to the game, newest first. One bullet per change: what changed, and in which script, model or tool.
 
+## 2026-12-05
+- **Agent team set up (tooling, no game change).** 12 Claude Code agents in `.claude/agents/` (designer, coder, builder, historian, tester, mobile-tester, critic, exploit-hunter, film-director, animator, vfx-artist, sound-designer); the main session is the Director (`CLAUDE.md`, [[Agent Team]]).
+- **Vault merged.** The newer copies in the stray `vault/` folder (Bug Log, Changelog, Design Decisions, Running Gear, Air War and Fighters, Support and Manpower) replaced the older main copies; `vault/` removed. The folder is now a git repo, so both steps can be undone.
+- **Open Work:** film audit for the new 30 s cap, and the to-dos from the owner's chat summary (v1555) added.
 
 ## 2026-12-04
 - **Saved v1555. Challenge-locked strikes; medium, heavy and experimental tank support.**
