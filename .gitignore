@@ -3,3 +3,6 @@
 *.rbxlx
 *.rbxm
 *.rbxmx
+
+# graphify build caches (rebuilt by rebuild_graph.py)
+vault/graphify-out/.graphify_*
