@@ -6,3 +6,4 @@
 
 # graphify build caches (rebuilt by rebuild_graph.py)
 vault/graphify-out/.graphify_*
+__pycache__/
