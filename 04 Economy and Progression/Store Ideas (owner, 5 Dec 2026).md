@@ -39,6 +39,22 @@ Free Bonds: 10 on login day 7, 5 per weekly mission, 10 per rebirth. A normal cr
 - **Owner's call (5 Dec): Legendary only.** A tank can be requisitioned from a crate only if it is Legendary *in that crate* (`C.RarityIn`). Mythic, Unique and Exotic are never for sale.
 - **Price rule (owner approved, 5 Dec):** by the front's year. Fronts up to 1943: **399 R$**. Fronts in 1944–45: **699 R$**. So the same price rule covers every Legendary in the game, including ones added later.
 - **Change to the 5 Dec "meant to be hard" call (owner approved):** Robux may buy a Legendary tank the player has *already reached* (skipping the luck), never access to a front or a way past one (skipping the challenge). Testers don't flag Requisition as pay-to-win; they still flag anything that lets money skip a front.
+- **Build plan (Designer, 5 Dec):**
+  - **Two developer products, not one per tank.** "Requisition: early war" at 399 R$ (fronts up to 1943) and "Requisition: late war" at 699 R$ (1944 and later, Korea included unless the owner says otherwise). The season pass's −25% adds two more later (299 and 524 R$). The owner creates them on the Creator Dashboard (Monetization > Developer Products) and gives the IDs to the Director.
+  - **A credit, then the tank.** A receipt only says which product was bought, not which tank. So:
+    1. When the player presses REQUISITION, the server checks the tank: the front is unlocked, the tank is Legendary in that front's crate (`C.RarityIn`), and the player hasn't requisitioned it before.
+    2. The server saves the tank as `ReqPending` on the profile, then opens the purchase prompt.
+    3. On the receipt, `ProcessReceipt` adds one credit for that tier and spends it at once on `ReqPending` (checked again). It gives one plain copy, marks `Requisitioned[tank] = true`, saves, and only then returns PurchaseGranted. It pays once per PurchaseId.
+    4. If anything goes wrong (the pending tank was lost or is no longer valid), the credit stays on the profile, and the player picks any eligible tank of that tier from a "Requisition credit" card. Robux is never lost.
+  - **Scripts:**
+    - `Squads.PassConfig`: a `Requisition` table with tiers, years, product IDs and prices.
+    - `TankCatalog`: `C.RequisitionTier(crateId, tankId)`, using the front's year from `AreaDefs`.
+    - `Profiles`: `Requisitioned`, `ReqCredit`, `ReqPending`.
+    - A new remote `Squads.Requisition`.
+    - `BondsServer`: the one `ProcessReceipt` gains a Requisition branch.
+    - `MenuClient`: a REQUISITION button on the tank's card in the crate's Vehicles tab, showing the price, greyed out when owned or not reached. Its confirmation reads "One copy, no trait, one per tank."
+    - The tank's film plays on the first grant.
+  - **Order:** the Historian checks the dates → the Coder builds → the Tester runs test purchases in Studio (free there) → the exploit-hunter reviews the remote and receipt → the Director saves → the owner publishes.
 - **Still to do before building:** the Historian sources the in-service dates against each front that sells a Legendary; the Coder confirms that every Legendary-in-crate fits its front's year.
 - **Status:** ***approved by the owner*** (5 Dec 2026).
 
@@ -75,9 +91,14 @@ Not suggested: selling platoon slots, Manpower, revives or battle buffs (they sk
   - So the top of the pass needs regular play *and* some hard Citations.
 - **Free track** (every 3rd grade, 10 rewards): about 10,000 Supplies, 5 free crates and 30 Bonds in total. That's under one week of weekly-mission Supplies, so it doesn't flood the economy.
 - **Premium track, 399 R$ per season** (every grade, 30 rewards):
-  - ~~the season's camouflage schemes~~ (removed: the owner said no to selling camouflage; a replacement reward is still to be chosen)
+  - ~~the season's camouflage schemes~~ and ~~about 15,000 Supplies~~ are replaced by **player-benefit rewards (owner approved, 5 Dec)**:
+    - **8 Mastery XP boosts:** double Mastery XP for 3 battles, in a tank of the player's choice.
+    - **6 Supplies boosters:** +25% Supplies for 3 battles. In restricted regions they become Mastery XP boosts.
+    - **4 Factory vouchers:** −25% on the next factory or Mastery upgrade.
+    - **Grade 30: Requisition discount:** −25% on one Requisition (399 → 299 R$, 699 → 524 R$), used through a separate discounted developer product per tier.
+    - Together they're worth about the 15,000 Supplies they replace; they need battles played to pay out.
+    - Kept off the pass: trait rerolls (paid random), pity skips (money changing odds), battle buffs (skip the challenge).
   - a tactical-number or unit-sign plate set
-  - about 15,000 Supplies
   - **300 Bonds** (3 Elite crates, roughly what 399 R$ buys in Bond packs, so the pass "pays for itself" when you play it out)
   - a season title on the player's card
   - Buying late pays out every premium reward for grades already reached.
@@ -86,9 +107,9 @@ Not suggested: selling platoon slots, Manpower, revives or battle buffs (they sk
 - **Rule checks:**
   - *Roblox:* every reward is fixed, so it's not paid random. Premium is a **developer product per season** (a game pass is permanent), stored on the profile and paid once per receipt through the one `ProcessReceipt`. In regions that restrict paid random items, the premium track gives **no Supplies, Bonds or crates** (see "Paid random: the store-wide fix" below). Those players get the fixed rewards only, and the store says so before purchase. Show the full premium reward list before the purchase prompt.
   - *Hard rule:* grades can be bought (owner's call); Citations and their titles can't.
-  - *Economy:* premium adds about 15,000 Supplies over 6 weeks (about 50 crates' worth at 300). That's roughly one and a half weeks of a regular player's weekly-mission income: noticeable, not flooding. To be checked against `SessionKit.BalanceLog` battle earnings.
+  - *Economy:* the boosters and vouchers are worth about 15,000 Supplies over 6 weeks (about 50 crates' worth at 300). That's roughly one and a half weeks of a regular player's weekly-mission income: noticeable, not flooding. To be checked against `SessionKit.BalanceLog` battle earnings.
   - *History:* each season's plates and titles must be real for that front and year. The Historian sources them before the season is built.
-- **Status:** ***approved by the owner*** (season theme, grade skips). Open: what replaces camouflage on the premium track.
+- **Status:** ***approved by the owner*** (season theme, grade skips, player-benefit premium rewards).
 
 ---
 
@@ -184,6 +205,23 @@ Not suggested: selling platoon slots, Manpower, revives or battle buffs (they sk
   3. The exploit-hunter reviews `BondsServer`.
 - **Rule checks:** Bonds open Elite crates (paid random). The odds are shown in DROP RATE, and packs and Elite crates are already blocked where `ArePaidRandomItemsRestricted` is true (`Profiles`, `BondsServer`, `MenuClient`).
 - **Status:** ***approved by the owner***.
+
+---
+
+## 11. Unique interactions (in-battle "historic moments")
+- **Owner's words:**
+  - "In the Tiger 1 boss, if a team with 4 M4A2(76)W a special cutscene would appear from the movie Fury of the beginning fight with the tiger, ending off with 'ON THE WAYYYY' (the first hit will be a guaranteed ricochet against the tiger) 2x damage buff tho."
+  - "If you have a Kv-1 fighting in the Leningrad area against a convoy and it survives without dying once, a special cutscene would appear of the crew inspecting its damage (will mutate into battle-scarred)."
+- **A. Four Shermans vs the Tiger: Designer's notes.**
+  - *Copyright:* a scene "from the movie Fury" can't be used. Copying its staging, shots, tank name or lines is someone else's IP (Roblox Terms; House Rules allow no sound-alikes or copies of a specific piece). "ON THE WAY!" is fine: it's the real US gunner's fire call, not the film's. Make an **original** scene of the same kind of fight, shown as a subtitle (no voice lines).
+  - *History:* the M4A2(76)W went mostly to the Soviets under lend-lease; the game has it as a **Soviet** tank. US crews fought Tigers in the **M4A3(76)W** or **M4A1(76)W** (in the catalog), or the M4A3E8. Use the US 76 mm Shermans.
+  - *Hard rule:* a 2× damage buff for four tanks would make a boss trivial. The scripted ricochet is good and realistic (75 and 76 mm rounds bouncing off the Tiger's front was common). Better reward: after the ricochet, the Tiger traverses onto the lead Sherman, which opens its side to the other three, so the flank is the reward. Plus a Citation ribbon and Mastery XP.
+  - *Rules:* skippable (Settings > Cutscenes), ≤10 s, and it must not freeze a co-op teammate's controls mid-fight.
+- **B. KV-1 survives the Leningrad convoy: Designer's notes.**
+  - *History:* this is real. On 20 Aug 1941, near Krasnogvardeysk on the Leningrad front, Lt. Zinovy Kolobanov's KV-1 ambushed a German tank column from a dug-in position. Afterwards the crew counted well over a hundred hits on the tank. The Historian sources the numbers and the exact KV-1 model.
+  - *Fit:* a second way to earn the approved **Battle-scarred** trait (the first is 25 kills). The trigger is that the KV-1 is never knocked out during that front's convoy battle.
+  - *Rules:* short and skippable. Crew figures in a cutscene are Film Unit work. **Owner confirmed (5 Dec):** the House Rule "no animated soldiers" covers only the in-game **base camp** (the safe zone that stops spawn-camping), so soldiers there are never mistaken for forces before the player spends Manpower to spawn them. It doesn't apply to films or cutscenes.
+- **Status:** ***approved by the owner*** (5 Dec): A as reworked (an original scene, not Fury; US M4A3(76)W / M4A1(76)W; a scripted ricochet; the flank, a Citation and Mastery XP as the reward; no 2× buff), and B as above. Both go to the Film Unit with a storyboard for the owner's approval first; the Historian sources the Kolobanov facts.
 
 ---
 

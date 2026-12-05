@@ -40,7 +40,7 @@ Storyboards go in `05 Crates and Cutscenes/Storyboards/`. The owner approves eac
 ## Studio windows and the test copy
 - **Real game:** the window named `ArmoredRNG (placeId: 137231521997520)`. The only window ever saved.
 - **Test copy:** `testcopy/ArmoredRNG_test.rbxl` (made 5 Dec), opened as a second window. Testers can play there while another agent edits the real game. Never saved to the cloud; not in git.
-- **Play-tester copy:** `testcopy/ArmoredRNG_playtest.rbxl` (owner, 5 Dec), a third window kept for the Tester, Mobile Tester and Critic so they always have somewhere to play. Same rules as the test copy; refreshed the same way after each real save.
+- **Play-tester copy:** `testcopy/ArmoredRNG_playtest.rbxl` (owner, 5 Dec; made from v1570), a third window kept for the Tester, Mobile Tester and Critic so they always have somewhere to play. Same rules as the test copy; refreshed the same way after each real save.
 - One hands-on agent per window; read-only work can run alongside.
 
 **Refreshing the test copy** (after each real save; the owner or the Director can do it). Note: Download a Copy fetches the **last saved** version from Roblox, so save first.

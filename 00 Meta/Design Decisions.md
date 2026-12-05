@@ -6,6 +6,67 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: Requisition: buy a Legendary you have reached
+- **Call:** a tank that is Legendary *in a front's crate* (`C.RarityIn`) can be bought outright once the player has reached that front. One purchase per tank, ever. Price by the front's year: up to 1943 **399 R$**, 1944–45 **699 R$**. Mythic, Unique and Exotic are never for sale. The tank comes plain (no rolled trait), and its film plays the first time.
+- **Why:** owner: "skip the rng process so they pay to get the tank", but only once the tank is usable.
+- **Amends 2026-12-05 "meant to be hard":** Robux may skip the *luck* for a tank the player has already reached, never a front or a feat. Testers don't flag Requisition; they still flag anything that lets money skip a front.
+- **Notes:** [[Store Ideas (owner, 5 Dec 2026)]], [[Monetisation]], [[Rarity and Crates]].
+
+## 2026-12-05: Service Record season pass
+- **Call:** 6-week seasons, each themed on one real front and year. 30 grades of 800 SP. SP comes from dailies (100), weeklies (400) and about 10 hard Citations (1,000 each). Free track every 3rd grade. **Premium 399 R$ per season** (a developer product): Mastery XP boosts, Supplies boosters, factory vouchers, a 25% Requisition discount at grade 30, plates, 300 Bonds and a title. **Grade skips allowed: 49 R$ each, 349 R$ for 10.** Citations and their titles can't be bought. No trait rerolls, pity skips or battle buffs on the pass.
+- **Why:** owner picked it from the Designer's list. Grade skips were the owner's call against the Designer's recommendation; camouflage on the pass was rejected and replaced with player-benefit rewards at the owner's request.
+- **Notes:** [[Store Ideas (owner, 5 Dec 2026)]], [[Missions]].
+
+## 2026-12-05: Officer's Commission (VIP)
+- **Call:** a 349 R$ game pass: +10% Supplies, a gold officer's badge (real per-nation insignia, never SS), 2 extra platoon presets, and 1 free crate on the first login each month.
+- **Notes:** [[Store Ideas (owner, 5 Dec 2026)]], [[Supplies and Economy]].
+
+## 2026-12-05: private servers 50 R$ a month
+- **Call:** Roblox private servers at 50 R$ a month. The owner enables them on the Creator Dashboard.
+
+## 2026-12-05: gifting
+- **Call:** VIP, Service Record premium, Requisition (only if the receiver has reached the front), Auto Skip, Luck Boost and Starter packs can be gifted to a player in the same server. **No Bonds, no grade skips.** Gift developer products, no free text, and not tradable.
+
+## 2026-12-05: mutations become small historical traits
+- **Call:** the owner's 1.2–3× damage and defence "mutations" were dropped. They are replaced by traits, both rolled at the crate and earned by play, capped at about +15% per tank. **Earned:** Battle-scarred (25 kills), Ace Crew (100 kills, 5 fronts), Named Tank (Ace Crew + Mastery 5, a TextService-filtered hull name). **Rolled:** Veteran Crew (1 in 8), Honoured Unit (1 in 25, real unit honours, never SS), Field-modified (1 in 10, real add-on armour, −5% speed), Camouflaged (1 in 10, **Medium and Heavy only**, = Camouflage upgrade level 1). Luck Boost doesn't touch trait odds, and the odds show in DROP RATE.
+- **Why:** keeps the RNG thrill without breaking "hard but fair" or history. Camouflage limited to Medium and Heavy at the owner's call, so it doesn't overlap the Light Camouflage and SPG Camo Nets upgrades.
+
+## 2026-12-05: free earned extras
+- **Call:** kill rings on the barrel per kill and citation ribbons for hard fronts (free, earned); a Newsreel theatre to re-watch owned Legendary+ films (free). Historical camouflage for sale: **rejected**.
+
+## 2026-12-05: War Bond packs go live
+- **Call:** yes. The owner creates 3 developer products (99, 449, 899 R$); the Coder puts the IDs in `PassConfig.Bonds.Packs`.
+
+## 2026-12-05: paid random, store-wide fix
+- **Call:** Supplies can be bought with Robux (Starter packs, and the season pass), so Supply crates count as paid random under Roblox policy. In regions where `ArePaidRandomItemsRestricted` is true, **Robux never gives Supplies, Bonds or crates**:
+  - Starter packs give the tank only (said on the card).
+  - Season premium gives its fixed rewards only.
+  - No grade skips there.
+  - The VIP monthly crate becomes Mastery XP.
+  - Supplies boosters become Mastery XP boosts.
+  - No gifts that contain them.
+  - Odds stay shown on every crate everywhere.
+- **Why:** Roblox paid random items policy (https://create.roblox.com/docs/production/monetization/paid-random-items).
+
+## 2026-12-05: scope and launch (owner, said in the designer session)
+- **Call:** the campaign goes past WW2 to the **Korean War** and on to the **Vietnam War**. The game is **published as soon as the Korean War areas are done**; Vietnam follows after launch.
+- **Why:** owner: "Dont forget were going up to the vietnam war. I do want to post the game as soon as the KOrean war areas are done."
+- **Note:** the vault has no Korea or Vietnam notes yet (only one mention in Capture Flag Insignia). The Director may want a campaign note and an Open Work entry for the Korean areas as the launch blocker. The game description draft (Creator Dashboard) is written for WW2 + Korea, with Vietnam as "in development" in the promotional text only.
+
+## 2026-12-05: Roblox genre is Strategy
+- **Call:** on the Creator Dashboard the game is listed as **Strategy** (it was Simulation). The subgenre is the closest the dropdown offers, or None.
+- **Why:** owner's pick on the Designer's recommendation. It's a platoon-command game won by tactics and meant to be hard, so it fits Strategy players better than idle or tycoon Simulation players. Roblox allows a genre change only every 3 months.
+- **Also:** the promotional text and description drafts (WW2 + Korea; Vietnam "in development" in the promotional text only) are in the designer session, for the owner to paste.
+
+## 2026-12-05: "no animated soldiers" means the base camp only (owner clarified)
+- **Call:** the House Rule "Camp life: no animated soldiers" applies only to the in-game **base camp** (the safe zone that stops enemies spawn-camping the tanks). Animated soldiers there would read as extra forces before the player spends Manpower to spawn infantry. The rule does **not** cover films or cutscenes, so crews may be animated there.
+- **Why:** owner, 5 Dec: "thats for the ingame base camp we have as a safe zone so the tanks arent being spawncamped… so the animated soldiers in the base camp arent additional forces until you use manpower to spawn soldiers."
+- **Director:** suggest rewording the House Rules line to say this, e.g. "Base camp (the safe zone): no animated soldiers, so nothing there looks like a force before Manpower spawns infantry. Films and cutscenes may animate crews."
+
+## 2026-12-05: unique interactions (idea, in the Store Ideas note, #11)
+- The KV-1 Leningrad convoy moment (Kolobanov, 20 Aug 1941) earns Battle-scarred. Four US 76 mm Shermans vs the Tiger boss: an original scene (not Fury), "ON THE WAY!" as a subtitle, a scripted ricochet, the flank as the reward, no 2× buff. **Owner approved both (5 Dec)**, the Sherman one as reworked. Next: storyboards to the owner (Film Unit); the Historian sources the Kolobanov facts; the Coder adds the triggers (4× US 76 mm Shermans in the Tiger boss fight; the KV-1 never knocked out in the Leningrad convoy battle).
+
+
 ## 2026-12-05: ArmoredRNG is meant to be hard
 - **Call:** the game is deliberately hard. Balance reviews, playtests and fixes must not "fix" difficulty by making fronts easy. The aim is hard but fair: a loss should be readable (the player can see why: armour, angle, range, the wrong order) and winnable with better play, not only with better tanks or Robux.
 - **Why:** owner (5 Dec): "this game is meant to be hard."

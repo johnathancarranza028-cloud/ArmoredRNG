@@ -58,6 +58,15 @@ The owner's open requests, as of 2 Dec 2026. Tick them off here and record each 
 - [x] The five new aircraft as accurate low-poly models, checked against real and War Thunder counterparts, cockpits included; MiG-3 guns and Beaufighter reworked (v1535, see [[Air War and Fighters]]).
 - [ ] Aircraft landing gear: retractable and animated? The owner will decide later ("we'll do something later about the gears").
 
+## Store and launch (owner, 5 Dec; [[Store Ideas (owner, 5 Dec 2026)]])
+- [ ] **Launch blocker: the Korean War areas.** The game is published as soon as Korea is done; Vietnam follows after launch. No Korea or Vietnam notes yet (Level Designer + Historian first).
+- [ ] Requisition (owner said build it, 5 Dec): Historian checks each Legendary-in-crate against its front's year → Coder (PassConfig, TankCatalog `C.RequisitionTier`, Profiles `Requisitioned`/`ReqCredit`/`ReqPending`, remote `Squads.Requisition`, the ProcessReceipt branch in BondsServer, a REQUISITION button on the tank card) → Tester (Studio test purchases) → Exploit Hunter → save. Owner: create the two developer products (early war 399 R$, late war 699 R$) and send the ids.
+- [ ] Owner, Creator Dashboard: the developer products and passes (Requisition ×2, War Bond packs ×3, Service Record premium, grade skips, VIP 349 R$), private servers at 50 R$, genre to Strategy, description text.
+- [ ] Coder: per-copy trait storage (today `Owned[id]` is a count); gift and season receipts through the one `ProcessReceipt`; the restricted-region swaps (`ArePaidRandomItemsRestricted`).
+- [ ] Historian: officer insignia, unit honours, field add-on armour and season plates; Kolobanov facts for the KV-1 convoy moment.
+- [ ] Film Unit: storyboards for the two unique interactions (KV-1 Leningrad convoy; four US 76 mm Shermans vs the Tiger boss), to the owner first.
+- [ ] Designer and Coder: check the store numbers against `SessionKit.BalanceLog` battle earnings. Exploit Hunter: gifting, Requisition and season receipts.
+
 ## From the chat summary (v1555, 5 Dec)
 Owner's to-dos:
 - [ ] Rebuild the code graph (`python graphify-out/rebuild_graph.py`).

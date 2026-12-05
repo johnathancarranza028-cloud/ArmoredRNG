@@ -27,7 +27,7 @@ The owner's standing rules. Every change must follow them. Source: `ServerStorag
 - **Roblox Terms of Use come first (owner, 5 Dec 2026).** Nothing a player can see or hear names or shows Hitler, the Nazi party, the SS or their symbols (swastika, SS runes, the 1935-45 German flag), in titles, cards, subtitles, flags, decals, map names or film names. Use the place, operation or unit instead (e.g. TOG II film "Aquino", not the line's wartime name); German forces use the Balkenkreuz. Sources in the vault may quote the real names.
 - No overlapping parts at all (models, track prints, props).
 - Foliage is real tree models, never balls.
-- Camp life: no animated soldiers.
+- Base camp (the safe zone): no animated soldiers, so nothing there looks like a force before Manpower spawns infantry. Films and cutscenes may animate crews (owner, 5 Dec).
 - Legendary+ cutscenes must be skippable (Settings > Cutscenes).
 
 ## Meshy (AI-generated 3D models), owner, 5 Dec 2026
