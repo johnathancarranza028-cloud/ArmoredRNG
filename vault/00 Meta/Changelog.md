@@ -8,6 +8,20 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1525. Tester leftovers, old items, aircraft materials, heavy-tank shadows, repaired tanks regroup, new bomb models.**
+  - **Escape closes HQ windows** (`SPS.FactoryClient`, `SPS.MenuClient`): Escape is checked before the `gameProcessed` early-out. The Tank Works menu closes when you take the wheel (`Driving` attribute).
+  - **Crate reveal penetration** (`SPS.MenuClient` `GunText`): the header shows the tank's own `t.Pen` (the same figure as the bar), not the gun table's.
+  - **Tutorial** (`SPS.Tutorial`): a "TUTORIAL [H]" tab brings it back after H hides it; the spotlight shade is cut on whole pixels (no thin line); the CLICK word sits beside a ▼ arrow, not on the tab bar above it; while you're driving, order steps point at the DRIVE button / F first.
+  - **Command Bunker** (Pacific map, `Buildings.CommandBunker.CharacterRoof`): an invisible, characters-only lid on the open top, so nobody hops in and gets stuck.
+  - **`ServerScriptService.ClientDiagLog`**: the report tag is cut to 12 letters and digits.
+  - **Kamikaze only from Leyte** (`Squads.Support` `S.KamikazeOK`, `SessionKit.SupportServer`, `SessionKit.Events`): before October 1944 (any front but Leyte, year < 1945) the Japanese "ground pound" is a glide-bombing run by A6M2s that drops its bomb and flies on.
+  - **Camo nets no longer block your sight** (`SPS.NetSway`, `SPS.TankDriver`): each net's holder in `workspace.NetFX` carries an `Of` link to its vehicle; driving a tank hides its own net.
+  - **Craters sit in the ground** (`SessionKit.Destruction` `D.Crater`, `SPS.CraterClient`): clods are raycast onto the terrain; an undug crater bowl is lowered to the lowest ground under its rim (8 samples, at most 0.4 R).
+  - **Bomb models** (`ReplicatedStorage.Squads.Bombs.Japan` rebuilt, `Bombs.UK` new): Navy Type 98 No. 25 (250 kg) and the British 500 lb MC Mk I-IV, to the new reference sheets. See [[Bomb Models]].
+  - **Ki-102 repaint** (`Squads.Aircraft.Ki102`): IJAAF dark green (62,72,44) over the whole airframe, brown propellers, black details, red hinomaru on both wing surfaces and white-bordered ones on the rear fuselage.
+  - **Airframe materials and control-surface jams** (`SessionKit.AirWar` `SKIN`/`MAT`/`jam`, `SessionKit.Fighters`). See [[Air War and Fighters]].
+  - **Heavy-tank shadows** (`SPS.PerfLOD` `HEAVY`; `Squads.TankPreviews.T95` running gear `CastShadow` off): the T26E4, M36, M26 and T95 drop their shadows at 0.55-0.6 of the normal distance. See [[Performance]].
+  - **Repaired tanks regroup** (`SessionKit.SquadServer` `ReviveNow`): a repaired tank won't drive alone into a point the enemy still holds; it waits at camp and says why. See [[Squad Commands]].
 - **Saved v1518. Tutorial rebuilt after four fake-player playtests; menu fixes.** See [[Tutorial]].
   - `SPS.Tutorial`: 11 steps -> 8. Map + first order merged; ambush, repair and payback come before the shop; the shop is one step ("Buy slot #2, then open a crate"). SKIP's confirm window 3 s -> 5 s.
   - `SessionKit.TutorialServer`: the ambush starts 5 s after the truck is killed (it waited for slot #2); sets `Tut_Done` when the island is cleared.

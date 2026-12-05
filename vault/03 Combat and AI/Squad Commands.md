@@ -1,6 +1,6 @@
 ---
 tags: [combat, server, client]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 # Squad Commands
 
@@ -8,7 +8,7 @@ Server: `SessionKit.SquadServer` (about 121 KB). Each player commands a platoon 
 - **In camp:** the platoon follows the player in formation.
 - **Leaving camp:** un-ordered tanks drive to the rally point.
 - **Orders:** `("Order", zoneIndex, {unitIds})` / `("Return", ...)`. Tanks ordered to the same zone share it out.
-- **Knocked out:** a tank is towed back and repaired (Mechanic Crews upgrade).
+- **Knocked out:** a tank is towed back and repaired (Mechanic Crews upgrade). Repaired, it heads back to its last order, but not alone into a point the enemy still holds: if no other live tank is ordered there it waits at camp and says why (4 Dec; not on the tutorial, not when it's the only tank, not in AUTO). See [[Design Decisions]].
 - **Also here:** camo nets (`camoNet`), and [[Upgrades]] applied through `Upgrades.Apply`.
 
 Client: `SPS.SquadClient`:

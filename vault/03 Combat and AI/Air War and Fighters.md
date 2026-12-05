@@ -32,7 +32,27 @@ Dogfights aren't intense enough: too little shooting, chasing and reversals. Wan
 - **Controls** (4 Dec): cables cut, the fighter's turn rate is ×0.55 (`pl.ControlsHurt` in `Fighters`) and it limps home; shot away, it spins in.
 - **Gunners** (4 Dec): types with `S.Defence` stations; a hit gunner (`pl.GunnerDown[station]`) stops firing. Single-seaters take those rounds in the fuselage.
 
-Still to do: airframe materials (duralumin, steel, plywood, fabric) and separate aileron/elevator/rudder lock-outs.
+### Materials (4 Dec)
+`SKIN` lists what each type's wings (`Wing`), fuselage and tail (`Fuse`) and engine/cockpit/tank area (`Core`) are built of; anything not listed is duralumin. `MAT` scales the damage a class of round does to that component:
+
+| Material | mg | hmg | cannon | heavy | flak | Types |
+|---|---|---|---|---|---|---|
+| fabric | 1 | 1 | 0.7 | 0.75 | 0.8 | Hurricane rear fuselage, Storch, I-16 wings, Yak-3/9 rear fuselage |
+| wood | 0.85 | 0.9 | 1.1 | 1.1 | 1 | Mosquito, La-5, Yak-3/9 wings, I-16 fuselage, Me 163 wing, R-10, IL-2 rear fuselage |
+| steel | 0.2 | 0.45 | 0.8 | 1 | 0.55 | IL-2 armoured box (engine, cockpit, tanks, radiator) |
+
+Wooden wings burn a little more readily (fire chance ×1.15); steel also cuts the chance a round starts a fire.
+
+### Control surfaces (4 Dec)
+`pl.Jam` holds jammed surfaces. A burst into a wing can jam the aileron (4% for rifle calibre, 10% otherwise); into the tail, the elevator or rudder (6% / 14%); cut controls always jam one of the three. In `Fighters`:
+- **Aileron:** turn ×0.6 (it skids round on the rudder).
+- **Elevator:** turn ×0.5 and it can barely climb or dive (flight path held within about ±7°).
+- **Rudder:** turn ×0.9 and the sight wanders (aim error +0.03 rad).
+Any jam sends it limping home.
+
+## Models
+- **Ki-102 Otsu** (4 Dec): IJAAF dark green (62,72,44) all over, brown propellers, red hinomaru top and bottom on the wings and white-bordered ones on the rear fuselage.
+- Bombs: see [[Bomb Models]].
 
 Related: [[Support and Manpower]], [[Damage Modules]].
 

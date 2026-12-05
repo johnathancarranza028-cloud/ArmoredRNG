@@ -31,6 +31,9 @@ Measured (4 Dec, fresh profile): truck dead 9 s after the first order, ambush 21
 ## Guards
 - **AUTO** is refused on the tutorial front until the ambush is done (`Tut_Ambush`), with a message (`SquadServer` "Auto"). Before, AUTO pressed early took the island and sent the player to Leningrad with the tutorial on step 2.
 - **Daily Reward** pop-up waits until the tutorial front is done (`Tut_Done`) ([[HQ Menu]]).
+- **Hidden with H:** a "TUTORIAL [H]" tab stays on screen to bring it back.
+- **Driving:** order steps point at DRIVE / F first, since the map and orders need you out of the tank.
+- **Pointer:** the spotlight shade is cut on whole pixels; the CLICK word sits beside a ▼ arrow.
 
 ## Playtest history
 - 4 Dec: four fake-player agents (speedrunner, hacker, button-mashing kid, bored quitter). The old 11-step tutorial put three shop steps before the first real fight, and its step 6 ("pick slot #2, then your new tank") was a dead end: the crate tank had replaced the lent M2A4 in slot #1, leaving nothing to pick. Fixed as above. See [[Bug Log]].

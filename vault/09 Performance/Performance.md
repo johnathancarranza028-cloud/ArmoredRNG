@@ -39,7 +39,7 @@ Result with PerfLOD on that view: **11.5M → 6.7M triangles (−42%), 4,300 →
 What's left is mostly the platoon's own close-up tanks (300–700k triangles each) and the terrain, UI and post-effects floor (about 9.6 ms of Studio render CPU with every model hidden).
 
 **Next steps:**
-- Lighter meshes for the heaviest tanks (T26E4, M36, M26, T95).
+- ~~Lighter meshes for the heaviest tanks (T26E4, M36, M26, T95).~~ 4 Dec: they drop their shadows at 0.55 (T26E4, M36) and 0.6 (M26, T95) of the vehicle shadow distance (`PerfLOD` `HEAVY`), and the T95's running gear casts none. Decimated meshes would need new uploads by the owner.
 - Fewer kit parts per soldier, built on the server.
 - Measure on a real PC, console and phone with the in-game FPS counter. Studio's own FPS is not a client figure.
 

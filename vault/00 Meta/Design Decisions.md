@@ -6,6 +6,31 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-04: a repaired tank doesn't go back alone into an enemy-held point
+- **Call:** after repair it returns to its last order only if that point is ours, another live tank of the platoon is ordered there, it is the platoon's only tank, or this is the tutorial. Otherwise it waits at camp with a message ("... repaired - waiting at camp: X is still enemy-held and the platoon has moved on"). AUTO is unchanged (the platoon logic gathers it).
+- **Why:** Vienna playtest: the Panther A was knocked out 6 times in 10 minutes on Seregelyes, feeding in one tank at a time. Conservative version of the owner's open design call: it never overrides an order that still has company.
+- **Notes:** [[Squad Commands]], [[Open Work]].
+
+## 2026-12-04: airframes are built of something
+- **Call:** fabric, wood and steel change what each class of round does to a component (`MAT` in `AirWar`); everything else is duralumin. Fabric: HE ×0.7-0.8 (fuzes don't trigger on linen). Wood: rifle calibre ×0.85, HE ×1.1, wing-tank fires ×1.15. Steel (IL-2 armoured box): rifle calibre ×0.2, .50 ×0.45, 20 mm ×0.8. Aileron, elevator and rudder can jam separately (wing hits jam ailerons, tail hits the elevator or rudder, cut controls one of the three).
+- **Why:** owner asked for War Thunder style component damage including materials. Types picked from their real construction: Hurricane rear fuselage, Storch, I-16, Mosquito, La-5, Yak-3/9, Me 163 wing, R-10, IL-2.
+- **Notes:** [[Air War and Fighters]].
+
+## 2026-12-04: no kamikaze before Leyte
+- **Call:** the kamikaze ground-pound plays only from the Leyte front (October 1944, when the Special Attack units first flew) or any front dated 1945. Earlier Japanese fronts get a glide-bombing run instead.
+- **Why:** historically accurate rule; the owner's open question.
+- **Notes:** [[Support and Manpower]], [[Japan Campaign]].
+
+## 2026-12-04: lighter heavy tanks without new meshes
+- **Call:** the four heaviest War Thunder meshes keep their geometry but cast shadows only to ~55-60% of the normal distance, and the T95's separate running gear casts none (it sits inside the hull's shadow). No decimated re-uploads.
+- **Why:** shadows are the measured frame destroyer and every shadow caster is drawn again per cascade; uploading new meshes needs the owner (assets, permissions). The mesh triangle counts can't be read from Studio here (EditableMesh: no permission).
+- **Notes:** [[Performance]].
+
+## 2026-12-04: the crate reveal's rarity is the crate's rarity
+- **Call:** kept as is. The reveal shows the rarity the tank has in that crate (`C.RarityIn`), and the inventory shows its base rarity, so an LVT(A)-1 can be COMMON from one crate and Rare in the list.
+- **Why:** per-crate rarity is by design; the tester read it as a bug.
+- **Notes:** [[Rarity and Crates]].
+
 ## 2026-12-04: fight first, shop later in the tutorial
 - **Call:** the tutorial's first minute is all combat (truck, ambush, repair, payback); the shop comes after as one step, and the crate's tank fills slot #2 by itself. AUTO stays locked until the ambush is over.
 - **Why:** the bored-quitter tester would have quit at the shop steps; the speedrunner and kid showed AUTO skipping the whole tutorial. Getting to the battlefield faster was the owner's ask.

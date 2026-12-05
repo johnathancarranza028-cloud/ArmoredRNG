@@ -1,6 +1,6 @@
 ---
 tags: [combat, world]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 # Destruction
 
@@ -10,7 +10,7 @@ updated: 2026-12-02
 - **Interiors:** floors collapse, furniture is thrown, and positions there are lost.
 - **Solid blocks:** scorch and chunks.
 - **Small props:** knocked flying.
-- **Ground:** a crater. `CraterClient` / `CraterMesh` turn it into a smooth mesh bowl, and `GroundCut` cuts the slab.
+- **Ground:** a crater. `CraterClient` / `CraterMesh` turn it into a smooth mesh bowl, and `GroundCut` cuts the slab. Clods are raycast onto the ground, and a bowl that isn't dug into terrain drops to the lowest ground under its rim, so neither floats on a slope (4 Dec).
 
 ## Related systems
 - **Collapses:** the server sets the final pose and the clients animate it (`CollapsePose`, `SPS.CollapseAnim`).

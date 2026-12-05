@@ -22,7 +22,7 @@ Some fronts reuse a US-campaign map (Pacific, New Guinea, Okinawa), and `CampFla
 
 Maps are in `ReplicatedStorage.Squads.Maps.J*`, built by the [[Map Building Tools]] pipeline (`FrontPipeline`).
 
-Open question: add kamikaze attacks before Leyte?
+Kamikaze: only from Leyte (October 1944) or any 1945 front (`S.KamikazeOK`). Earlier fronts get glide-bombing A6M2s instead (decided 4 Dec, see [[Design Decisions]]).
 
 See [[Campaign Overview]].
 

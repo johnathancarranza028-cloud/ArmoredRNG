@@ -35,6 +35,7 @@ ArmoredRNG is a Roblox WW2 platoon-command game: fight through the war's fronts 
 
 ## 03 Combat and AI
 - [[Air War and Fighters]]
+- [[Bomb Models]]
 - [[Destruction]]
 - [[Enemy Armour]]
 - [[Enemy Infantry]]

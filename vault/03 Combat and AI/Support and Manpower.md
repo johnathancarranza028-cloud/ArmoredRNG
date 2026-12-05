@@ -23,4 +23,6 @@ updated: 2026-12-02
 
 Related: [[Air War and Fighters]], [[Supplies and Economy]].
 
+Kamikaze only from Leyte or 1945 (`S.KamikazeOK`); before that the Japanese ground pound is glide bombing. Bomb models: [[Bomb Models]].
+
 [[Home]]
