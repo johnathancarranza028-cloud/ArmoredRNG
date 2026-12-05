@@ -6,6 +6,12 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: prototypes that never fought get WHAT IF battle films, not trial films
+- **Call:** a Legendary+ tank that never saw combat gets a **WHAT IF battle**: a real front and year where it could plausibly have fought, real enemies for that place and time, and a clear "WHAT IF..." card. The true history (trials, breakdowns, never fitted, scrapped) goes on the end card, not in the film. This covers Chi-Ri, Chi-To, O-I, Ho-Ri, Heavy Tank No. 6 (Tiger, Japan), SU-100Y, TOG II and Black Prince, and any prototype added later.
+- **Why:** owner (5 Dec): trial and reveal films don't feel like a Legendary+ pull; battles do.
+- **Rules that still apply:** no workshop reveals, 30 s at most, every film in a different setting, historically plausible (setting checked by the Historian with a source).
+- **Notes:** [[Legendary Cutscenes]], [[Storyboards/README|Storyboards]], [[Films As They Play (5 Dec 2026)]].
+
 ## 2026-12-05: every Legendary+ film is its own film; the shared battle template isn't good enough
 - **Call:** the owner finds the films repetitive: the same scenery and the same positions. Every Legendary+ film must be distinct: its own real place, terrain, weather, time of day, staging and camera work, with realism and spectacle that match the rarity. The 12 films built from the one `CutsceneBattle` template (IS-3, Maus, T95, Panther II, M6A1, NbFz, Tiger (P), T-34-57, Brummbär, SU-100, SU-152, StuIG 33B) are the main offenders and get individual storyboards. The earlier hand-made films (from the owner's original prompts) are the quality bar.
 - **Call:** the owner must see every visual result (captures, in-game views, film recordings) before it counts as done.
