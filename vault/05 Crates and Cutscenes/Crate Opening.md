@@ -13,9 +13,9 @@ updated: 2026-12-02
 
 The set is built once on the client and reused, and the scene's light replaces the area's while it runs. `Squads.CrateModels` holds one crate look per front.
 
-## Known issues (2 Dec)
-- On some maps the front's ground shows above the crate pad, because the set sits in the world and the map's slabs overlap it.
-- The light is too bright: dim it or remove it.
+## Fixed (2 Dec)
+- The front's ground over the crate pad: the Outskirts are now put away even if they're built during the scene.
+- Light dimmed: floodlights 1.6, softer lens glow, bloom 0.3.
 
 Related: [[Rarity and Crates]], [[Monetisation]].
 

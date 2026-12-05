@@ -1,6 +1,6 @@
 ---
 tags: [combat, tanks, ballistics]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 # Armour and Penetration
 
@@ -18,17 +18,22 @@ updated: 2026-12-02
 ## Upgrade modifiers
 Hard-core Shot (`PenBonus` within 60 studs), Spare Tracks (`SideBonus` +4 mm side) and Spall Liners (`SpallMul`).
 
-## Planned rework (owner, 2 Dec)
-Real ammo families with their own behaviour:
-- **AP:** a forward spall cone.
-- **APC:** the cap resists shatter.
-- **APBC:** less drag, better normalisation.
-- **APCBC:** both caps.
-- **APHE:** delay fuse, then a 360° fragment sphere inside.
-- **APCR:** high flat penetration close in, but fast velocity loss and poor on slopes.
-- **APDS:** a sabot dart, with a narrow spall cone.
+## Ammo families (4 Dec)
+Each round's family comes from its designation `D` in `TankCatalog.Ammo` (`C.FamilyOf`), and `ShellGun` sets `Family`, `Capped`, `BCap`, `CanShatter`, `Sabot` and `RoundLabel` (the popup name, e.g. "APCBC").
 
-Shells check thickness and angle, then ricochet, then generate spall or fragments that hit [[Crew]] and [[Damage Modules]].
+| Family | Behaviour | Spall cone / fragments |
+|---|---|---|
+| AP | Uncapped: can shatter | 24° / 7 |
+| APC | Cap: no shatter, normalises ×1.12 | 20° / 6 |
+| APBC | Ballistic cap: velocity drop ×0.8 (where no K figure) | 24° / 7 |
+| APCBC | Both caps | 20° / 6 |
+| APHE (APHEBC, APC-HE, APCBC-HE) | Fuse delay, then a fragment sphere inside | 22° / 4 + burst |
+| APCR / HVAP | Core: normalises ×0.45, ricochets 6° sooner, worse on slopes; breaks up over 45° (40%) | 13° / 4 |
+| APDS | As APCR, dart | 8° / 2 |
+| HEAT | Jet | 15° / 4 |
+
+- **Shatter:** an uncapped round 35% of the time when it is barely beating the plate (effective/pen over 0.82) at over 20°. Popup "SHATTERED on the …".
+- What happens after a penetration: [[Damage Modules]].
 
 ## Known issue
 A hit on the side where the track is seems to be stopped by the track, even when it should go into the side plate.

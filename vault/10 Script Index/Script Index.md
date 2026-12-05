@@ -110,8 +110,9 @@ Prefixes: `RS` = ReplicatedStorage, `SS` = ServerStorage, `SSS` = ServerScriptSe
 | `SS.Combat.Crew` | 10 | Vehicle crews, War Thunder style | [[Crew]] |
 | `SS.Combat.Destruction` | 9 | What a shell does to what it hits (older copy) | [[Destruction]] |
 | `SS.Combat.EnemyArmor` | 17 | Enemy armour (older copy) | [[Armour and Penetration]] [[Enemy Armour]] |
+| `SS.Combat.Interior` | 1 | Inside a tank: crew, modules, racks and fuel boxes; traces spall, cores and APHE bursts | [[Damage Modules]] |
 | `SS.Combat.HullRide` | 10 | Hull riding on its suspension | [[Running Gear]] |
-| `SS.Combat.Modules` | 4 | Internal damage: Engine, Track, Barrel | [[Damage Modules]] |
+| `SS.Combat.Modules` | 4 | Internal damage: Track, Engine, Transmission, Traverse, Breech, Elevation, Optics, Barrel | [[Damage Modules]] |
 | `SS.Combat.Steer` | 4 | Tracked steering without neutral turns | [[Squad Commands]] |
 | `SS.Combat.TankDeath` | 6 | Knocked-out tank wreck look | [[Damage Modules]] |
 | `SS.Combat.TankNav` | 6 | Route-finder for self-driving vehicles | [[Squad Commands]] |
@@ -215,6 +216,7 @@ Prefixes: `RS` = ReplicatedStorage, `SS` = ServerStorage, `SSS` = ServerScriptSe
 | `SPS.CollapseAnim` | 1 | Plays building collapses locally | [[Destruction]] |
 | `SPS.CombatFX` | 102 | Gunfire, shells, explosions, damage FX and sound | [[Tank FX and Audio]] |
 | `SPS.ConsolePerf` | 3 | Lighter graphics on consoles | [[Input and Platforms]] |
+| `SPS.PerfLOD` | 3 | Distance shadows and detail for vehicles, soldiers and lamps; outskirts without shadows | [[Performance]] |
 | `SPS.CraterClient` | 10 | Mesh craters on the client | [[Destruction]] |
 | `SPS.CrewAnim` | 6 | Towed-gun crew animation | [[Crew]] |
 | `SPS.DamageFX` | 36 | Damaged-tank visuals (track, engine, barrel) | [[Damage Modules]] |

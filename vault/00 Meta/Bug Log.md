@@ -1,12 +1,44 @@
 ---
 tags: [meta, bugs]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 # Bug Log
 
 Every bug fixed, with its **cause**. Format: symptom → cause → fix → where.
 
+
+## 2026-12-04
+- **The recovery vehicle was knocked out on every run in the Vienna playtest (3 of 3).** Cause: `Recovery.run` sent it to the first wreck on the list with no check for enemies; the wrecks were on a contested point with a T-34-85 5 studs away, and deeper in Deg under guns 70-100 studs off. Fix: `coverOf` check before and during the drive; it waits in camp. Where: SessionKit.Recovery, [[Recovery ARV]].
+- **Clicking an enemy wreck did nothing when one of your wrecks lay in front of it.** Cause: `worldClick`'s first ray includes your whole squad folder with no transparency filter, so it hit your wreck's invisible `Track` part and treated the click as selecting your (dead) tank. Fix: your knocked-out tanks don't count as a hit. Where: SPS.SquadClient.
+- **The support aiming instructions were hidden behind event cards.** Cause: `SupportTargeting`'s banner sits at y 64-110 and the `Events` list starts at y 92, both at the top centre. Fix: the list moves below the banner while it shows. Where: SPS.EventClient.
+- **Zone names overlapped on the horizon ("Velence" over "Sarviz Canal", "Seregelyes" over "Deg").** Cause: the labels are a fixed 180 x 40 px BillboardGui visible to 220 studs, so far points print at full size on top of each other. Fix: overlap culling, nearest first. Where: SPS.FlagClient.
+- **"A replacement rolls out for the wrecks still on the list" with an empty list.** Cause: fixed text. Fix: says the count, or nothing. Where: SessionKit.Recovery.
+- **Bomber gunners never died.** Cause: `Fighters` skips a station when `b.GunnerDown[si]` is set, but nothing in the game ever set it. Fix: `AirWar.Hit` now hits gunners as a component. Where: SessionKit.AirWar, [[Air War and Fighters]].
+- **First modular-damage pass: ammo racks decided 63% of tank kills, crews almost never knocked a tank out.** Cause: per-fragment rack chance too high (APHE burst fragments each rolled), and the crew-lost rule needed every crewman dead. Fix: rack chance core 0.18 → 0.15, spall `e × 0.045` → `e × 0.035`; crews bail out past half down. Where: Combat.Interior, Combat.Crew, [[Damage Modules]].
+
+## 2026-12-03
+- **Dogfights had almost no shooting (owner: "not intense enough").** Cause: the guns fired only with the sight within about 2° of the computed lead (atan(4/d) + 0.02 rad), at most once every 0.8-1.4 s. Fighters turn 1.35 rad/s at a 10 Hz step, so the nose rarely sat in that cone. Energy fighters also broke off any turning fight after 4.5 s, and a defender's break lasted 1.8 s with no follow-up. Measured: 19 bursts in 90 s for 8 fighters. Fix: snap-shot cone, guns live in manoeuvres, longer turning fights, overshoot reversals, break-and-reverse, scissors. Where: SessionKit.Fighters, [[Air War and Fighters]].
+- **M6A1: the bedroll on the turret back didn't turn with the turret, and you could see inside the turret round the gun (owner report).** Cause: the source model shipped all the bedrolls (turret back and hull side) as one mesh, and the template builder put every non-turret mesh in the hull; a second copy (`HullDetail1`) sat on top of it. The mantlet in the source is only a 0.13-stud marker, so the slot in the turret front was open. Fix: mesh split, turret part moved into `Turret`, duplicate deleted, mantlet cylinder added. Where: TankTemplates.M6A1_Small, [[Turret and Gun Rig]].
+- **Churchill VII / Crocodile turret-rear bin stayed behind when the turret turned.** Cause: same builder rule (bin modelled as a separate hull mesh). Fix: moved into `Turret`. Where: TankTemplates.
+- **Turrets swung off their ring on 10 vehicles, opening a gap onto the hull interior.** Cause: `RingCentre` came from the bottom of the turret mesh (CSBuild / WTAssemble), which on bustled or long turrets isn't over the hull's ring opening (IS-2 off by 0.54 studs, M6A1 0.46, Pz 35(t) 0.40). Fix: re-measured from the ring opening in the hull. Where: TankTemplates *.Turret RingCentre, [[Turret and Gun Rig]].
+- **Turán II Schürzen were see-through.** Cause: imported at Transparency 0.6. Fix: solid. Where: TankTemplates.TuranII_Small.
+
 ## 2026-12-02
+- **Ball-shaped bushes (house rule: foliage is real tree models, never balls).** Cause: the map dressing tool built shrubs and hedgerow tops out of sphere parts; only the Pacific camp's had been noticed, but 12 fronts had them. Fix: replaced with foliage meshes. Where: Areas.*.Dressing, [[Map Building Tools]].
+- **Side shots that should penetrate were stopped by the track.** Cause: `Battle.ShellHit` treated any hit on a running-gear part as a full stop. Also: `gun.HE` is the gun's blast rating, on every round it fires, so the check also treated AP rounds from HE-capable guns as HE. Fix: `GearThrough` (track as spaced armour) and `IsHERound`. Where: SessionKit.Battle, [[Tank Combat]].
+- **Destroyed tracks floated, and a second track appeared.** Cause: the links left under the wheels were placed once, at the hull's pose when the track broke; any later movement of the hull (shoved, settling, Christie running on wheels) left them in the air. On a wreck, `Mod_Track` is cleared, so the thrown track rolled back up and TankFX's own chain reappeared next to it. Fix: links ride with the hull; wrecks keep the thrown track; TankFX hides its chain while `TrackThrownSide` is set. Where: DamageFX, TankFX, [[Running Gear]].
+- **Enemy tanks inside hills could shoot out but not be targeted.** Cause: the enemy ground probe starts just above wheel height; inside a hillside it starts under the surface, finds nothing, and the tank never rose. Sight to a tank aims at its hull centre (buried) while its own eye is above the slope. Fix: `buriedLift`, and a turret-top sight point. Where: SessionKit.EnemyArmor, TankCombat.
+- **Tunisia: tanks couldn't leave the base camp.** Cause: the camp plate sits at y 4; the desert terrain in front of it was left 4-8 studs lower with a gap between them, a drop too steep to climb. Fix: a terrain ramp. Where: Areas.Tunisia, [[Map Building Tools]].
+- **Crate opening: the front's ground showed over the crate pad.** Cause: `stageLighting` put the Outskirts away only if they already existed; they are built up to a minute after joining, so a crate opened early had them arrive mid-scene (Leningrad's snow field, 1839 x 2000 studs, at y 1.9 over the pad). Fix: a ChildAdded watch while the scene runs. Where: CrateCinematic, [[Crate Opening]].
+- **ARV round parts and seam-tone parts were flat colour next to the textured plates (owner: "make sure they are textured").** Cause: `skin` only went on a named list of flat plates, on the assumption a Texture wouldn't wrap a cylinder; it does (curved side and caps). Fix: `skinAll` textures everything painted. Where: ARVBuilder.
+- **Bergepanther spade swung under the hull when lowered (in a pose test).** Cause: the arms pivoted only 1.5 studs ahead of the blade, above it, so swinging down carried the blade forward under the rear plate. Fix: long arms pivoting on brackets outside the hull, the blade built in its lowered pose behind the tracks and swung up for travel. Where: ARVBuilder.
+- **Se-Ri had a box cab where the real one had a machine-gun turret.** Cause: the old builder used a generic cab. Fix: the riveted MG turret. Where: ARVBuilder.
+- **M32 TRV parts floating: spare track links, the bow fairlead box, bracket feet, jerrycans, ammo box, rest posts.**
+  - Cause: ARVBuilder put gear on `deckAt`, the top of the bounding box of whichever hull mesh covered the point. Over the sloped glacis and the dished engine deck that box top is up to 0.9 studs above the real plate. The track links were also tilted 56° when the glacis is 36°.
+  - Fix: ray-cast the hull (`surf`, `backAt`) and lay the links on the measured slope.
+  - Where: `ServerStorage.Tools.ARVBuilder`, [[Recovery ARV]].
+- **M32 tow-rope coils hovered on the bedrolls as black rings.** Cause: `towGear` hung coils at `deckY - 0.6` on both hull sides, where the Sherman's bedrolls are. Fix: no side coils on the M32; the ropes hang on hooks on the rear plate. Where: ARVBuilder.
+- **M32 turret was a plastic-green box.** Cause: the hull is all textured meshes, so the "most common hull colour" fell back to the catalog colour (86, 92, 60). Fix: a paint matched by eye to the weathered texture. Where: ARVBuilder.
 - **Turrets "come off" the hull when they turn.**
   - Cause: these templates had no `Turret.RingCentre`. `TankRig` fell back to the turret mesh's own centre, which is off the ring (bustle or mantlet), so the turret orbited.
   - Fix: measured ring centres.
@@ -28,6 +60,21 @@ Every bug fixed, with its **cause**. Format: symptom → cause → fix → where
 - **M18 turret pieces stayed still while the turret turned.**
   - Cause: the turret-basket parts were filed under the hull.
   - Fix: moved into `Turret`.
+
+- **Things spin with the road wheels: Sherman TRV and others.**
+  - Cause: `WheelRig.Find` takes any round, low, sideways part as a wheel.
+  - What it caught:
+    - M32 TRV: two bolt heads, plus its whole winch block as a lorry "axle".
+    - M4S and M4A3 76W: a pair of hull fittings were the only "wheels" found.
+    - Panther and Bergepanther: a cable reel on the hull side.
+    - M4A3E8: a hull fitting.
+    - T-34-T: the transmission housing.
+    - O-I: a ladder.
+  - Fix: track-band rule, more excluded names, and no axle rule on tracked vehicles. Checked every template before and after the change: only those parts changed.
+  - Where: `ServerStorage.Combat.WheelRig`.
+- **M4S, M4A3 76W and M32 TRV road wheels never turned.**
+  - Cause: all 12 road wheels are one mesh spanning both sides, so there was nothing separate for `WheelRig` to spin. The GearKit spec wasn't set.
+  - Fix: hide those meshes and build measured GearKit wheels (`WheelSet = Sherman`).
 
 ## Still open
 These are from the owner's 2 Dec list. See [[Open Work]].

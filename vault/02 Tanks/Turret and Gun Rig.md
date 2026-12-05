@@ -35,6 +35,8 @@ These are defined in the Studio command bar during a session:
 ## Tools that set RingCentre
 `Tools.CSBuild`, `Tools.WTAssemble`, `Tools.SPABuilder`, `Tools.TankAdapter`, `Tools.TankClassify`, `Tools.TurretSplit`.
 
+These take the ring centre from the turret mesh's underside. That can sit off the hull's ring opening (bustles, mantlets), so the turret swings off its ring as it turns. On 3 Dec 2026, ten templates were re-measured from the opening in the hull roof (turret removed, the roof ray-cast at 0.08-stud steps, the deep cells joined to the centre): Calliope, Cromwell, Firefly, IS-1, IS-2, M6A1, Pz 35(t), Type 89, Pz III F and Chi-Ha. When a new tank is added, turn its turret through 360 degrees and look from above. Also look for parts that should turn but sit in the hull. The importers put every non-turret mesh in the hull, so a single mesh can cover both the turret and the hull (the M6A1's bedrolls were one mesh until it was split).
+
 Related: [[Tank Combat]], [[Running Gear]], [[Bug Log]].
 
 [[Home]]

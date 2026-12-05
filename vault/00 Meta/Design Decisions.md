@@ -1,10 +1,74 @@
 ---
 tags: [meta, design]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 # Design Decisions
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
+
+## 2026-12-04: the recovery vehicle never drives into covered wrecks
+- **Call:** it waits in camp rather than going for a wreck that enemy armour covers (60 studs, or 110 with line of sight), and turns back if one appears on the way. 110, not the full 140-stud view range: at 140 it never left camp during a stalemate on open ground.
+- **Why:** unarmed and slow, it was lost every time (the replacement costs 45 s); waiting with a clear reason tells the player what to clear first.
+- **Notes:** [[Recovery ARV]].
+
+## 2026-12-04: tanks die from what happens inside them, not from an HP bar
+- **Call:** a penetration traces spall, the core and any APHE burst through a box model of the interior. Tanks are lost to an ammo rack, the crew bailing out (more than half down), fire, or a big burst. HP stays only as structure, at 0.4 damage per penetration, so a tank shot to pieces still dies.
+- **Why:** owner asked for War Thunder style component damage (2 Dec). A box layout per drive arrangement covers all 112+ vehicles without hand-placing interiors.
+- **Notes:** [[Damage Modules]], [[Crew]].
+
+## 2026-12-04: ammo families decide behaviour from the round's real designation
+- **Call:** family is read from the catalog designation (APCBC, APHEBC, HVAP…). Caps stop shatter; ballistic caps cut velocity loss; sub-calibre cores normalise badly and break on steep slopes; spall cones narrow from AP to APDS.
+- **Why:** historically accurate and matches War Thunder; no per-round hand tuning needed.
+- **Notes:** [[Armour and Penetration]].
+
+## 2026-12-04: only liquid-cooled aircraft have a radiator to hit
+- **Call:** radiator hits only on liquid-cooled types; on radials those rounds go into the engine. Gunner hits only on types with defensive stations.
+- **Why:** historically accurate (a radial is air-cooled and notably tougher); the glycol trail is the classic sign of a damaged Bf 109 or Spitfire.
+- **Notes:** [[Air War and Fighters]].
+
+## 2026-12-03: fighters fire snap shots, not only firing solutions
+- **Call:** pilots open fire as the target crosses the nose, not only on a perfect solution. Snap shots rarely hit (at most 30% of an aimed burst's chance, and half-length), so kills stay rare but the guns go in every engagement. Aces hold fire for nearer a solution.
+- **Why:** owner wanted guns firing in every engagement. Real pilots, novices above all, fired a lot of deflection and snap shots that missed.
+- **Notes:** [[Air War and Fighters]].
+
+## 2026-12-03: far shadows go first
+- **Call:** shadows are dropped by distance before any detail is: vehicles at 160 studs, soldiers at 55; only 6 lamps throw shadows. Soldier kit goes at 75 studs, but the helmet stays so the silhouette reads.
+- **Why:** measured, shadows were the biggest single cost (every caster is drawn again per cascade). A shadow 160 studs away is a few pixels.
+- **Notes:** [[Performance]].
+
+
+## 2026-12-03: a turret's ring centre is the hull's ring opening, not the turret mesh's footprint
+- **Call:** where the two disagree by more than about 0.3 studs, the ring opening in the hull roof wins.
+- **Why:** the hull's opening is where the real turret ring is; the turret mesh's underside is often offset by bustles and mantlets, and turning about it swings the turret off the ring and shows the hull inside.
+- **Notes:** [[Turret and Gun Rig]].
+
+## 2026-12-02: each nation's ARV gets one perk from its real history
+- **Call:** M32 smoke mortar (screen each wreck); Bergepanther spade and winch (40% faster stripping); T-34-T field conversion (20 s replacement); Se-Ri turret MG (shoots infantry near it).
+- **Why:** owner asked for it ("that could be an interesting perk"); each is what the real vehicle was known for, so nations play differently. Sources: Tanks Encyclopedia (M32), Wikipedia (Bergepanther), Nevington War Museum (T-34-T), Chi-Ha variants list (Se-Ri: MG turret, collapsible crane, winch on the rear deck, three built).
+- **Accuracy calls:** the T-34-T has no crane (they towed); the Se-Ri's box cab became its real MG turret; the Bergepanther's 2 cm gun is shown (sources disagree on KwK 30 vs 38).
+- **Notes:** [[Recovery ARV]].
+
+## 2026-12-02: parts added to a textured hull borrow the hull's own texture
+- **Call:** flat parts get `Texture`s of the hull's atlas, scaled and offset to a plain painted patch (atlas UV regions measured off the image: plate u .62-.72 / v .16-.36, strip u .19-.37 / v .735-.78), never stretched more one way than the other. Round parts take the patch's lit colour.
+- **Why:** owner asked the M32 to match the tank. A flat colour can't match a weathered texture; the atlas can't be read as pixels (no permission to load it into an EditableImage) or re-uploaded cropped without downloading it, so the patch is picked by offset instead. Stretching it read as wood grain.
+- **Notes:** [[Recovery ARV]].
+
+## 2026-12-02: the M32 TRV's A-frame is tubes, laid back over the turret, and swings 125° over the front to work
+- **Call:** model the boom as two steel tubes (the real 18 ft A-frame), hinged on brackets on the front deck just behind the glacis, resting on a saddle on the engine deck for travel. Working, it swings up and over the bow; the hook block keeps hanging and the line pays out through a bow fairlead.
+- **Why:** historically accurate (the lattice was wrong); brackets on the glacis slope itself had to be two studs tall; a hook welded to a swinging boom ended up pointing at the sky.
+- **Reference:** the "M32 TRV Model Reference" Design canvas (drawn first, then built to).
+- **Notes:** [[Recovery ARV]].
+
+## 2026-12-02: gear on built vehicles sits on the ray-cast hull surface
+- **Call:** ARVBuilder places stowage, brackets and fittings on the hull's real surface (`surf`, `backAt`), not on bounding-box tops (`deckAt`).
+- **Why:** bounding boxes sit above sloped glacis plates and dished engine decks, so parts floated (owner spotted it on the M32's spare track).
+- **Notes:** [[Recovery ARV]].
+
+## 2026-12-02: the GitHub repo is a read-only mirror; Studio stays the source of truth
+- **Call:** `johnathancarranza028-cloud/ArmoredRNG` holds `src/` (every live script; Script = `.server.lua`, LocalScript = `.client.lua`, ModuleScript = `.lua`) plus `vault/`. Edits happen in Studio.
+- **Refreshing it:** after big changes, re-export the scripts (the owner saves the selected `_ScriptExport` folder as `.rbxmx`), push, and Graphify Cloud re-indexes.
+- **Leaving out:** backups, `_old`, `_pre` and plane-candidate kits.
+- **Why:** Graphify Cloud only indexes GitHub code, and Studio can't push to Git itself.
 
 ## 2026-12-02: knowledge graph lives in `graphify-out/`, with no per-node notes in the vault
 - **Call:** the graph is exported back into the vault as:
