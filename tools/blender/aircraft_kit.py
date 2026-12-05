@@ -369,6 +369,83 @@ def canopy(name, coll, z0, z1, sill, prof, n=14, cx=0.0):
     return ob, rows, verts
 
 
+def hood(name, coll, stations, n=6, sq=0.6, cx=0.0, frame_rows=(), frame_cols=(), col_span=None, r=0.02):
+    """A framed canopy of flat panels, as on the real aircraft.
+    stations: [(z, sill_y, height, half_width)] in game coords, front to back. Each section is a polygon of n
+    segments from sill to sill (sq < 1 squares the shoulders). Returns (glass, frames): frames run round the
+    sections listed in frame_rows and along the panel edges in frame_cols (over the rows in col_span, default
+    all), plus the two sill rails."""
+    def pt(st, i, k=1.0):
+        z, sill, h, w = st
+        a = pi * i / n
+        return (cx - w * k * cos(a), sill + h * k * (sin(a) ** sq), z)
+    verts, faces, rows = [], [], []
+    for st in stations:
+        row = []
+        for i in range(n + 1):
+            row.append(len(verts))
+            verts.append(B(*pt(st, i)))
+        rows.append(row)
+    for a_, b_ in zip(rows[:-1], rows[1:]):
+        for i in range(n):
+            faces.append((a_[i], a_[i + 1], b_[i + 1], b_[i]))
+    faces.append(tuple(rows[0]))
+    faces.append(tuple(reversed(rows[-1])))
+    g = mesh_obj(name, verts, faces, coll, smooth=False)
+    bm = bmesh.new(); bm.from_mesh(g.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(g.data); bm.free()
+    fr = []
+    k = 1.0 + 0.6 * r / max(0.05, min(st[3] for st in stations))
+    for ri in frame_rows:
+        st = stations[ri]
+        if st[2] < 0.03:
+            continue
+        fr.append(tube(f"{name}F{ri}", coll, [pt(st, i, k) for i in range(n + 1)], r, 5))
+    span = col_span or (0, len(stations) - 1)
+    for ci in list(frame_cols) + [0, n]:
+        pts = [pt(stations[j], ci, k) for j in range(span[0], span[1] + 1)] if ci not in (0, n) else [pt(st, ci, k) for st in stations]
+        if len(pts) > 1:
+            fr.append(tube(f"{name}C{ci}", coll, pts, r if ci not in (0, n) else r * 1.25, 5))
+    f = join(fr, name + "Frames") if fr else None
+    return g, f
+
+
+def crew(name, coll, seats, suit=(0.25, 0.22, 0.16), helmet=(0.27, 0.19, 0.12), plate=None):
+    """Seated crew seen through the glass: seats = [(x, head_y, z, facing)] (facing -1 = forward, +1 = aft).
+    A head in a leather helmet, shoulders, and (plate) an armoured headrest behind a forward-facing pilot."""
+    obs = []
+    for k, (x, hy, z, face) in enumerate(seats):
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.105)
+        me = bpy.data.meshes.new(f"{name}H{k}"); bm.to_mesh(me); bm.free()
+        h = bpy.data.objects.new(f"{name}H{k}", me); coll.objects.link(h)
+        h.location = B(x, hy, z)
+        h.data.shade_smooth()
+        flat_material(h, helmet, f"HelmetMat_{coll.name}", 0.7)
+        obs.append(h)
+        sh = loft(f"{name}S{k}", [(z - 0.13, 0.1, hy - 0.12, hy - 0.2, 2.0), (z - 0.1, 0.2, hy - 0.11, hy - 0.42, 2.2),
+                                    (z + 0.1, 0.2, hy - 0.11, hy - 0.42, 2.2), (z + 0.13, 0.1, hy - 0.12, hy - 0.2, 2.0)], coll, 12, cx=x, k=1)
+        flat_material(sh, suit, f"SuitMat_{coll.name}", 0.85)
+        obs.append(sh)
+        if plate and face < 0:
+            pz = z + 0.17
+            p = loft(f"{name}P{k}", [(pz, 0.17, hy + 0.12, hy - 0.35, 3.0), (pz + 0.03, 0.17, hy + 0.12, hy - 0.35, 3.0)], coll, 12, cx=x, k=1)
+            flat_material(p, plate, f"PlateMat_{coll.name}", 0.6, metal=0.3)
+            obs.append(p)
+    return obs
+
+
+def pit_fn(colfn, pits, inner):
+    """Paints the cockpit opening under the glass in the interior colour: pits = [(z0, z1, half_width, y_min)]."""
+    inner = np.array(inner)
+    def f(P, N):
+        out = colfn(P, N)
+        for (z0, z1, hw, ymin) in pits:
+            sel = (P[:, 2] > z0) & (P[:, 2] < z1) & (np.abs(P[:, 0]) < hw) & (P[:, 1] > ymin)
+            out[sel] = inner
+        return out
+    return f
+
+
 def tube(name, coll, pts, r, n=6):
     """A thin tube along game-coord points."""
     P = [Vector(p) for p in pts]
@@ -416,8 +493,9 @@ def cylinder(name, coll, a, b, r, n=16, cap=True):
     return ob
 
 
-def spinner(name, coll, hub, r, length, n=24, rings=8, back=0.12):
-    """A spinner: a half-ellipsoid nose forward of the hub, a short cylinder behind it."""
+def spinner(name, coll, hub, r, length, n=24, rings=8, back=0.12, point=0.0):
+    """A spinner: a half-ellipsoid nose forward of the hub (point > 0 draws it out to a pointed ogive), a short
+    cylinder behind it."""
     hub = Vector(hub)
     verts, faces = [], []
     tip = hub + Vector((0, 0, -length))
@@ -426,6 +504,9 @@ def spinner(name, coll, hub, r, length, n=24, rings=8, back=0.12):
         f = k / rings
         ang = f * pi / 2
         rr = r * sin(ang)
+        if point > 0:
+            u = 1 - cos(ang)                       # 0 at the tip .. 1 at the hub
+            rr = r * ((1 - point) * sin(ang) + point * u ** 0.6)
         zz = hub.z - length * cos(ang)
         for i in range(n):
             a = 2 * pi * i / n
@@ -559,12 +640,14 @@ def camo_fn(top, under, extra=None, scale=1.0, under_y=-0.25, line=None, body_x=
             out[:] = tops[0]
             out[v > top[1][1]] = tops[1]
             out[w > top[2][1]] = tops[2]
-        if N[1] < under_y:
+        if line is not None:
+            # the fuselage: the demarcation is a line along the body, not where the facets turn down
+            body = np.abs(P[:, 0]) < body_x
+            out[body & (P[:, 1] < line)] = np.array(under)
+            if N[1] < under_y:
+                out[~body] = np.array(under)
+        elif N[1] < under_y:
             out[:] = np.array(under)
-        elif line is not None:
-            # the fuselage sides: the demarcation is a line along the body, not where the surface turns down
-            sel = (np.abs(P[:, 0]) < body_x) & (P[:, 1] < line)
-            out[sel] = np.array(under)
         if extra:
             extra(P, N, out)
         return out

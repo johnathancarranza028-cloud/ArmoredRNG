@@ -8,6 +8,7 @@ Game coordinates: x right, y up, z back (nose toward -z), metres.
 """
 import bpy
 import aircraft_kit as K
+import numpy as np
 from aircraft_kit import rgb
 from math import radians
 
@@ -15,13 +16,25 @@ SPEC = {}
 DARKMETAL = rgb(34, 34, 32)
 
 
-def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(74, 52, 40)):
-    """props: [(hub, dia, spinner r, spinner len, blades, blade colour, spinner colour)]"""
-    for i, (hub, dia, sr, sl, nb, bc, sc) in enumerate(props, 1):
-        b = K.blades(f"Prop{i}", coll, hub, dia, nb)
+def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(74, 52, 40), masts=(), mast_col=None):
+    """props: [(hub, dia, spinner r, spinner len, blades, blade colour, spinner colour[, opts])]
+    opts: root_c / tip_c (blade chords, m) and tip (a colour painted on the outer 12% of each blade)."""
+    for i, pr in enumerate(props, 1):
+        hub, dia, sr, sl, nb, bc, sc = pr[:7]
+        o = pr[7] if len(pr) > 7 else {}
+        b = K.blades(f"Prop{i}", coll, hub, dia, nb, o.get("root_c", 0.22), o.get("tip_c", 0.14))
+        if o.get("tip"):
+            hx, hy, R, tc, bcol = hub[0], hub[1], dia / 2, np.array(o["tip"]), np.array(bc)
+            def bfn(P, N, hx=hx, hy=hy, R=R, tc=tc, bcol=bcol):
+                r = np.sqrt((P[:, 0] - hx) ** 2 + (P[:, 1] - hy) ** 2)
+                out = np.tile(bcol, (len(P), 1)).astype(float)
+                out[r > R * 0.88] = tc
+                return out
+            K.paint(b, bfn, 128, f"{coll.name}_Prop{i}")
+        else:
+            K.flat_material(b, bc, f"BladeMat{i}_{coll.name}", 0.5)
         K.set_origin(b, hub)
-        K.flat_material(b, bc, f"BladeMat{i}_{coll.name}", 0.5)
-        s = K.spinner(f"Spinner{i}", coll, hub, sr, sl)
+        s = K.spinner(f"Spinner{i}", coll, hub, sr, sl, point=o.get("point", 0.0))
         K.set_origin(s, hub)
         K.flat_material(s, sc, f"SpinMat{i}_{coll.name}", 0.45)
     fs = [K.cylinder(f"EF{i}", coll, (c[0], c[1], c[2] - 0.03), (c[0], c[1], c[2] + 0.06), r, 32) for i, (c, r) in enumerate(faces)]
@@ -32,6 +45,15 @@ def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(74, 52, 40))
     if ex:
         e = K.join(ex, "Exhaust")
         K.flat_material(e, exh_col, f"ExhMat_{coll.name}", 0.8, metal=0.3)
+    # radio masts: a tapered post (base, top)
+    ms = []
+    for i, (a, b) in enumerate(masts):
+        mid = tuple(a[k] + (b[k] - a[k]) * 0.5 for k in range(3))
+        ms.append(K.cylinder(f"MastA{i}", coll, a, mid, 0.03, 8))
+        ms.append(K.cylinder(f"MastB{i}", coll, mid, b, 0.018, 8))
+    if ms:
+        m = K.join(ms, "Mast")
+        K.flat_material(m, mast_col or rgb(40, 40, 38), f"MastMat_{coll.name}", 0.6)
     gs = [K.cylinder(f"Gun{i}", coll, a, b, r, 8) for i, (a, b, r) in enumerate(guns)]
     if gs:
         g = K.join(gs, "Guns")
@@ -53,9 +75,23 @@ def glass(coll, z0, z1, sill, prof, frames_at, cx=0.0, frame_col=None, name="Gla
     return g, f
 
 
-def regions(coll, body, lwing, rwing, tail, colfn, sizes=(1024, 1024, 1024, 1024)):
-    """colfn: (body colour fn, wings-and-tail colour fn) - the body's underside line only applies to the body."""
+def cockpit(coll, Z0, st, rows, cols, frame_col, name="Glass", n=6, sq=0.6, col_span=None, r=0.02):
+    """A framed canopy from stations (d, sill, height, half_width), d in metres from the nose."""
+    g, f = K.hood(name, coll, [(d + Z0, sl, h, w) for (d, sl, h, w) in st], n, sq, 0.0, rows, cols, col_span, r)
+    K.flat_material(g, rgb(120, 150, 170), f"GlassMat_{coll.name}", 0.05, alpha=0.35)
+    if f:
+        K.flat_material(f, frame_col, f"FrameMat_{name}_{coll.name}", 0.6)
+    # the opening under it, painted in the interior colour (with the glass part-transparent in game)
+    d0, d1 = st[0][0], st[-1][0]
+    return (d0 + Z0, d1 + Z0, max(x[3] for x in st) * 0.92, min(x[1] for x in st) - 0.3)
+
+
+def regions(coll, body, lwing, rwing, tail, colfn, sizes=(2048, 1024, 1024, 1024), pits=None, inner=rgb(70, 74, 64)):
+    """colfn: (body colour fn, wings-and-tail colour fn) - the body's underside line only applies to the body.
+    pits: cockpit openings (from cockpit()) painted in the interior colour."""
     cb, cw = colfn if isinstance(colfn, tuple) else (colfn, colfn)
+    if pits:
+        cb = K.pit_fn(cb, pits, inner)
     out = []
     for parts, name, sz in zip((body, lwing, rwing, tail), ("Body", "LWing", "RWing", "Tail"), sizes):
         ob = K.join(parts, name)
@@ -120,11 +156,15 @@ def mig3():
            (1.35, 7.4, 8.03), (1.43, 7.52, 7.88), (1.47, 7.64, 7.74)]
     tl = [K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.05, sd, 0, (0.1, 0.08), camber=0) for sd in (-1, 1)]
     tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
-    regions(c, [fus, rad], lw, rw, tl, col)
-    glass(c, 3.75 + Z0, 4.9 + Z0, 0.55, [(0, 0.02, 0.3), (0.22, 0.2, 0.33), (0.5, 0.21, 0.33), (0.8, 0.2, 0.32), (1, 0.14, 0.28)], [1, 2, 3], frame_col=G)
-    common_bits(c, [((0, 0, 0.5 + Z0), 3.0, 0.27, 0.5, 3, rgb(30, 30, 30), G)],
+    # windscreen with a flat armoured front panel, the sliding hood (two hoops) and the fixed glazing behind it
+    pit = cockpit(c, Z0, [(3.75, 0.55, 0.02, 0.3), (3.97, 0.55, 0.2, 0.33), (4.25, 0.55, 0.215, 0.335), (4.6, 0.55, 0.21, 0.33),
+                          (4.9, 0.56, 0.14, 0.27)], [1, 2, 3, 4], [2, 4], G, col_span=(0, 1))
+    regions(c, [fus, rad], lw, rw, tl, col, pits=[pit], inner=rgb(96, 102, 94))
+    K.crew("Crew", c, [(0, 0.64, 4.38 + Z0, -1)], suit=rgb(70, 62, 46), plate=rgb(60, 64, 58))
+    common_bits(c, [((0, 0, 0.5 + Z0), 3.0, 0.27, 0.5, 3, rgb(30, 30, 30), G, dict(point=0.75))],
                 exh=[((s * 0.49, 0.32, 1.2 + k * 0.22 + Z0), (s * 0.56, 0.29, 1.27 + k * 0.22 + Z0), 0.04) for s in (-1, 1) for k in range(6)],
-                guns=[((x, 0.5, 1.3 + Z0), (x, 0.47, 0.95 + Z0), 0.025) for x in (-0.1, 0.0, 0.1)])
+                guns=[((x, 0.42, 1.3 + Z0), (x, 0.4, 1.0 + Z0), 0.025) for x in (-0.1, 0.0, 0.1)],
+                masts=[((0, 0.52, 3.15 + Z0), (0, 1.25, 3.25 + Z0))], mast_col=G)
     return c
 
 
@@ -167,13 +207,16 @@ def pe3():
     for sd in (-1, 1):
         tl.append(K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.05, sd, TPD, (0.1, 0.09), camber=0))
         tl.append(K.oval_fin(f"Fin{sd}", c, sd * 2.5, tip_y, 11.27 + Z0, 1.45 - tip_y, tip_y + 0.2, 1.62, 0.08))
-    regions(c, [fus], lw, rw, tl, col)
-    glass(c, 1.45 + Z0, 3.3 + Z0, 0.56, [(0, 0.02, 0.4), (0.22, 0.42, 0.44), (0.5, 0.46, 0.45), (0.9, 0.44, 0.44), (1, 0.16, 0.42)], [1, 2, 3], frame_col=G)
-    glass(c, 3.3 + Z0, 3.85 + Z0, 0.68, [(0, 0.02, 0.3), (0.4, 0.17, 0.32), (1, 0.04, 0.26)], [], frame_col=G, name="Turret")
+    pit = cockpit(c, Z0, [(1.45, 0.56, 0.02, 0.4), (1.75, 0.56, 0.36, 0.44), (2.1, 0.56, 0.45, 0.45), (2.45, 0.56, 0.46, 0.45),
+                          (2.8, 0.56, 0.46, 0.45), (3.05, 0.56, 0.44, 0.44), (3.3, 0.56, 0.16, 0.42)], [1, 2, 3, 4, 5, 6], [2, 3, 4], G, n=8, sq=0.55)
+    tur = cockpit(c, Z0, [(3.3, 0.68, 0.02, 0.3), (3.5, 0.68, 0.17, 0.32), (3.85, 0.68, 0.04, 0.26)], [1], [4], G, name="Turret", n=8)
+    regions(c, [fus], lw, rw, tl, col, pits=[pit], inner=rgb(96, 102, 94))
+    K.crew("Crew", c, [(0, 0.88, 2.05 + Z0, -1), (0.12, 0.86, 2.95 + Z0, 1)], suit=rgb(70, 62, 46))
     common_bits(c, [((s * 2.3, -0.22, 1.35 + Z0), 3.0, 0.2, 0.4, 3, rgb(30, 30, 30), G) for s in (-1, 1)],
                 exh=[((s * 2.3 + d * 0.5, -0.05, 1.95 + k * 0.22 + Z0), (s * 2.3 + d * 0.57, -0.08, 2.02 + k * 0.22 + Z0), 0.04)
                      for s in (-1, 1) for d in (-1, 1) for k in range(6)],
-                guns=[((x, y, 0.55 + Z0), (x, y, 0.1 + Z0), r) for (x, y, r) in ((-0.1, 0.02, 0.035), (0.1, 0.02, 0.035), (0, -0.1, 0.025))])
+                guns=[((x, y, 0.55 + Z0), (x, y, 0.1 + Z0), r) for (x, y, r) in ((-0.1, 0.02, 0.035), (0.1, 0.02, 0.035), (0, -0.1, 0.025))],
+                masts=[((0, 0.98, 2.95 + Z0), (0, 1.5, 3.0 + Z0))], mast_col=G)
     return c
 
 
@@ -201,11 +244,11 @@ def beaufighter():
     col = camo_pair([(MS, 0), (DE, 0.2)], AZ, marks, 1.6, 0.0, 1.0)
     # fuselage: War Thunder's Beaufighter (Sketchfab) side, plan and front views, which agree with each other; the
     # nose reaches 0.78 m behind the spinners (hidden behind the engines in a side view, so not on the side drawing)
-    st = [(0.85, 0.25, 0.6, -0.15, 2.0), (1.0, 0.39, 0.8, -0.38, 2.1), (1.25, 0.48, 0.87, -0.52, 2.2), (1.5, 0.56, 0.88, -0.6, 2.3),
-          (2.0, 0.64, 0.92, -0.68, 2.4), (2.6, 0.68, 1.12, -0.75, 2.6), (3.3, 0.70, 1.28, -0.8, 2.8), (4.0, 0.71, 1.28, -0.8, 2.8),
+    st = [(0.85, 0.25, 0.42, -0.12, 2.0), (1.0, 0.39, 0.54, -0.34, 2.1), (1.25, 0.48, 0.65, -0.5, 2.2), (1.5, 0.56, 0.75, -0.6, 2.3),
+          (2.0, 0.64, 0.9, -0.68, 2.4), (2.6, 0.68, 1.12, -0.75, 2.6), (3.3, 0.70, 1.28, -0.8, 2.8), (4.0, 0.71, 1.28, -0.8, 2.8),
           (5.0, 0.72, 1.25, -0.78, 2.8), (6.0, 0.72, 1.21, -0.74, 2.7), (7.0, 0.67, 1.16, -0.69, 2.6), (8.0, 0.58, 0.98, -0.63, 2.5),
           (9.0, 0.50, 0.86, -0.56, 2.4), (10.0, 0.37, 0.74, -0.47, 2.3), (11.0, 0.22, 0.6, -0.32, 2.2), (11.8, 0.12, 0.45, -0.2, 2.1)]
-    fus = K.loft("Fus", _fus(Z0, st), c, 32, front=(0, 0.22, 0.78 + Z0), back=(0, 0.15, 12.25 + Z0))
+    fus = K.loft("Fus", _fus(Z0, st), c, 32, front=(0, 0.16, 0.76 + Z0), back=(0, 0.15, 12.25 + Z0))
     cen = [(0.7, 2.12, 6.1), (0.85, 2.12, 5.95), (1.0, 2.12, 5.75), (1.5, 2.12, 5.6), (2.3, 2.13, 5.48), (3.7, 2.17, 5.33)]
     out = [(3.7, 2.17, 5.33), (4.5, 2.27, 5.18), (5.5, 2.37, 5.0), (6.5, 2.48, 4.83), (7.5, 2.6, 4.66), (8.2, 2.69, 4.52),
            (8.5, 2.75, 4.42), (8.68, 2.88, 4.25), (8.77, 3.02, 4.08), (8.815, 3.25, 3.85)]
@@ -218,18 +261,32 @@ def beaufighter():
                                               (2.0, 0.66, 0.64, -0.78, 2.3), (3.0, 0.6, 0.52, -0.95, 2.5), (4.0, 0.52, 0.36, -0.96, 2.6),
                                               (5.0, 0.4, 0.2, -0.8, 2.6), (5.6, 0.25, 0.1, -0.58, 2.4)]),
                         c, 32, back=(cx, -0.2, 6.0 + Z0), cx=cx))
+        # the carburettor air scoop on top of each cowling, and the oil-cooler intake in the leading edge outboard
+        L.append(K.loft(f"Scoop{sd}", _fus(Z0, [(0.95, 0.09, 0.72, 0.6, 2.4), (1.15, 0.15, 0.86, 0.6, 2.4), (1.9, 0.15, 0.87, 0.6, 2.4),
+                                                (2.45, 0.05, 0.72, 0.6, 2.4)]), c, 12, cx=cx, k=2))
+        oy = wy(3.85)
+        L.append(K.loft(f"OilIn{sd}", _fus(Z0, [(1.85, 0.13, oy + 0.05, oy - 0.13, 4.0), (2.1, 0.15, oy + 0.07, oy - 0.15, 4.0),
+                                                (2.6, 0.08, oy + 0.03, oy - 0.08, 3.0)]), c, 12, cx=sd * 3.7, k=2))
     tp = [(0.2, 10.25, 12.0), (1.0, 10.25, 11.98), (2.0, 10.27, 11.97), (2.6, 10.3, 11.95), (2.85, 10.38, 11.85), (2.98, 10.55, 11.6), (3.05, 10.85, 11.25)]
     fin = [(-0.1, 11.0, 12.35), (0.15, 10.6, 12.55), (0.55, 10.2, 12.65), (0.72, 10.15, 12.65), (1.15, 10.5, 12.6), (1.65, 11.0, 12.45),
            (1.95, 11.35, 12.3), (2.15, 11.65, 12.18), (2.25, 11.95, 12.05)]
     tl = [K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.58, sd, 0, (0.1, 0.08), camber=0) for sd in (-1, 1)]
     tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
-    regions(c, [fus], lw, rw, tl, col)
-    glass(c, 1.95 + Z0, 3.6 + Z0, 0.95, [(0, 0.0, 0.4), (0.3, 0.38, 0.38), (0.6, 0.55, 0.34), (0.85, 0.45, 0.32), (1, 0.33, 0.3)], [1, 2, 3], frame_col=DE)
-    glass(c, 5.9 + Z0, 6.9 + Z0, 1.17, [(0, 0.02, 0.3), (0.35, 0.27, 0.4), (0.65, 0.29, 0.38), (1, 0.05, 0.3)], [], frame_col=DE, name="Dome")
-    common_bits(c, [((s * 2.72, 0.0, 0.38 + Z0), 3.89, 0.25, 0.38, 3, rgb(30, 30, 30), DARKMETAL) for s in (-1, 1)],
-                faces=[((s * 2.72, 0.0, 0.66 + Z0), 0.55) for s in (-1, 1)],
-                guns=[((x, -0.72, 2.2 + Z0), (x, -0.72, 1.75 + Z0), 0.05) for x in (-0.42, -0.18, 0.18, 0.42)]
-                + [((x, wy(abs(x)) - 0.02, 2.75 + Z0), (x, wy(abs(x)) - 0.02, 2.45 + Z0), 0.025) for x in (4.2, 4.5, 4.8, 5.1, -4.4, -4.7)])
+    # the pilot's hood: a flat bullet-proof windscreen between two side panels, a low framed hood behind it
+    pit = cockpit(c, Z0, [(1.95, 0.9, 0.02, 0.4), (2.3, 0.92, 0.33, 0.36), (2.75, 0.95, 0.43, 0.33), (3.25, 0.97, 0.4, 0.31),
+                          (3.6, 1.0, 0.28, 0.3)], [1, 2, 4], [2, 4], DE, sq=0.45, col_span=(0, 1), r=0.016)
+    # the observer's clear dome, framed only at its base
+    dome = cockpit(c, Z0, [(5.9, 1.17, 0.02, 0.3), (6.15, 1.17, 0.22, 0.38), (6.4, 1.17, 0.29, 0.4), (6.65, 1.17, 0.25, 0.38),
+                          (6.9, 1.17, 0.04, 0.3)], [], [], DE, name="Dome", n=10, sq=0.8, r=0.016)
+    regions(c, [fus], lw, rw, tl, col, pits=[pit, dome], inner=rgb(92, 98, 84))
+    K.crew("Crew", c, [(0, 1.24, 2.95 + Z0, -1), (0, 1.32, 6.4 + Z0, 1)], suit=rgb(64, 58, 44), plate=rgb(60, 62, 56))
+    common_bits(c, [((s * 2.72, 0.0, 0.36 + Z0), 3.89, 0.14, 0.33, 3, rgb(26, 26, 26), rgb(26, 26, 26),
+                      dict(root_c=0.3, tip_c=0.26, tip=rgb(222, 184, 40))) for s in (-1, 1)],
+                faces=[((s * 2.72, 0.0, 0.66 + Z0), 0.55) for s in (-1, 1)] + [((s * 2.72, 0.66, 0.97 + Z0), 0.07) for s in (-1, 1)]
+                + [((s * 3.7, wy(3.85) - 0.04, 1.87 + Z0), 0.1) for s in (-1, 1)],
+                guns=[((x, -0.63, 2.45 + Z0), (x, -0.63, 2.2 + Z0), 0.045) for x in (-0.36, -0.14, 0.14, 0.36)]
+                + [((x, wy(abs(x)) - 0.02, 2.75 + Z0), (x, wy(abs(x)) - 0.02, 2.45 + Z0), 0.025) for x in (4.2, 4.5, 4.8, 5.1, -4.4, -4.7)],
+                masts=[((0, 1.26, 4.6 + Z0), (0, 2.0, 4.75 + Z0))], mast_col=DE)
     return c
 
 
@@ -279,12 +336,15 @@ def potez63():
     for sd in (-1, 1):
         tl.append(K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.25, sd, 0, (0.1, 0.09), camber=0))
         tl.append(K.oval_fin(f"Fin{sd}", c, sd * 2.55, 0.25, 10.1 + Z0, 1.05, 0.3, 1.15, 0.08))
-    regions(c, [fus, gon], lw, rw, tl, col)
-    glass(c, 1.45 + Z0, 4.65 + Z0, 0.55, [(0, 0.02, 0.36), (0.14, 0.3, 0.38), (0.25, 0.4, 0.38), (0.5, 0.4, 0.38), (0.85, 0.38, 0.36),
-                                           (0.95, 0.2, 0.3), (1, 0.05, 0.25)], [1, 2, 3, 4, 5], frame_col=KH)
+    pit = cockpit(c, Z0, [(1.45, 0.55, 0.02, 0.36), (1.9, 0.55, 0.3, 0.38), (2.25, 0.55, 0.4, 0.38), (2.7, 0.55, 0.4, 0.38),
+                          (3.15, 0.55, 0.4, 0.38), (3.6, 0.55, 0.4, 0.38), (4.05, 0.55, 0.39, 0.37), (4.4, 0.55, 0.3, 0.34),
+                          (4.65, 0.56, 0.05, 0.25)], [1, 2, 3, 4, 5, 6, 7], [2, 4], KH, n=6, sq=0.5)
+    regions(c, [fus, gon], lw, rw, tl, col, pits=[pit], inner=rgb(98, 104, 100))
+    K.crew("Crew", c, [(0, 0.82, 2.2 + Z0, -1), (0, 0.82, 3.3 + Z0, -1), (0, 0.8, 4.15 + Z0, 1)], suit=rgb(64, 60, 50))
     common_bits(c, [((s * 1.88, -0.35, 0.8 + Z0), 2.8, 0.18, 0.35, 3, rgb(30, 30, 30), DARKMETAL) for s in (-1, 1)],
                 faces=[((s * 1.88, -0.35, 0.95 + Z0), 0.3) for s in (-1, 1)],
-                guns=[((x, -0.6, 2.6 + Z0), (x, -0.6, 2.0 + Z0), 0.05) for x in (-0.12, 0.12)])
+                guns=[((x, -0.6, 2.6 + Z0), (x, -0.6, 2.0 + Z0), 0.05) for x in (-0.12, 0.12)],
+                masts=[((0, 0.94, 3.7 + Z0), (0, 1.6, 3.8 + Z0))], mast_col=KH)
     return c
 
 
@@ -309,6 +369,9 @@ def ki44():
         x, y, z = P[:, 0], P[:, 1], P[:, 2]
         sel = (abs(x) > 0.75) & (abs(x) < 3.4) & (z < 2.05 + Z0) & (y < 0.0) & (y > -0.8)
         out[sel] = Y
+        # the anti-glare panel along the top of the nose, cowling to windscreen
+        glare = (z > 0.6 + Z0) & (z < 2.78 + Z0) & (np.abs(x) < 0.34) & (y > 0.45) & (N[1] > 0.55)
+        out[glare] = (0.12, 0.13, 0.15)
         K.marking_colours(P, N, marks, out)
     col = camo_pair([(G, 0)], U, extra, 1.2, -0.22)
     st = [(0.6, 0.58, 0.55, -0.55, 2.0), (0.75, 0.64, 0.62, -0.62, 2.0), (1.0, 0.68, 0.68, -0.68, 2.0), (1.45, 0.68, 0.72, -0.7, 2.0),
@@ -332,14 +395,17 @@ def ki44():
            (1.28, 8.05, 8.42), (1.33, 8.15, 8.3), (1.35, 8.23, 8.23)]
     tl = [K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.05, sd, 0, (0.1, 0.08), camber=0) for sd in (-1, 1)]
     tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
-    regions(c, [fus, oil], lw, rw, tl, col)
-    glass(c, 2.75 + Z0, 4.85 + Z0, 0.72, [(0, 0.02, 0.28), (0.26, 0.27, 0.3), (0.4, 0.28, 0.3), (0.62, 0.27, 0.28), (0.8, 0.14, 0.22), (1, 0.0, 0.1)],
-          [1, 2, 3], frame_col=G)
-    common_bits(c, [((0, 0, 0.52 + Z0), 3.0, 0.26, 0.52, 3, rgb(112, 84, 52), rgb(112, 84, 52))],
+    # three-piece windscreen, a sliding hood with two hoops, then the fixed rear glazing tapering into the spine
+    pit = cockpit(c, Z0, [(2.75, 0.72, 0.02, 0.27), (3.05, 0.72, 0.25, 0.3), (3.4, 0.72, 0.28, 0.3), (3.95, 0.72, 0.27, 0.29),
+                          (4.4, 0.71, 0.15, 0.22), (4.85, 0.68, 0.02, 0.1)], [1, 2, 3, 4], [2, 3, 4], G, col_span=(0, 1))
+    regions(c, [fus, oil], lw, rw, tl, col, pits=[pit], inner=rgb(104, 110, 84))
+    K.crew("Crew", c, [(0, 0.88, 3.65 + Z0, -1)], suit=rgb(84, 74, 52), plate=rgb(64, 66, 56))
+    common_bits(c, [((0, 0, 0.52 + Z0), 3.0, 0.26, 0.52, 3, rgb(112, 84, 52), rgb(112, 84, 52), dict(point=0.5))],
                 faces=[((0, 0, 0.62 + Z0), 0.5)],
                 exh=[((s * 0.6, y, 1.55 + Z0), (s * 0.66, y - 0.02, 1.72 + Z0), 0.045) for s in (-1, 1) for y in (-0.3, -0.1, 0.1, 0.3)],
                 guns=[((x, 0.58, 1.1 + Z0), (x, 0.58, 0.85 + Z0), 0.025) for x in (-0.12, 0.12)]
-                + [((x, wy(1.8) - 0.02, 1.95 + Z0), (x, wy(1.8) - 0.02, 1.65 + Z0), 0.03) for x in (-1.8, 1.8)])
+                + [((x, wy(1.8) - 0.02, 1.95 + Z0), (x, wy(1.8) - 0.02, 1.65 + Z0), 0.03) for x in (-1.8, 1.8)],
+                masts=[((0, 0.72, 2.25 + Z0), (0, 1.32, 2.35 + Z0))], mast_col=G)
     return c
 
 
