@@ -6,6 +6,11 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-04: fight first, shop later in the tutorial
+- **Call:** the tutorial's first minute is all combat (truck, ambush, repair, payback); the shop comes after as one step, and the crate's tank fills slot #2 by itself. AUTO stays locked until the ambush is over.
+- **Why:** the bored-quitter tester would have quit at the shop steps; the speedrunner and kid showed AUTO skipping the whole tutorial. Getting to the battlefield faster was the owner's ask.
+- **Notes:** [[Tutorial]].
+
 ## 2026-12-04: the recovery vehicle never drives into covered wrecks
 - **Call:** it waits in camp rather than going for a wreck that enemy armour covers (60 studs, or 110 with line of sight), and turns back if one appears on the way. 110, not the full 140-stud view range: at 140 it never left camp during a stalemate on open ground.
 - **Why:** unarmed and slow, it was lost every time (the replacement costs 45 s); waiting with a clear reason tells the player what to clear first.

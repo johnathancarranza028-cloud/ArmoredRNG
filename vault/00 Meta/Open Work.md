@@ -25,7 +25,13 @@ The owner's open requests, as of 2 Dec 2026. Tick them off here and record each 
 - [ ] Playtest the whole WW2 campaign and try to win. *4 Dec: Vienna played for ~25 min over three sessions; 3 of 21 points taken on AUTO in 11 min, so the front is winnable but slow. Findings below.*
 - [ ] Design call (owner): a repaired tank drives straight back to its last order alone, so on a contested point the platoon re-enters one tank at a time and is picked off (Panther A killed 6 times in 10 min on Seregelyes). Option: it waits in camp for the others when its point is enemy-held ([[Squad Commands]]).
 - [ ] Balance (owner): Vienna's first point Seregelyes has no defenders but sits 64 studs from camp between Lake Velence and Sarkeresztur, both 80 studs off with T-34-85s. Light vehicles (the 251/22) die before they reach it, and the counter-attack lands 4 vehicles on it within a minute of capture ([[Enemy Armour]], [[Reinforcements]]).
-- [ ] Four fake-player agents: a speedrunner, a hacker, a button-mashing kid and a bored player. Fix what they break.
+- [x] Four fake-player agents: a speedrunner, a hacker, a button-mashing kid and a bored player. Fix what they break. (4 Dec: tutorial rebuilt, AUTO gate, slot dead end, Daily Reward, map/window stacking. See [[Tutorial]].)
+- [ ] From the testers, not fixed yet:
+  - Escape doesn't close HQ windows (Index, Factory); the Tank Works menu stays on screen after F puts you in a tank; HQ hotkeys (M, C) do nothing while driving.
+  - Tutorial pointer leftovers: a dim shade and thin line after the map closes; the CLICK word sits on the tab bar above the arrow; H hides the tutorial with no hint for bringing it back.
+  - Crate reveal: "84 mm penetration" in the header vs 66 mm on the bar (M3 Stuart); quitter saw COMMON on the reveal but Rare in the inventory (LVT(A)-1).
+  - Command Bunker (Pacific): a small open-top bunker on the straight line from camp to the exit gate; a character that hops in has to jump out.
+  - Hacker (low): player position isn't clamped (no gain found); `ClientDiag` takes long strings (logged only).
 - [ ] Old items:
   - Retire the T-35 film?
   - Kamikaze before Leyte?

@@ -8,6 +8,13 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1518. Tutorial rebuilt after four fake-player playtests; menu fixes.** See [[Tutorial]].
+  - `SPS.Tutorial`: 11 steps -> 8. Map + first order merged; ambush, repair and payback come before the shop; the shop is one step ("Buy slot #2, then open a crate"). SKIP's confirm window 3 s -> 5 s.
+  - `SessionKit.TutorialServer`: the ambush starts 5 s after the truck is killed (it waited for slot #2); sets `Tut_Done` when the island is cleared.
+  - `ServerStorage.Profiles`: new `P.TutorialSlot2` (the first crate's tank fills slot #2 on its own, in the field too); `autoFill` off on the tutorial front; `SetSlot` rejects a NaN slot.
+  - `SessionKit.SquadServer`: AUTO refused on the tutorial front until the ambush is done; AUTO off clears `AutoStatus`.
+  - `SPS.SquadClient`: the "AUTO: taking ..." hint goes back to the selection hint when AUTO is switched off; the theatre map closes when an HQ window opens.
+  - `SPS.MenuClient`: Daily Reward waits for the end of the tutorial front; Escape, Space or a click on the shade also close it (and still claim).
 - **Saved v1514. Fixes from the Vienna campaign playtest.**
   - **Recovery vehicle waits for covered wrecks** (`SessionKit.Recovery`): won't drive to a wreck an enemy tank, TD or AT gun still covers (within 60 studs, or 110 with line of sight); takes an uncovered one first or waits in camp (`RecoveryState` `Waiting`) with the reason; turns back if a threat appears on the way. See [[Recovery ARV]].
   - **Clicking an enemy wreck under one of yours** (`StarterPlayerScripts.SquadClient` `worldClick`): a knocked-out tank of yours no longer catches the click (its invisible track parts selected it), so the wreck behind it can be queued for recovery.
