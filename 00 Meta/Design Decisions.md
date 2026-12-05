@@ -6,6 +6,11 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: Meshy is for props and references, never vehicles
+- **Call:** the Meshy plugin (AI 3D generation) may be used for props, scenery, set dressing and rough reference meshes. Tanks and aircraft stay hand-built in Blender from scale drawings. Every Meshy model is reduced (about 2,000 triangles small, 5,000 large), checked for overlaps and period accuracy, and logged with its prompt. Each batch of generations needs the owner's OK because credits cost money; only the owner enters the API key.
+- **Why:** owner (5 Dec) installed Meshy; AI meshes are fast for set dressing but can't meet the vehicle accuracy and part-structure rules.
+- **Notes:** [[House Rules]], `.claude/agents/builder.md`.
+
 ## 2026-12-05: a team of Claude agents works on the game, with the owner on top
 - **Call:** work is split across 13 Claude Code agents in `.claude/agents/`: Director, Designer, Coder, Builder, Historian, Tester, Mobile Tester, Critic, Exploit Hunter, and a Film Unit (Film Director, Animator, VFX Artist, Sound Designer). The owner gives instructions to the main session, which acts as Director; agents share this vault as their memory.
 - **Why:** owner (5 Dec), to have specialists critique, test and build, including a mobile tester so phone players get attention.
