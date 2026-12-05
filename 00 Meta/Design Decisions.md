@@ -6,6 +6,13 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: Requisition follow-ups from the Historian's check ([[Requisition Tank Check]])
+- **M26 Pershing** leaves the Bulge crate (it first fought on 25–26 Feb 1945, after the Bulge ended) and moves to a 1945 front. The Jumbo stays the Bulge's Legendary. The game may have no US 1945 European front; if so, the Designer proposes where it goes.
+- **Mythics are never for sale**, even where they drop as Legendary in a crate: Requisition checks the base rarity too (Panther Sperber, Chi-To, Chi-Ri, O-I stay crate-only).
+- **1946 what-if fronts** (Hiroshima, Coronet) are 699 R$: the late tier is "1944 and later".
+- **Still open:** the Tiger (P) in Spring Awakening (Mar 1945; the only one that fought was lost in Jul 1944). The owner skipped this question.
+- **Why:** owner, 5 Dec, on the Historian's audit.
+
 ## 2026-12-05: Requisition: buy a Legendary you have reached
 - **Call:** a tank that is Legendary *in a front's crate* (`C.RarityIn`) can be bought outright once the player has reached that front. One purchase per tank, ever. Price by the front's year: up to 1943 **399 R$**, 1944–45 **699 R$**. Mythic, Unique and Exotic are never for sale. The tank comes plain (no rolled trait), and its film plays the first time.
 - **Why:** owner: "skip the rng process so they pay to get the tank", but only once the tank is usable.

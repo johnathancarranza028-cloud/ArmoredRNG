@@ -225,6 +225,29 @@ Not suggested: selling platoon slots, Manpower, revives or battle buffs (they sk
 
 ---
 
+## Setup checklist: the owner's dashboard part (Designer, 5 Dec)
+Suggested build order, easiest first: private servers → VIP → gifting → Service Record (the biggest build; Season 1 content still to design).
+
+| Item | Create on the Creator Dashboard | Kind | Price |
+|---|---|---|---|
+| Private servers | Turn on private servers (Monetization, or Manage audience) | Setting | 50 R$ / month |
+| Officer's Commission | "Officer's Commission" | Game pass | 349 |
+| Gifting | "Gift: Officer's Commission" | Developer product | 349 |
+| | "Gift: Auto Skip" | Developer product | 149 |
+| | "Gift: Luck Boost" | Developer product | 99 |
+| | "Gift: Starter Pack" | Developer product | 29 |
+| | "Gift: Starter Bundle" | Developer product | 149 |
+| Service Record | "Service Record: Premium" (one product, reused every season) | Developer product | 399 |
+| | "Service Record: 1 grade" | Developer product | 49 |
+| | "Service Record: 10 grades" | Developer product | 349 |
+| | "Requisition: early war (season discount)" | Developer product | 299 |
+| | "Requisition: late war (season discount)" | Developer product | 524 |
+
+- Gifts of a Requisition or the season premium reuse those products: the server stores who the gift is for before the prompt.
+- The owner pastes every ID to the Director. Creating products early is harmless; nothing sells until the game prompts it.
+
+---
+
 ## Paid random: the store-wide fix (owner: "yea", 5 Dec)
 **The rule** ([Roblox paid random items policy](https://create.roblox.com/docs/production/monetization/paid-random-items)):
 - A random item is "paid" if it is bought with Robux **or with an in-game currency that can be bought with Robux**.
