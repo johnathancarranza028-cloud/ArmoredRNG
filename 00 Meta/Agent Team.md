@@ -1,0 +1,43 @@
+---
+tags: [meta, team]
+updated: 2026-12-05
+---
+# Agent Team
+
+ArmoredRNG is built by a team of Claude Code agents. The **owner** decides what the game should be and publishes. The **main Claude session is the Director**: it turns the owner's requests into tasks, hands them to the agents, checks their work, writes the `00 Meta` notes and saves the place. Agent definitions live in `.claude/agents/`; the Director's rules are in `CLAUDE.md`.
+
+## Main team
+| Agent | Job | Changes the game? |
+|---|---|---|
+| Designer (`designer`) | Mechanics, economy, progression, rarities; proposals with numbers | Notes only |
+| Coder (`coder`) | Luau scripts, server and client | Yes |
+| Builder (`builder`) | Tanks, aircraft, props, maps (Studio and Blender); turret check from above | Yes |
+| Historian (`historian`) | References and accuracy audits, with sources | No |
+| Tester (`tester`) | Plays on PC and console settings; times films; files bugs | Test settings only |
+| Mobile Tester (`mobile-tester`) | Phones and tablets: touch, layout, readability, FPS; mobile critique | Test settings only |
+| Critic (`critic`) | Fun, pacing, clarity, feel; ranked must/should/nice | No |
+| Exploit Hunter (`exploit-hunter`) | Server security: remotes, economy, profiles, purchases | No |
+
+## Film Unit (Legendary+ films)
+| Agent | Job |
+|---|---|
+| Film Director (`film-director`) | References, storyboard and shot list (≤ 30 s), directs the unit, reviews takes |
+| Animator (`animator`) | Smooth camera and motion, in films and in game |
+| VFX Artist (`vfx-artist`) | Smoke, fire, flashes, tracers, weather, grading, within a performance budget |
+| Sound Designer (`sound-designer`) | Engines, guns, impacts, ambience. No music, no voices |
+
+Storyboards go in `05 Crates and Cutscenes/Storyboards/`. The owner approves each storyboard before it is built. Film rules: [[Design Decisions]] (30 s at most, smooth and light).
+
+## How a request flows
+1. The owner asks the Director.
+2. Designer (with the Historian) proposes; the owner approves design calls.
+3. Coder, Builder or the Film Unit build it.
+4. Tester and Mobile Tester play it; Critic and Exploit Hunter review it.
+5. Fixes, then the Director logs everything, cleans up and saves.
+
+## Talking to one agent
+The owner can ask for one agent directly, e.g. "have the critic look at the HQ menu".
+
+Related: [[House Rules]], [[Open Work]].
+
+[[Home]]

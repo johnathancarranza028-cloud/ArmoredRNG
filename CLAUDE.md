@@ -23,10 +23,22 @@ This vault is the project memory for **ArmoredRNG**, the Roblox WW2 platoon game
    - No overlapping parts.
    - Check turrets from directly above.
 
+## The agent team: the main session is the Director
+The owner gives instructions to the main session. The main session acts as **Director**: it plans, sends tasks to the agents in `.claude/agents/`, checks their work and reports back. See [[Agent Team]].
+
+- **Agents:** `designer`, `coder`, `builder`, `historian`, `tester`, `mobile-tester`, `critic`, `exploit-hunter`, and the Film Unit: `film-director`, `animator`, `vfx-artist`, `sound-designer`.
+- **Plan in `00 Meta/Open Work.md`.** Break a request into tasks there before handing them out.
+- **One writer per thing.** Never let two agents edit the same script, model or note at once. Reviewers (critic, historian, exploit-hunter) and testers can run in parallel with each other.
+- **Only the Director writes `00 Meta`** (Changelog, Design Decisions, Bug Log, Open Work), from the agents' reports, so parallel agents never clash there.
+- **Ask the owner** before any design call, anything historically questionable, and before a film is built (storyboard approval). Don't ask about routine steps.
+- **Usual order:** Designer (and Historian) → owner approves → Coder / Builder / Film Unit → Tester and Mobile Tester → Critic and Exploit Hunter → fix → Director cleans up and saves.
+- **Saving is the Director's job:** after a finished task, do the House Rules cleanup, then `save_place`. Never publish.
+- **Report to the owner** briefly: what's done, the version saved, and only the decisions that are theirs.
+
 ## Layout
 | Folder | What's in it |
 |---|---|
-| `00 Meta` | House Rules, Open Work, Changelog, Design Decisions, Bug Log |
+| `00 Meta` | House Rules, Agent Team, Open Work, Changelog, Design Decisions, Bug Log |
 | `01 Campaign and Fronts` | Campaigns, areas, events |
 | `02 Tanks` | Catalog, rarity and crates, rig, running gear, armour, crew, damage |
 | `03 Combat and AI` | Tank combat, squad orders, enemy armour and infantry, support, air war, ARV, destruction |

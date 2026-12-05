@@ -45,4 +45,27 @@ The owner's open requests, as of 2 Dec 2026. Tick them off here and record each 
 - [x] The five new aircraft as accurate low-poly models, checked against real and War Thunder counterparts, cockpits included; MiG-3 guns and Beaufighter reworked (v1535, see [[Air War and Fighters]]).
 - [ ] Aircraft landing gear: retractable and animated? The owner will decide later ("we'll do something later about the gears").
 
+## From the chat summary (v1555, 5 Dec)
+Owner's to-dos:
+- [ ] Rebuild the code graph (`python graphify-out/rebuild_graph.py`).
+- [ ] Check what the second Studio window changed in v1538.
+
+Needs the owner to check in a real session:
+- [ ] The experimental tank's warning pop-up (Claude couldn't click it) ([[Support and Manpower]]).
+- [ ] "Survive 10 bombing runs" (Project Z unlock) in a real battle ([[Support and Manpower]]).
+
+Proposed, waiting on the owner's OK:
+- [ ] Check every tank's tracks, not just the 5 on `KeepTrack` ([[Running Gear]]).
+- [ ] Make the 5 `KeepTrack` tanks' tracks animate properly ([[Running Gear]]).
+- [ ] Pilot skill by nation and year ([[Air War and Fighters]]).
+- [ ] Enemy scramble size by front ([[Air War and Fighters]]).
+- [ ] Re-export the repo copy of the scripts (`src/`) and fix the GitHub mirror's address (the repo moved).
+- [ ] Clear old script backups (`ScriptBackup.*`) out of the game.
+- [ ] Missing aircraft models: Spitfire IX, P-61, J1N ([[Air War and Fighters]]).
+- [ ] Correct the British "light tank" support picks ([[Support and Manpower]]).
+- [ ] Readable lock text on phones ([[Support and Manpower]], [[Input and Platforms]]).
+- [ ] Split the ~200 KB menu script ([[HQ Menu]]).
+- [ ] A one-click test clean-up tool (the House Rules pre-save list).
+- [x] Bring in a reviewer to critique tonight's work: covered by the agent team's Critic (see [[Agent Team]]).
+
 [[Home]]
