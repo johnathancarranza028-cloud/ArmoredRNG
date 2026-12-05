@@ -1,0 +1,337 @@
+"""
+aircraft_planes - the five aircraft for ArmoredRNG, built with aircraft_kit from real dimensions.
+	import aircraft_planes as AP; AP.build("MiG3")
+Every outline is traced from a scale three-view (stations in metres from the nose: Wikimedia Commons for the
+MiG-3, Pe-3 and Beaufighter, the-blueprints.com for the Potez 631 and Ki-44), scaled to the published length and
+span, then overlaid on the drawing again to check it (silhouette_dump + tools/blender/overlay.py).
+Game coordinates: x right, y up, z back (nose toward -z), metres.
+"""
+import bpy
+import aircraft_kit as K
+from aircraft_kit import rgb
+from math import radians
+
+SPEC = {}
+DARKMETAL = rgb(34, 34, 32)
+
+
+def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(74, 52, 40)):
+    """props: [(hub, dia, spinner r, spinner len, blades, blade colour, spinner colour)]"""
+    for i, (hub, dia, sr, sl, nb, bc, sc) in enumerate(props, 1):
+        b = K.blades(f"Prop{i}", coll, hub, dia, nb)
+        K.set_origin(b, hub)
+        K.flat_material(b, bc, f"BladeMat{i}_{coll.name}", 0.5)
+        s = K.spinner(f"Spinner{i}", coll, hub, sr, sl)
+        K.set_origin(s, hub)
+        K.flat_material(s, sc, f"SpinMat{i}_{coll.name}", 0.45)
+    fs = [K.cylinder(f"EF{i}", coll, (c[0], c[1], c[2] - 0.03), (c[0], c[1], c[2] + 0.06), r, 32) for i, (c, r) in enumerate(faces)]
+    if fs:
+        f = K.join(fs, "EngineFace")
+        K.flat_material(f, DARKMETAL, f"FaceMat_{coll.name}", 0.55, metal=0.4)
+    ex = [K.cylinder(f"Exh{i}", coll, a, b, r, 8) for i, (a, b, r) in enumerate(exh)]
+    if ex:
+        e = K.join(ex, "Exhaust")
+        K.flat_material(e, exh_col, f"ExhMat_{coll.name}", 0.8, metal=0.3)
+    gs = [K.cylinder(f"Gun{i}", coll, a, b, r, 8) for i, (a, b, r) in enumerate(guns)]
+    if gs:
+        g = K.join(gs, "Guns")
+        K.flat_material(g, rgb(28, 28, 28), f"GunMat_{coll.name}", 0.5, metal=0.6)
+
+
+def glass(coll, z0, z1, sill, prof, frames_at, cx=0.0, frame_col=None, name="Glass"):
+    g, rows, verts = K.canopy(name, coll, z0, z1, sill, prof, 16, cx)
+    K.flat_material(g, rgb(120, 150, 170), f"GlassMat_{coll.name}", 0.05, alpha=0.35)
+    fr = []
+    for r in frames_at:
+        pts = [(verts[vi].x, verts[vi].z + 0.012, -verts[vi].y) for vi in rows[r]]
+        fr.append(K.tube(f"F{r}", coll, pts, 0.022, 6))
+    for side in (0, -1):
+        pts = [(verts[row[side]].x, verts[row[side]].z, -verts[row[side]].y) for row in rows]
+        fr.append(K.tube(f"S{side}", coll, pts, 0.025, 6))
+    f = K.join(fr, name + "Frames")
+    K.flat_material(f, frame_col or rgb(40, 44, 36), f"FrameMat_{name}_{coll.name}", 0.6)
+    return g, f
+
+
+def regions(coll, body, lwing, rwing, tail, colfn, sizes=(1024, 1024, 1024, 1024)):
+    """colfn: (body colour fn, wings-and-tail colour fn) - the body's underside line only applies to the body."""
+    cb, cw = colfn if isinstance(colfn, tuple) else (colfn, colfn)
+    out = []
+    for parts, name, sz in zip((body, lwing, rwing, tail), ("Body", "LWing", "RWing", "Tail"), sizes):
+        ob = K.join(parts, name)
+        if ob:
+            K.paint(ob, cb if name == "Body" else cw, sz, f"{coll.name}_{name}")
+        out.append(ob)
+    return out
+
+
+def camo_pair(top, under, marks_or_fn, scale, line, body_x=0.9):
+    extra = marks_or_fn if callable(marks_or_fn) else marks_fn(marks_or_fn)
+    return (K.camo_fn(top, under, extra=extra, scale=scale, line=line, body_x=body_x),
+            K.camo_fn(top, under, extra=extra, scale=scale))
+
+
+def marks_fn(marks):
+    return lambda P, N, o: K.marking_colours(P, N, marks, o)
+
+
+# ---------------------------------------------------------------------------------------- measured layout
+# Each aircraft below is traced from a scale three-view: every station is (d, ...) with d = metres back from the
+# nose (spinner tip), converted to game z by the plane's Z0. Heights are from the thrust line (singles) or the
+# nose (twins), half-spans s from the centreline. Sources are listed on each plane.
+def _fus(Z0, st):
+    return [(d + Z0,) + tuple(r) for (d, *r) in st]
+
+
+def _pf(Z0, st):
+    return [(s, le + Z0, te + Z0) for (s, le, te) in st]
+
+
+# ======================================================================================== MiG-3
+# Wikimedia Commons "Mikoyan-Gurevich MiG-3 3-view.svg" (length 8.25 m, span 10.20 m).
+def mig3():
+    c = K.fresh_collection("MiG3")
+    Z0 = -4.2
+    G, BL, U = rgb(74, 90, 50), rgb(36, 38, 32), rgb(132, 162, 178)
+    star = rgb(198, 30, 28)
+    marks = []
+    for s in (-1, 1):
+        marks.append(dict(kind="star", c=(s * 0.3, 0.04, 6.2 + Z0), n=(s, 0, 0), r=0.34, col=star))
+        marks.append(dict(kind="star", c=(s * 0.04, 0.9, 7.68 + Z0), n=(s, 0, 0), r=0.24, col=star, depth=0.12))
+        marks.append(dict(kind="star", c=(s * 3.7, -0.3, 3.2 + Z0), n=(0, -1, 0), up=(0, 0, -1), r=0.42, col=star))
+    col = camo_pair([(G, 0), (BL, 0.45)], U, marks, 1.05, -0.25)
+    st = [(0.5, 0.27, 0.27, -0.26, 2.0), (0.62, 0.33, 0.33, -0.31, 2.0), (1.0, 0.42, 0.45, -0.42, 2.1),
+          (1.5, 0.47, 0.50, -0.50, 2.2), (2.0, 0.50, 0.52, -0.55, 2.3), (2.7, 0.52, 0.53, -0.60), (3.4, 0.52, 0.55, -0.63),
+          (4.0, 0.50, 0.57, -0.65), (4.5, 0.47, 0.62, -0.64), (4.9, 0.43, 0.70, -0.62), (5.5, 0.35, 0.62, -0.6),
+          (6.0, 0.28, 0.55, -0.54), (6.5, 0.21, 0.48, -0.47), (7.0, 0.15, 0.41, -0.39), (7.5, 0.10, 0.33, -0.3),
+          (8.0, 0.06, 0.22, -0.13)]
+    fus = K.loft("Fus", _fus(Z0, st), c, 32, back=(0, 0.04, 8.25 + Z0))
+    rad = K.loft("Rad", _fus(Z0, [(3.1, 0.12, -0.58, -0.66, 3), (3.35, 0.32, -0.58, -0.9, 3), (4.0, 0.36, -0.58, -0.95, 3),
+                                  (4.4, 0.32, -0.58, -0.9, 3), (4.85, 0.12, -0.55, -0.66, 3)]), c, 20, k=2)
+    cen = [(0.45, 2.2, 5.0), (0.6, 2.22, 4.72), (0.8, 2.25, 4.55), (1.0, 2.27, 4.47), (1.5, 2.33, 4.33)]
+    out = [(1.5, 2.33, 4.33), (2.5, 2.45, 4.2), (3.5, 2.6, 3.97), (4.5, 2.78, 3.72), (4.85, 2.9, 3.55), (5.02, 3.04, 3.36), (5.1, 3.18, 3.2)]
+    yb = -0.45
+    lw, rw = [], []
+    for sd, L in ((-1, lw), (1, rw)):
+        L.append(K.planform(f"Wc{sd}", c, _pf(Z0, cen), yb, sd, 0, (0.15, 0.145)))
+        L.append(K.planform(f"Wo{sd}", c, _pf(Z0, out), yb, sd, 6, (0.145, 0.09)))
+    tp = [(0.2, 6.3, 7.95), (0.55, 6.42, 7.9), (1.0, 6.75, 7.88), (1.4, 7.0, 7.85), (1.62, 7.12, 7.78), (1.75, 7.22, 7.65), (1.81, 7.33, 7.47)]
+    fin = [(0.2, 6.6, 8.24), (0.45, 6.82, 8.22), (0.75, 7.0, 8.22), (1.0, 7.13, 8.21), (1.1, 7.2, 8.19), (1.25, 7.3, 8.12),
+           (1.35, 7.4, 8.03), (1.43, 7.52, 7.88), (1.47, 7.64, 7.74)]
+    tl = [K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.05, sd, 0, (0.1, 0.08), camber=0) for sd in (-1, 1)]
+    tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
+    regions(c, [fus, rad], lw, rw, tl, col)
+    glass(c, 3.75 + Z0, 4.9 + Z0, 0.55, [(0, 0.02, 0.3), (0.22, 0.2, 0.33), (0.5, 0.21, 0.33), (0.8, 0.2, 0.32), (1, 0.14, 0.28)], [1, 2, 3], frame_col=G)
+    common_bits(c, [((0, 0, 0.5 + Z0), 3.0, 0.27, 0.5, 3, rgb(30, 30, 30), G)],
+                exh=[((s * 0.49, 0.32, 1.2 + k * 0.22 + Z0), (s * 0.56, 0.29, 1.27 + k * 0.22 + Z0), 0.04) for s in (-1, 1) for k in range(6)],
+                guns=[((x, 0.5, 1.3 + Z0), (x, 0.47, 0.95 + Z0), 0.025) for x in (-0.1, 0.0, 0.1)])
+    return c
+
+
+# ======================================================================================== Pe-3
+# Wikimedia Commons "Petljakov Pe-3 draw.gif" (length 12.66 m, span 17.16 m).
+def pe3():
+    c = K.fresh_collection("Pe3")
+    Z0 = -6.3
+    G, BL, U = rgb(74, 90, 50), rgb(36, 38, 32), rgb(132, 162, 178)
+    star = rgb(198, 30, 28)
+    TPD = 7.0
+    tip_y = 0.05 + 2.75 * 0.1228          # the tailplane tip, where the fins stand
+    marks = []
+    for s in (-1, 1):
+        marks.append(dict(kind="star", c=(s * 0.42, 0.06, 9.15 + Z0), n=(s, 0, 0), r=0.4, col=star))
+        marks.append(dict(kind="star", c=(s * 2.8, tip_y + 0.3, 10.97 + Z0), n=(s, 0, 0), r=0.3, col=star, depth=0.1))
+        marks.append(dict(kind="star", c=(s * 6.2, 0.0, 4.6 + Z0), n=(0, -1, 0), up=(0, 0, -1), r=0.55, col=star))
+    col = camo_pair([(G, 0), (BL, 0.5)], U, marks, 1.5, -0.3)
+    st = [(0.15, 0.15, 0.13, -0.14, 2.0), (0.4, 0.3, 0.27, -0.3, 2.0), (0.8, 0.43, 0.42, -0.44, 2.1), (1.2, 0.5, 0.52, -0.52, 2.2),
+          (1.6, 0.54, 0.58, -0.56, 2.3), (2.2, 0.58, 0.62, -0.58), (3.0, 0.62, 0.68, -0.62), (4.0, 0.63, 0.71, -0.64),
+          (5.0, 0.63, 0.69, -0.62), (6.0, 0.60, 0.66, -0.56), (7.0, 0.55, 0.60, -0.50), (8.0, 0.48, 0.55, -0.43),
+          (9.0, 0.42, 0.48, -0.36), (10.0, 0.33, 0.38, -0.27), (11.0, 0.22, 0.28, -0.16), (12.0, 0.10, 0.16, -0.06)]
+    fus = K.loft("Fus", _fus(Z0, st), c, 32, front=(0, 0.0, 0.0 + Z0), back=(0, 0.04, 12.66 + Z0))
+    cen = [(0.6, 3.15, 6.75), (1.5, 3.18, 6.6), (2.3, 3.2, 6.45), (3.2, 3.28, 6.2)]
+    out = [(3.2, 3.28, 6.2), (4.0, 3.45, 6.0), (5.0, 3.62, 5.75), (6.0, 3.78, 5.55), (7.0, 3.95, 5.3), (7.8, 4.08, 5.1),
+           (8.2, 4.15, 4.98), (8.45, 4.25, 4.8), (8.58, 4.45, 4.6)]
+    yb = -0.05
+    lw, rw = [], []
+    for sd, L in ((-1, lw), (1, rw)):
+        L.append(K.planform(f"Wc{sd}", c, _pf(Z0, cen), yb, sd, 0, (0.16, 0.15)))
+        L.append(K.planform(f"Wo{sd}", c, _pf(Z0, out), yb, sd, 5, (0.15, 0.1)))
+        cx = sd * 2.3
+        L.append(K.loft(f"Nac{sd}", _fus(Z0, [(1.38, 0.34, 0.06, -0.48, 2.0), (1.7, 0.47, 0.11, -0.68, 2.1), (2.2, 0.55, 0.1, -0.9, 2.2),
+                                              (3.0, 0.58, 0.06, -1.0, 2.4), (4.0, 0.55, 0.0, -1.0, 2.6), (4.8, 0.5, -0.06, -0.9, 2.6),
+                                              (5.6, 0.36, -0.12, -0.72, 2.4), (6.25, 0.14, -0.2, -0.46, 2.2)]),
+                        c, 28, back=(cx, -0.32, 6.5 + Z0), cx=cx))
+    tp = [(0.25, 9.95, 12.0), (1.0, 10.15, 11.97), (2.0, 10.42, 11.95), (2.8, 10.62, 11.93)]
+    tl = []
+    for sd in (-1, 1):
+        tl.append(K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.05, sd, TPD, (0.1, 0.09), camber=0))
+        tl.append(K.oval_fin(f"Fin{sd}", c, sd * 2.8, tip_y, 10.97 + Z0, 1.47 - tip_y, tip_y + 0.2, 1.55, 0.08))
+    regions(c, [fus], lw, rw, tl, col)
+    glass(c, 1.45 + Z0, 3.3 + Z0, 0.56, [(0, 0.02, 0.4), (0.22, 0.42, 0.44), (0.5, 0.46, 0.45), (0.9, 0.44, 0.44), (1, 0.16, 0.42)], [1, 2, 3], frame_col=G)
+    glass(c, 3.3 + Z0, 3.85 + Z0, 0.68, [(0, 0.02, 0.3), (0.4, 0.17, 0.32), (1, 0.04, 0.26)], [], frame_col=G, name="Turret")
+    common_bits(c, [((s * 2.3, -0.22, 1.35 + Z0), 3.0, 0.2, 0.4, 3, rgb(30, 30, 30), G) for s in (-1, 1)],
+                exh=[((s * 2.3 + d * 0.5, -0.05, 1.95 + k * 0.22 + Z0), (s * 2.3 + d * 0.57, -0.08, 2.02 + k * 0.22 + Z0), 0.04)
+                     for s in (-1, 1) for d in (-1, 1) for k in range(6)],
+                guns=[((x, y, 0.55 + Z0), (x, y, 0.1 + Z0), r) for (x, y, r) in ((-0.1, 0.02, 0.035), (0.1, 0.02, 0.035), (0, -0.1, 0.025))])
+    return c
+
+
+# ======================================================================================== Beaufighter Mk IC
+# Wikimedia Commons "Bristol Beaufighter.svg": the Mk I(F) side view, the TF X plan (same wing) and front view
+# (length 12.70 m, span 17.63 m; engines 2.72 m out).
+def beaufighter():
+    c = K.fresh_collection("Beaufighter")
+    Z0 = -6.35
+    DE, MS, AZ = rgb(104, 80, 54), rgb(182, 150, 98), rgb(110, 150, 190)
+    BLU, RED, WHT, YEL = rgb(34, 52, 112), rgb(172, 32, 34), rgb(232, 232, 226), rgb(222, 184, 40)
+    OD = 6.5
+    yb = 0.0
+    def wy(s):          # the wing's height at span s (outer panels rise from s = 3.7)
+        return yb + max(0.0, s - 3.7) * 0.1139
+    marks = []
+    for s in (-1, 1):
+        marks.append(dict(kind="roundel", c=(s * 6.4, wy(6.4) + 0.3, 3.75 + Z0), n=(0, 1, 0), rings=[(0.8, BLU), (0.32, RED)]))
+        marks.append(dict(kind="roundel", c=(s * 6.4, wy(6.4) - 0.3, 3.75 + Z0), n=(0, -1, 0), rings=[(0.68, BLU), (0.41, WHT), (0.14, RED)]))
+        marks.append(dict(kind="roundel", c=(s * 0.5, 0.45, 8.0 + Z0), n=(s, 0, 0), rings=[(0.55, YEL), (0.47, BLU), (0.28, WHT), (0.1, RED)], face=0.1))
+        marks.append(dict(kind="stripes", c=(s * 0.05, 1.65, 11.1 + Z0), n=(s, 0, 0), up=(0, 1, 0), w=0.2, b0=-0.3,
+                          h=0.65, cols=[RED, WHT, BLU], depth=0.12))
+    col = camo_pair([(MS, 0), (DE, 0.2)], AZ, marks, 1.6, 0.1, 1.0)
+    st = [(1.68, 0.42, 0.75, -0.42, 2.0), (1.8, 0.52, 0.88, -0.55, 2.2), (2.2, 0.64, 1.12, -0.72, 2.4), (2.6, 0.72, 1.28, -0.8, 2.6),
+          (3.3, 0.76, 1.36, -0.84, 2.8), (4.2, 0.76, 1.36, -0.86, 2.8), (5.0, 0.75, 1.35, -0.85, 2.8), (6.0, 0.72, 1.33, -0.78, 2.7),
+          (7.0, 0.60, 1.25, -0.65, 2.6), (8.0, 0.48, 1.15, -0.55, 2.5), (9.0, 0.37, 1.07, -0.43, 2.4), (10.0, 0.27, 1.0, -0.32, 2.3),
+          (11.0, 0.17, 0.92, -0.15, 2.2), (11.8, 0.09, 0.8, 0.05, 2.1)]
+    fus = K.loft("Fus", _fus(Z0, st), c, 32, front=(0, 0.2, 1.62 + Z0), back=(0, 0.45, 12.25 + Z0))
+    cen = [(0.7, 2.12, 6.1), (0.85, 2.12, 5.95), (1.0, 2.12, 5.75), (1.5, 2.12, 5.6), (2.3, 2.13, 5.48), (3.7, 2.17, 5.33)]
+    out = [(3.7, 2.17, 5.33), (4.5, 2.27, 5.18), (5.5, 2.37, 5.0), (6.5, 2.48, 4.83), (7.5, 2.6, 4.66), (8.2, 2.69, 4.52),
+           (8.5, 2.75, 4.42), (8.68, 2.88, 4.25), (8.77, 3.02, 4.08), (8.815, 3.25, 3.85)]
+    lw, rw = [], []
+    for sd, L in ((-1, lw), (1, rw)):
+        L.append(K.planform(f"Wc{sd}", c, _pf(Z0, cen), yb, sd, 0, (0.16, 0.15)))
+        L.append(K.planform(f"Wo{sd}", c, _pf(Z0, out), yb, sd, OD, (0.15, 0.1)))
+        cx = sd * 2.72
+        L.append(K.loft(f"Nac{sd}", _fus(Z0, [(0.6, 0.6, 0.6, -0.6, 2.0), (0.75, 0.68, 0.68, -0.7, 2.0), (1.6, 0.7, 0.7, -0.74, 2.0),
+                                              (2.0, 0.66, 0.64, -0.85, 2.3), (3.0, 0.6, 0.52, -0.98, 2.5), (4.0, 0.52, 0.36, -1.0, 2.6),
+                                              (5.0, 0.4, 0.2, -0.8, 2.6), (5.6, 0.25, 0.1, -0.58, 2.4)]),
+                        c, 32, back=(cx, -0.2, 6.0 + Z0), cx=cx))
+    tp = [(0.2, 10.25, 12.0), (1.0, 10.25, 11.98), (2.0, 10.27, 11.97), (2.6, 10.3, 11.95), (2.85, 10.38, 11.85), (2.98, 10.55, 11.6), (3.05, 10.85, 11.25)]
+    fin = [(0.15, 11.0, 12.35), (0.4, 10.6, 12.55), (0.8, 10.2, 12.65), (1.0, 10.15, 12.65), (1.45, 10.5, 12.6), (2.0, 11.0, 12.45),
+           (2.3, 11.35, 12.3), (2.5, 11.65, 12.18), (2.6, 11.95, 12.05)]
+    tl = [K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.88, sd, 0, (0.1, 0.08), camber=0) for sd in (-1, 1)]
+    tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
+    regions(c, [fus], lw, rw, tl, col)
+    glass(c, 1.85 + Z0, 3.35 + Z0, 1.05, [(0, 0.0, 0.42), (0.3, 0.33, 0.38), (0.6, 0.37, 0.34), (1, 0.31, 0.3)], [1, 2], frame_col=DE)
+    glass(c, 5.9 + Z0, 6.9 + Z0, 1.28, [(0, 0.02, 0.3), (0.35, 0.3, 0.4), (0.65, 0.33, 0.38), (1, 0.05, 0.3)], [], frame_col=DE, name="Dome")
+    common_bits(c, [((s * 2.72, 0.0, 0.38 + Z0), 3.89, 0.25, 0.38, 3, rgb(30, 30, 30), DARKMETAL) for s in (-1, 1)],
+                faces=[((s * 2.72, 0.0, 0.66 + Z0), 0.55) for s in (-1, 1)],
+                guns=[((x, -0.78, 2.9 + Z0), (x, -0.78, 2.45 + Z0), 0.05) for x in (-0.42, -0.18, 0.18, 0.42)]
+                + [((x, wy(abs(x)) - 0.02, 2.75 + Z0), (x, wy(abs(x)) - 0.02, 2.45 + Z0), 0.025) for x in (4.2, 4.5, 4.8, 5.1, -4.4, -4.7)])
+    return c
+
+
+# ======================================================================================== Potez 631
+# the-blueprints.com "Potez 631" (length 11.07 m, span 16.00 m).
+def potez63():
+    c = K.fresh_collection("Potez63")
+    Z0 = -5.5
+    KH, BR, BG, LG = rgb(98, 96, 64), rgb(82, 62, 46), rgb(84, 96, 108), rgb(168, 178, 184)
+    BLU, WHT, RED = rgb(30, 56, 124), rgb(234, 234, 228), rgb(182, 36, 36)
+    coc = [(1.0, BLU), (0.66, WHT), (0.33, RED)]
+    yb, OD = -0.45, 7.0
+    def wy(s):
+        return yb + max(0.0, s - 2.8) * 0.1228
+    marks = []
+    for s in (-1, 1):
+        marks.append(dict(kind="roundel", c=(s * 6.0, wy(6.0) + 0.3, 3.5 + Z0), n=(0, 1, 0), rings=[(0.58 * f, k) for f, k in coc]))
+        marks.append(dict(kind="roundel", c=(s * 6.0, wy(6.0) - 0.3, 3.5 + Z0), n=(0, -1, 0), rings=[(0.58 * f, k) for f, k in coc]))
+        marks.append(dict(kind="roundel", c=(s * 0.36, -0.05, 7.6 + Z0), n=(s, 0, 0), rings=[(0.3 * f, k) for f, k in coc]))
+        # the rudder stripes on each fin, outside: blue at the front
+        marks.append(dict(kind="stripes", c=(s * 2.55, 0.56, 10.1 + Z0), n=(s, 0, 0), up=(0, 1, 0), w=0.18, b0=0.0,
+                          h=1.25, cols=[BLU, WHT, RED], depth=0.1))
+    col = camo_pair([(KH, 0), (BR, 0.35), (BG, 1.0)], LG, marks, 1.4, -0.25)
+    st = [(0.15, 0.12, 0.12, -0.1, 2.0), (0.4, 0.26, 0.28, -0.25, 2.0), (0.8, 0.38, 0.4, -0.38, 2.1), (1.2, 0.45, 0.46, -0.46, 2.2),
+          (1.6, 0.48, 0.45, -0.5, 2.3), (2.5, 0.52, 0.43, -0.55), (3.5, 0.53, 0.42, -0.57), (4.5, 0.52, 0.41, -0.58),
+          (5.5, 0.48, 0.38, -0.6), (6.5, 0.42, 0.34, -0.56), (7.5, 0.36, 0.30, -0.5), (8.5, 0.30, 0.27, -0.44),
+          (9.3, 0.25, 0.24, -0.38), (10.0, 0.2, 0.2, -0.3), (10.6, 0.12, 0.15, -0.15)]
+    fus = K.loft("Fus", _fus(Z0, st), c, 32, front=(0, 0.0, 0.0 + Z0), back=(0, 0.05, 11.07 + Z0))
+    gon = K.loft("Gondola", _fus(Z0, [(2.0, 0.12, -0.5, -0.58, 2.5), (2.3, 0.24, -0.5, -0.78, 2.5), (3.4, 0.26, -0.5, -0.82, 2.5),
+                                      (4.1, 0.12, -0.5, -0.6, 2.5)]), c, 20, k=2)
+    cen = [(0.5, 2.1, 4.85), (1.6, 2.02, 4.85), (2.8, 2.17, 4.85)]
+    out = [(2.8, 2.17, 4.85), (4.0, 2.42, 4.62), (5.0, 2.58, 4.42), (6.0, 2.75, 4.2), (7.0, 2.93, 3.97), (7.6, 3.02, 3.82),
+           (7.85, 3.12, 3.7), (7.97, 3.3, 3.5)]
+    lw, rw = [], []
+    for sd, L in ((-1, lw), (1, rw)):
+        L.append(K.planform(f"Wc{sd}", c, _pf(Z0, cen), yb, sd, 0, (0.15, 0.145)))
+        L.append(K.planform(f"Wo{sd}", c, _pf(Z0, out), yb, sd, OD, (0.145, 0.1)))
+        cx = sd * 1.88
+        L.append(K.loft(f"Nac{sd}", _fus(Z0, [(0.92, 0.32, -0.18, -0.84, 2.0), (1.05, 0.40, -0.1, -0.95, 2.0), (1.6, 0.42, -0.08, -1.0, 2.0),
+                                              (2.1, 0.36, -0.1, -1.05, 2.3), (3.0, 0.32, -0.15, -1.0, 2.5), (3.6, 0.22, -0.2, -0.85, 2.5),
+                                              (4.3, 0.12, -0.3, -0.65, 2.4)]),
+                        c, 28, back=(cx, -0.45, 4.7 + Z0), cx=cx))
+    tp = [(0.25, 9.2, 10.75), (1.0, 9.3, 10.72), (2.0, 9.45, 10.65), (2.55, 9.55, 10.6)]
+    tl = []
+    for sd in (-1, 1):
+        tl.append(K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.15, sd, 0, (0.1, 0.09), camber=0))
+        tl.append(K.oval_fin(f"Fin{sd}", c, sd * 2.55, 0.15, 10.1 + Z0, 1.02, 0.2, 1.1, 0.08))
+    regions(c, [fus, gon], lw, rw, tl, col)
+    glass(c, 1.35 + Z0, 5.05 + Z0, 0.42, [(0, 0.02, 0.36), (0.08, 0.26, 0.38), (0.2, 0.32, 0.38), (0.5, 0.34, 0.38), (0.8, 0.32, 0.36),
+                                           (0.92, 0.22, 0.32), (1, 0.02, 0.25)], [1, 2, 3, 4, 5], frame_col=KH)
+    common_bits(c, [((s * 1.88, -0.5, 0.85 + Z0), 2.8, 0.18, 0.3, 3, rgb(30, 30, 30), DARKMETAL) for s in (-1, 1)],
+                faces=[((s * 1.88, -0.5, 0.95 + Z0), 0.3) for s in (-1, 1)],
+                guns=[((x, -0.72, 2.6 + Z0), (x, -0.72, 2.0 + Z0), 0.05) for x in (-0.12, 0.12)])
+    return c
+
+
+# ======================================================================================== Ki-44-II
+# the-blueprints.com "Nakajima Ki-44-IIb Otsu Shoki" (length 8.79 m, span 9.45 m).
+def ki44():
+    c = K.fresh_collection("Ki44")
+    Z0 = -4.4
+    G, U, Y = rgb(60, 70, 42), rgb(166, 166, 150), rgb(222, 160, 36)
+    RED, WHT = rgb(182, 28, 34), rgb(236, 234, 226)
+    yb = -0.5
+    def wy(s):
+        return yb + s * 0.1051
+    marks = []
+    for s in (-1, 1):
+        marks.append(dict(kind="roundel", c=(s * 3.1, wy(3.1) + 0.25, 2.62 + Z0), n=(0, 1, 0), rings=[(0.5, RED)]))
+        marks.append(dict(kind="roundel", c=(s * 3.1, wy(3.1) - 0.25, 2.62 + Z0), n=(0, -1, 0), rings=[(0.5, RED)]))
+        marks.append(dict(kind="roundel", c=(s * 0.3, 0.06, 6.1 + Z0), n=(s, 0, 0), rings=[(0.36, WHT), (0.29, RED)], face=0.1))
+    def extra(P, N, out):
+        # the yellow-orange IFF strip on the inner leading edges
+        x, y, z = P[:, 0], P[:, 1], P[:, 2]
+        sel = (abs(x) > 0.75) & (abs(x) < 2.6) & (z < 2.3 + Z0) & (y < 0.0) & (y > -0.8)
+        out[sel] = Y
+        K.marking_colours(P, N, marks, out)
+    col = camo_pair([(G, 0)], U, extra, 1.2, -0.22)
+    st = [(0.6, 0.58, 0.55, -0.55, 2.0), (0.75, 0.62, 0.62, -0.62, 2.0), (1.0, 0.64, 0.65, -0.65, 2.0), (1.45, 0.64, 0.68, -0.68, 2.0),
+          (2.0, 0.60, 0.70, -0.68, 2.1), (2.5, 0.57, 0.71, -0.68, 2.2), (3.0, 0.52, 0.72, -0.68, 2.3), (3.5, 0.48, 0.72, -0.67),
+          (4.0, 0.45, 0.72, -0.65), (4.5, 0.40, 0.72, -0.62), (5.0, 0.36, 0.68, -0.58), (5.5, 0.30, 0.62, -0.52),
+          (6.0, 0.25, 0.56, -0.45), (6.5, 0.20, 0.50, -0.38), (7.0, 0.15, 0.45, -0.30), (7.5, 0.10, 0.39, -0.22),
+          (8.0, 0.06, 0.32, -0.12), (8.5, 0.03, 0.22, -0.02)]
+    fus = K.loft("Fus", _fus(Z0, st), c, 32, back=(0, 0.12, 8.79 + Z0))
+    oil = K.loft("Oil", _fus(Z0, [(1.05, 0.12, -0.6, -0.66, 2.5), (1.3, 0.22, -0.62, -0.86, 2.5), (1.9, 0.22, -0.62, -0.86, 2.5),
+                                  (2.25, 0.1, -0.6, -0.66, 2.5)]), c, 16, k=2)
+    wing = [(0.55, 1.55, 4.6), (0.75, 1.6, 4.35), (0.95, 1.68, 4.12), (1.15, 1.82, 4.0), (1.35, 1.93, 3.95), (2.0, 1.99, 3.8), (3.0, 2.0, 3.49), (4.0, 2.0, 3.13),
+            (4.3, 2.02, 3.0), (4.5, 2.08, 2.8), (4.65, 2.18, 2.55), (4.725, 2.32, 2.4)]
+    lw = [K.planform("WL", c, _pf(Z0, wing), yb, -1, 6, (0.15, 0.09))]
+    rw = [K.planform("WR", c, _pf(Z0, wing), yb, 1, 6, (0.15, 0.09))]
+    tp = [(0.25, 6.95, 8.0), (0.8, 7.12, 8.0), (1.3, 7.28, 7.98), (1.7, 7.4, 7.9), (1.88, 7.5, 7.78), (1.97, 7.62, 7.68)]
+    fin = [(0.1, 7.0, 8.68), (0.48, 7.1, 8.78), (0.75, 7.5, 8.78), (1.0, 7.85, 8.7), (1.15, 8.05, 8.62), (1.23, 8.18, 8.54), (1.28, 8.3, 8.45)]
+    tl = [K.planform(f"Tp{sd}", c, _pf(Z0, tp), 0.05, sd, 0, (0.1, 0.08), camber=0) for sd in (-1, 1)]
+    tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
+    regions(c, [fus, oil], lw, rw, tl, col)
+    glass(c, 2.95 + Z0, 5.0 + Z0, 0.70, [(0, 0.02, 0.28), (0.2, 0.27, 0.3), (0.3, 0.3, 0.3), (0.7, 0.3, 0.28), (0.85, 0.18, 0.22), (1, 0.03, 0.1)],
+          [1, 2, 3], frame_col=G)
+    common_bits(c, [((0, 0, 0.5 + Z0), 3.0, 0.32, 0.5, 3, rgb(112, 84, 52), rgb(112, 84, 52))],
+                faces=[((0, 0, 0.62 + Z0), 0.5)],
+                exh=[((s * 0.6, y, 1.55 + Z0), (s * 0.66, y - 0.02, 1.72 + Z0), 0.045) for s in (-1, 1) for y in (-0.3, -0.1, 0.1, 0.3)],
+                guns=[((x, 0.58, 1.1 + Z0), (x, 0.58, 0.85 + Z0), 0.025) for x in (-0.12, 0.12)]
+                + [((x, wy(1.8) - 0.02, 2.15 + Z0), (x, wy(1.8) - 0.02, 1.85 + Z0), 0.03) for x in (-1.8, 1.8)])
+    return c
+
+
+SPEC.update(MiG3=mig3, Pe3=pe3, Beaufighter=beaufighter, Potez63=potez63, Ki44=ki44)
+
+
+def build(name):
+    return SPEC[name]()
