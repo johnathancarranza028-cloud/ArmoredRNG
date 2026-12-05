@@ -24,7 +24,7 @@ ArmoredRNG is built by a team of Claude Code agents. The **owner** decides what 
 | Film Director (`film-director`) | References, storyboard and shot list (≤ 30 s), directs the unit, reviews takes |
 | Animator (`animator`) | Smooth camera and motion, in films and in game |
 | VFX Artist (`vfx-artist`) | Smoke, fire, flashes, tracers, weather, grading, within a performance budget |
-| Sound Designer (`sound-designer`) | Engines, guns, impacts, ambience. No music, no voices |
+| Sound Designer (`sound-designer`) | Engines, guns, impacts, ambience; licensed music in Legendary+ films only. No voices |
 
 Storyboards go in `05 Crates and Cutscenes/Storyboards/`. The owner approves each storyboard before it is built. Film rules: [[Design Decisions]] (30 s at most, smooth and light).
 

@@ -6,6 +6,11 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: Legendary+ films may have licensed music (replaces "no music in films")
+- **Call:** Legendary+ films may use music; crate openings and normal openings stay without it. Licensed tracks only (Roblox audio library cleared for experiences, or the owner's own or commissioned tracks); no copyrighted scores or sound-alikes of a specific piece. Sound effects come first; each storyboard says music or silence and why. Every track's asset ID and source goes in the Changelog. Players get a music volume slider in Settings. Speech stays subtitles only.
+- **Why:** owner (5 Dec): music should make the films sound good and feel Legendary+, but it must be original or properly inspired, not copied.
+- **Notes:** [[House Rules]], [[Legendary Cutscenes]], [[Tank FX and Audio]], `.claude/agents/sound-designer.md`, `.claude/agents/film-director.md`.
+
 ## 2026-12-05: prototypes that never fought get WHAT IF battle films, not trial films
 - **Call:** a Legendary+ tank that never saw combat gets a **WHAT IF battle**: a real front and year where it could plausibly have fought, real enemies for that place and time, and a clear "WHAT IF..." card. The true history (trials, breakdowns, never fitted, scrapped) goes on the end card, not in the film. This covers Chi-Ri, Chi-To, O-I, Ho-Ri, Heavy Tank No. 6 (Tiger, Japan), SU-100Y, TOG II and Black Prince, and any prototype added later.
 - **Why:** owner (5 Dec): trial and reveal films don't feel like a Legendary+ pull; battles do.

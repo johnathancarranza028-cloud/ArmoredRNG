@@ -18,7 +18,7 @@ This vault is the project memory for **ArmoredRNG**, the Roblox WW2 platoon game
 8. **Follow [[House Rules]]:**
    - Save the place, never publish.
    - Clean up before saving.
-   - Subtitles only. No music in crates or films.
+   - Subtitles only. Music only in Legendary+ films, licensed, never in crate openings.
    - Historically accurate.
    - No overlapping parts.
    - Check turrets from directly above.

@@ -16,7 +16,13 @@ The owner's standing rules. Every change must follow them. Source: `ServerStorag
 
 ## Content
 - No AI or text-to-speech voice lines anywhere: subtitles only.
-- No music in crate openings or cutscenes. Default (non-legendary) openings stay quick.
+- **Music (changed 5 Dec 2026):**
+  - Legendary+ films **may** have music. Crate openings and normal (non-legendary) openings have none, and stay quick.
+  - **Licensed only:** tracks from the Roblox audio library cleared for use in experiences, or the owner's own or commissioned tracks. No copyrighted film or game scores, and no sound-alikes of a specific piece. "Inspired by" means a style (a slow brass build, a lone snare), never a tune.
+  - Log every track's asset ID and source in the [[Changelog]].
+  - **Sound effects come first:** music sits under the guns and engines. Each film's storyboard says whether it has music and why; some films are stronger silent.
+  - Players can turn music down or off with a music volume slider in Settings.
+  - Buying or uploading a track needs the owner's OK.
 - Everything historically accurate: real tanks, guns, shells, places and dates. Use War Thunder and real-life stats.
 - No overlapping parts at all (models, track prints, props).
 - Foliage is real tree models, never balls.
