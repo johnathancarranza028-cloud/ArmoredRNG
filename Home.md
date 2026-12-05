@@ -62,6 +62,7 @@ ArmoredRNG is a Roblox WW2 platoon-command game: fight through the war's fronts 
 - [[Cutscene Kit]]
 - [[Legendary Cutscenes]]
 - [[Film Audit 2026-12-05]]
+- [[Films As They Play (5 Dec 2026)]]
 
 ## 06 Client and UI
 - [[Day and Night]]
