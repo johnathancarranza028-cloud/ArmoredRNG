@@ -42,3 +42,18 @@ Related: [[Legendary Cutscenes]], [[Tank FX and Audio]], [[Open Work]].
 
 ## Decision (owner, 5 Dec)
 The owner left the pick to the team: "whichever sounds realistic and not annoying for the players". Plan: #1 Howitzer Tank 1 with a LoopRegion over a steady stretch (no air hiss); if it hisses or grates, #3, then #5. The sound plays only while a turret actually moves, under the engines and guns (0.2–0.4), with fades in and out, and stops when the movement ends. Hand-cranked mounts (Historian's table) get only a quiet rumble. Panther Sperber: Transformer Hum at about 0.05, only while the IR sight is on. The owner hears the result in the film recordings before the Director saves.
+
+## Per film after the Historian's check ([[Turret Traverse Drives]])
+The owner left the choice to the team ("realistic, not annoying"), so the open calls take the most likely reading:
+- **Gear rumble only (hand-laid):** Jagdtiger L131, Sturmtiger L3325, SU-100Y L316 (best call), the Tiger II handwheel (L945, if that is the gunner's fine lay), the O-I small turrets, Chi-To (the production tank).
+- **Motor whine:** T26E4, M26 (Pershing and Panther), the Tiger II turret coming round (with the engine note rising under it), Chi-Ri, KV-2 (a slower, labouring whine), the O-I main turret, SMK (its relatives had electric drives).
+- **IS-2:** whine for the big swing, rumble for the final lay.
+- **Panther Sperber IR sight:** the faintest hum, only while the sight is on.
+A rumble layer is needed for the hand-laid mounts: Conveyor Belt 1 (9113910299) at low volume and pitch, or the chosen motor clip pitched down with its whine filtered out (Sound Designer's call, by ear).
+
+## Owner's own pick (5 Dec, later, in the film-quick-fixes session): supersedes the team's pick above
+- `SND.Gear` → **9125924586** (a servo whir) at `LegendaryCutscenes` L39, which fixes every powered turret loop at once.
+- Panther Sperber L129: the 2.2× loop → Transformer Hum 9112889082 at 1.0×.
+- Jagdtiger L131 and the Tiger II gunner's handwheel L945: whine muted (hand-cranked).
+- Sturmtiger, SU-100Y, Chi-To and the O-I small turrets (also hand-laid per [[Turret Traverse Drives]]): being put to the owner.
+- `CrateCinematic` Chain and `SessionKit.Recovery` left as they are.
