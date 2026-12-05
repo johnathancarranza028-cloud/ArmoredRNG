@@ -1,10 +1,47 @@
 ---
 tags: [meta, design]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 # Design Decisions
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
+
+## 2026-12-05: a team of Claude agents works on the game, with the owner on top
+- **Call:** work is split across 13 Claude Code agents in `.claude/agents/`: Director, Designer, Coder, Builder, Historian, Tester, Mobile Tester, Critic, Exploit Hunter, and a Film Unit (Film Director, Animator, VFX Artist, Sound Designer). The owner gives instructions to the main session, which acts as Director; agents share this vault as their memory.
+- **Why:** owner (5 Dec), to have specialists critique, test and build, including a mobile tester so phone players get attention.
+- **Notes:** [[Agent Team]], [[House Rules]].
+
+## 2026-12-05: films are 30 s at most, smooth and light
+- **Call:** every Legendary+ film runs **30 seconds or less** (a hard cap, tightening "about 30 s").
+- **Call:** animation must look smooth, never choppy: eased camera and motion, no frame-rate drops during a film.
+- **Call:** films must stay optimized so they play smoothly on console and mobile too, within the targets in [[Performance]].
+- **Why:** owner (5 Dec); short, smooth films keep crate openings exciting without dragging.
+- **Notes:** [[Legendary Cutscenes]], [[Cutscene Battle Engine]], [[Cutscene Kit]], [[Performance]].
+
+## 2026-12-05: the heaviest strikes and the experimental tank are earned through challenges
+- **Call:** Project Z, Air Raid, heavy carpet, Karl-Geraet and Tallboy unlock through in-game challenges (progress saved in the profile, shown in the Support menu); existing players keep what they could already call. Medium and heavy tank support added; an experimental tank unlocks after 100 tank reinforcements and costs a full Manpower bar plus half-speed Manpower for the rest of the front.
+- **Why:** owner (5 Dec), to make the strongest options a goal. In-game unlocks, not Roblox badges (owner's pick).
+- **Notes:** [[Support and Manpower]].
+
+## 2026-12-05: fighters use their real low-level performance; unlimited ammunition
+- **Call:** speed and climb are each type's figures near sea level (where the game's fights are), turn/dive/roll unchanged; ammunition is unlimited.
+- **Why:** owner (5 Dec): "their performance as realistic too, except ammo keep that infinite". Best-height top speeds made the P-47 faster than the Fw 190 and Tempest on the deck, the reverse of what happened.
+- **Notes:** [[Air War and Fighters]].
+
+## 2026-12-05: air matchups follow who actually flew on each front, not just the year
+- **Call:** fighters, interceptors, heavy fighters and jet pairs are picked per front where the year table is wrong for it (`S.InterceptorByFront`, `S.HeavyByFront`, `S.NoJets`); plane stats stay real; no balance tuning beyond that.
+- **Why:** owner (5 Dec): "Just make realistic matchups". The year tables had Me 163s over Normandy and the Ardennes, Typhoons at Alamein, Tempests at Cassino, P-38s over the Marianas and Raidens over the Philippines.
+- **Notes:** [[Air War and Fighters]]. The Me 163 model is kept but unused until a front over central Germany exists.
+
+## 2026-12-04: heavy fighters come as one squadron of a big escort, and fly boom and zoom
+- **Call:** an escort of three or more squadrons (the air raids, both sides) has one squadron of the nation's heavy fighter for that year, if it had one. Heavy fighters never try to turn with single-seaters: one fast pass, then away; jumped, they dive.
+- **Why:** owner (4 Dec) said yes to wiring them in; until then the heavy-fighter table was never used. Historically the Zerstoerer and heavy fighters flew with or against the big raids and were lost when they tried to dogfight (the Bf 110 in 1940).
+- **Notes:** [[Air War and Fighters]].
+
+## 2026-12-04: camouflage is laid out per aircraft, traced from a profile where one exists
+- **Call:** each aircraft's camouflage is a set of polygons in plan and side view, not a generic formula. Where a period colour profile of a unit aircraft is available it is traced (Beaufighter: 252 Squadron, T4767); otherwise the pattern is laid out in the style of the period photos (MiG-3, Pe-3, Potez 631), since factory patterns varied aircraft to aircraft.
+- **Why:** owner (4 Dec) agreed the procedural camouflage was the second-biggest giveaway after the clean skins.
+- **Notes:** [[Air War and Fighters]].
 
 ## 2026-12-04: aircraft are modelled in Blender from scale drawings, with War Thunder as a visual check
 - **Call:** the five new aircraft are low-poly meshes built in Blender by script (`tools/blender`), not parts. Every outline is traced in metres from a scale three-view, then compared with War Thunder's and other Sketchfab models in the browser until they match. Those models are only references: nothing is downloaded or reused. Budget: under 8,000 polygons and about 20 MeshParts per plane, one texture each for the body, wings and tail.
@@ -155,13 +192,6 @@ Every design call, newest first. Add one entry per decision: the date, the call,
   - Legendary+ films exist only for Legendary and above.
 - **Open question:** the T-35 has a film but is now Epic in the Moscow crate. Retire the film or not?
 - **Touches:** [[Rarity and Crates]], [[Legendary Cutscenes]].
-
-## 5 Dec 2026: films are 30 s at most, smooth and light
-- **Call:** every Legendary+ film runs **30 seconds or less** (a hard cap, tightening "about 30 s" below).
-- **Call:** animation must look smooth, never choppy: eased camera and motion, no frame-rate drops during a film.
-- **Call:** films must stay optimized so they play smoothly on console and mobile too, within the targets in [[Performance]].
-- **Why:** owner's instruction; short, smooth films keep crate openings exciting without dragging.
-- **Touches:** [[Legendary Cutscenes]], [[Cutscene Battle Engine]], [[Cutscene Kit]], [[Performance]].
 
 ## Nov 2026: legendary films are about 30 s action scenes
 - **Call:** films run about 30 s, with dramatic action, or something funny. No "rolling out of the workshop" reveals.

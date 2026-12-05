@@ -54,6 +54,8 @@ Any jam sends it limping home.
 - **Blender-built types** (4 Dec, v1535): MiG-3, Pe-3, Beaufighter, Potez 631, Ki-44.
   - Built by `tools/blender/aircraft_kit.py` + `aircraft_planes.py` (repo; run in Blender, which writes the GLBs, renders and outline dumps to `Documents/ArmoredRNG Aircraft`). Traced from scale three-views, checked against War Thunder's Sketchfab models with `tools/blender/overlay.py`.
   - In Studio: File > Import the GLBs, then nose to -Z, ×1.55, `Core` PrimaryPart, region names `Skin` / `LWing_Skin` / `RWing_Skin` / `Tail_Skin`, `Spin` + `SpinHub` on `Prop<n>` and `Spinner<n>`, a `PropBlur` disc per prop, flat colours set from the GLB materials (the importer drops them). The part-built versions are in `ServerStorage.ModelSources.<id>_Parts`.
+  - Exhausts, cockpits, propellers checked against photos (v1539): Beaufighter long outboard pipes, Ki-44 recessed outlets, Potez under-nacelle pipes and pointed spinners, instrument dials by layout (`DIALS` in `aircraft_planes.py`). Crew figures unchanged.
+  - Paint (v1537): panel lines and control-surface gaps, per-aircraft camouflage polygons (Beaufighter traced from a 252 Squadron profile), light wear; `tools/blender/aircraft_detail.py`.
   - Details (v1536): exhaust stubs with soot staining, instrument panels and sights, goggles, shaped and twisted propeller blades.
   - No landing gear yet (owner's call pending).
   - Reference sheets: the "Aircraft reference" Design artifact.
@@ -65,6 +67,11 @@ Any jam sends it limping home.
   - **Ki-44-II Shoki:** interceptor over Tokyo.
 
   The Ki-102 now flies as Japan's heavy fighter from 1944.
+- **Heavy fighters in battle** (v1543)- **Matchups by front** (v1551): see the 5 Dec Changelog entry; the per-front tables are `S.InterceptorByFront`, `S.HeavyByFront` (false = none there) and `S.NoJets`.
+: one squadron of every escort of 3+ squadrons (`F.Squadrons`, `heavyK`), marked `pl.Heavy`, flown boom and zoom (`doctrineOf`: style Energy, escapes Dive / Break / Dive).
+  - Balance check (Alamein 1942, 3 trials each, escort of 3 squadrons vs a scramble of 5, 45 s): with heavies (Beaufighter x4 + Spitfire x8 vs Bf 110 x4 + Bf 109 x16) the escort lost 4 of 35 and the Germans 7 of 59; without (Spitfires vs Bf 109s only) the escort lost 14 of 36 and the Germans 3 of 59. Small sample: read it as "the air raid escort does no worse, probably a little better", mostly because the enemy's scramble also loses a squadron of single-seaters to its Bf 110s.
+  - Retest after the pull-out fix (5 Dec, 20 fights at Alamein, alternating): with heavies the escort lost 17 of 120 and the Germans 23 of 197; without, 25 of 119 and 34 of 199. The exchange ratio is the same (1.35 vs 1.36 German losses per British); fights are a bit less deadly for both sides with heavies (they don't turn-fight). Heavies' own losses: Beaufighter 3 of 40, Bf 110 2 of 40, against Spitfire 14 of 80 and Bf 109 21 of 157. Read: balanced.
+  - Performance: same number of aircraft (the heavy squadron replaces one, it doesn't add one); the new models are lighter than most (Beaufighter 30 parts vs Spitfire 54). Measured in Studio Play: 28 fighters up cost about 7 FPS (39.5 -> 32.5) on the owner's PC, with or without the heavies.
 - **Ki-102 Otsu** (4 Dec): IJAAF dark green (62,72,44) all over, brown propellers, red hinomaru top and bottom on the wings and white-bordered ones on the rear fuselage.
 - Bombs: see [[Bomb Models]].
 

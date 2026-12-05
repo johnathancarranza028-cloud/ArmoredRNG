@@ -25,4 +25,9 @@ Related: [[Air War and Fighters]], [[Supplies and Economy]].
 
 Kamikaze only from Leyte or 1945 (`S.KamikazeOK`); before that the Japanese ground pound is glide bombing. Bomb models: [[Bomb Models]].
 
+## Challenge locks and tank support (Dec 2026)
+- **Locks** (`Support.Locks`): a strike opens for good when any one of its goals is met. Counters live in the profile (`Unl_<Stat>`), opened strikes as `Strike_<Id>`; both are mirrored as player attributes for the menu. `Profiles.UnlockProgress(player, stat, n)` counts and returns what just opened; the caller announces it.
+  - Counted in `SupportServer.use` (carpet and artillery calls, tank calls), `Fighters.OnKill` (a cover flight's first enemy strike plane), `Events.start` (a bombing run survived with every tank that was out).
+- **Tank support**: Light (4), Medium (2), Heavy (1), Experimental (1, locked). The limit is per commander (`Events.UnitCount`). The experimental tank needs a full Manpower bar, takes all of it, and sets `MPRegenPenalty = 0.5` until the front changes.
+
 [[Home]]
