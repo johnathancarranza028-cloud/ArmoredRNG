@@ -6,6 +6,11 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: air matchups follow who actually flew on each front, not just the year
+- **Call:** fighters, interceptors, heavy fighters and jet pairs are picked per front where the year table is wrong for it (`S.InterceptorByFront`, `S.HeavyByFront`, `S.NoJets`); plane stats stay real; no balance tuning beyond that.
+- **Why:** owner (5 Dec): "Just make realistic matchups". The year tables had Me 163s over Normandy and the Ardennes, Typhoons at Alamein, Tempests at Cassino, P-38s over the Marianas and Raidens over the Philippines.
+- **Notes:** [[Air War and Fighters]]. The Me 163 model is kept but unused until a front over central Germany exists.
+
 ## 2026-12-04: heavy fighters come as one squadron of a big escort, and fly boom and zoom
 - **Call:** an escort of three or more squadrons (the air raids, both sides) has one squadron of the nation's heavy fighter for that year, if it had one. Heavy fighters never try to turn with single-seaters: one fast pass, then away; jumped, they dive.
 - **Why:** owner (4 Dec) said yes to wiring them in; until then the heavy-fighter table was never used. Historically the Zerstoerer and heavy fighters flew with or against the big raids and were lost when they tried to dogfight (the Bf 110 in 1940).

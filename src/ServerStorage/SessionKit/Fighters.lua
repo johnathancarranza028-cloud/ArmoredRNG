@@ -139,12 +139,12 @@ function F.Composition(fac, n, nInt, heavy)
 	local list = {}
 	local kind = S.FighterFor(fac, year, ZoneMap.Campaign)
 	-- a HEAVY FIGHTER squadron: the nation's twin-engined Zerstoerer / heavy fighter of that year
-	if heavy then kind = S.HeavyFor(fac, year) or kind end
+	if heavy then kind = S.HeavyFor(fac, year, ZoneMap.Campaign) or kind end
 	nInt = math.clamp(nInt or 0, 0, n)
 	-- (the last nInt slots are interceptors: their own type, see S.Interceptors)
 	local ik = nInt > 0 and S.InterceptorFor(fac, year, ZoneMap.Campaign) or nil
 	for k = 1, n do table.insert(list, k > n - nInt and ik or kind) end
-	if nInt == 0 and key == "Germany" and year >= 1944 and math.random() < (year >= 1945 and 0.5 or 0.25) then
+	if nInt == 0 and key == "Germany" and year >= 1944 and not (S.NoJets and S.NoJets[ZoneMap.Campaign]) and math.random() < (year >= 1945 and 0.5 or 0.25) then
 		table.insert(list, "Me262"); table.insert(list, "Me262")
 	end
 	return list
@@ -175,7 +175,7 @@ function F.Launch(side, n, dur, fac, opts)
 		pl.Fighter = true
 		pl.Kind = kind
 		-- (a heavy fighter: the nation's twin-engined Zerstoerer of that year, see S.HeavyFighters)
-		pl.Heavy = (opts.Heavy and kind == S.HeavyFor(fac, ZoneMap.Def and ZoneMap.Def.Year)) or nil
+		pl.Heavy = (opts.Heavy and kind == S.HeavyFor(fac, ZoneMap.Def and ZoneMap.Def.Year, ZoneMap.Campaign)) or nil
 		-- an INTERCEPTOR: scrambled to climb at the raid and kill what's bombing - not to dogfight
 		pl.Interceptor = k >= firstInt and k <= firstInt + nInt - 1 or nil
 		pl.Fac = fac
@@ -994,7 +994,7 @@ function F.Squadrons(side, n, dur, fac, fromAngle, opts)
 	local heavyK
 	if not opts.Interceptor and opts.Heavy == nil and n >= 3 then
 		local f2 = fac or (side == "Allied" and ZoneMap.Def and ZoneMap.Def.Player) or (ZoneMap.Def and ZoneMap.Def.Enemy) or "Germany"
-		if S.HeavyFor(f2, ZoneMap.Def and ZoneMap.Def.Year) then heavyK = n end
+		if S.HeavyFor(f2, ZoneMap.Def and ZoneMap.Def.Year, ZoneMap.Campaign) then heavyK = n end
 	end
 	for k = 1, n do
 		task.delay((k - 1) * (2 + math.random() * 2), function()

@@ -430,7 +430,21 @@ local VARIANT = {
 		A6M2 = { Blurb = "An A6M Zero glides down at 50 degrees and drops its 250 kg bomb on the spot. Flattens buildings and cover; a near miss can kill a tank through its roof." },
 	},
 }
+-- the organised kamikaze attacks began at Leyte (25 October 1944): before it - Guadalcanal, Buna, Saipan,
+-- Peleliu - a Zero's ground-attack run is a glide-bombing pass, the 250 kg bomb released at the bottom of the
+-- dive and the plane pulling out (SupportServer / Events check this)
+local KAMIKAZE_FRONTS = { JLeyte = true }
+function S.KamikazeOK(def)
+	if not def then return true end
+	return (tonumber(def.Year) or 1945) >= 1945 or KAMIKAZE_FRONTS[def.Id] == true
+end
 function S.Describe(d, fac)
+	if d.Id == "GroundPound" and S.AttackType(fac or "US") == "A6M2" then
+		local ok, ZM = pcall(require, script.Parent:FindFirstChild("ZoneMap"))
+		if ok and ZM and ZM.Def and not S.KamikazeOK(ZM.Def) then
+			return "Glide bombing", "An A6M Zero glides down at 50 degrees and drops its 250 kg bomb on the spot, then pulls out. (The kamikaze attacks only began at Leyte, October 1944.)"
+		end
+	end
 	if d.Id == "AAGun" then
 		local n = S.AAGunName[fac or "US"] or S.AAGunName.US
 		return "AA gun (" .. n .. ")", d.Blurb
@@ -547,7 +561,8 @@ S.FighterByFront = {
 -- flown at the raid rather than at the other fighters. (Only types that really did that job, in that year.)
 --   US      P-38 Lightning (from 1942: long-range bomber hunter - Yamamoto's G4M over Bougainville)
 --   Germany Bf 109 E (1940) -> Fw 190 A (1942: the Sturmbock bomber-destroyer) -> Me 262 (1944: JG 7)
---   USSR    I-16 (1941) -> Yak-9 (1942: the PVO air-defence regiments)
+--   USSR    MiG-3 (1941: the PVO's high-altitude interceptor over Moscow and Leningrad) -> Yak-9 (1942: the PVO
+--           air-defence regiments)
 --   Japan   Ki-43 (to 1942) -> Ki-61 Hien (1943: the Tokyo defenders) -> J2M Raiden (1944: the Navy's B-29 interceptor)
 --           -> J7W1 Shinden (1946): the canard pusher built as the B-29 killer - first flown at Mushiroda in August
 --           1945, mass production ordered at Kyushu Hikoki (Fukuoka) and Nakajima; with no atomic bombs and the war
@@ -560,8 +575,10 @@ S.FighterByFront = {
 S.Interceptors = {
 	UK      = { { 0, "HurricaneII" }, { 1942, "Typhoon" }, { 1944, "TempestV" }, { 1945, "Meteor" } },
 	US      = { { 0, "P40" }, { 1942, "P38" } },
-	Germany = { { 0, "Bf109" }, { 1942, "Fw190" }, { 1944, "Me163" }, { 1945, "Me262" } },
-	USSR    = { { 0, "I16" }, { 1942, "Yak9" } },
+	-- (Dec 2026: no Me 163 - JG 400 only ever defended Leuna and Brandis, none of our fronts; the 1944 fronts get the
+	-- Fw 190 A Sturm, 1945 the Me 262 of JG 7 / KG 51 / JV 44)
+	Germany = { { 0, "Bf109" }, { 1942, "Fw190" }, { 1945, "Me262" } },
+	USSR    = { { 0, "I16" }, { 1941, "MiG3" }, { 1942, "Yak9" } },
 	Japan   = { { 0, "Ki43" }, { 1943, "Ki61" }, { 1944, "J2M" }, { 1946, "J7W1" } },
 	France  = { { 0, "D520" } },
 }
@@ -569,17 +586,39 @@ S.Interceptors = {
 -- Kyushu Hikoki's line at Fukuoka go straight up from there
 -- HEAVY FIGHTERS: the twin-engined Zerstoerer and heavy fighters - long range, a nose full of cannon, but no
 -- match for a single-seater in a turning fight
---   Germany Bf 110 (1940-43) -> Me 410 Hornisse (from 1943)    UK  Mosquito FB.VI (from 1943)
+--   Germany Bf 110 (1940-43) -> Me 410 Hornisse (from 1943)    UK  Beaufighter (1941-42: the desert) -> Mosquito FB.VI (from 1943)
 --   US      P-38 Lightning                                   Japan Ki-45 Toryu (1942) -> Ki-102 (1944)
+--   USSR    Pe-3 (1941-42: the 95th IAP over Moscow)          France Potez 631 (1940)
+-- (false: no heavy fighter that year - the Pe-3s were gone from the fighter regiments by 1943)
 S.HeavyFighters = {
-	Germany = { { 0, "Bf110" }, { 1943, "Me410" } },
-	UK      = { { 1943, "Mosquito" } },
+	-- (the day Zerstoerer were gone by autumn 1944: ZG 26 and ZG 76 went over to single-seaters, KG 51 to the Me 262)
+	Germany = { { 0, "Bf110" }, { 1943, "Me410" }, { 1945, false } },
+	UK      = { { 1941, "Beaufighter" }, { 1943, "Mosquito" } },
 	US      = { { 0, "P38" } },
-	-- (the Ki-102 model carries a made-up faction's roundels, not the hinomaru: held back until it's repainted)
-	Japan   = { { 1942, "Ki45" } },
+	USSR    = { { 0, "Pe3" }, { 1943, false } },
+	France  = { { 0, "Potez63" } },
+	-- (the Ki-102, repainted in IJAAF green with hinomaru in Dec 2026, flies from 1945)
+	-- (the Ki-45 reached New Guinea in 1943; the Ki-102 first fought in 1945, over Okinawa and Japan)
+	Japan   = { { 1943, "Ki45" }, { 1945, "Ki102" } },
 }
-function S.HeavyFor(fac, year)
+-- ...and by front, where the theatre decides more than the year (false: no heavy fighters flew there)
+S.HeavyByFront = {
+	-- Kursk and Tunisia: the Bf 110 G of ZG 1 and III./ZG 26 (the Me 410 never served in either)
+	Kursk = { Germany = "Bf110" }, Tunisia = { Germany = "Bf110" },
+	-- Italy 1944: no Zerstoerer left; the RAF's heavy fighter there was the Beaufighter
+	UKCassino = { Germany = false, UK = "Beaufighter" },
+	-- Arnhem (Sept 1944) and the Ardennes: the Zerstoerer were gone
+	UKArnhem = { Germany = false }, Bulge = { Germany = false }, Bastogne = { Germany = false },
+	-- the Navy's and Marines' islands: carrier and Marine fighters only (no P-38s), the Japanese Navy's Zeros
+	JSaipan = { US = false, Japan = false }, JPeleliu = { US = false, Japan = false }, JIwoJima = { US = false, Japan = false },
+	Okinawa = { US = false }, JShuri = { US = false },
+	-- Luzon (January 1945): the Ki-45s still there, the Ki-102 not yet
+	JLuzon = { Japan = "Ki45" },
+}
+function S.HeavyFor(fac, year, front)
 	local key = S.FighterFaction[fac] or fac
+	local byFront = front and S.HeavyByFront[front]
+	if byFront and byFront[key] ~= nil then return byFront[key] or nil end
 	local set = S.HeavyFighters[key]
 	if not set then return nil end
 	local y = tonumber(year) or 1943
@@ -587,7 +626,30 @@ function S.HeavyFor(fac, year)
 	for _, t in set do if y >= t[1] then pick = t[2] end end
 	return pick
 end
-S.InterceptorByFront = { JKyushu = { Japan = "J7W1" } }
+-- (and Tokyo: the Army's 70th and 47th Sentai went up after the B-29s in the Ki-44 Shoki)
+-- (Dec 2026: who really went up after the bombers on each front, where the year table is wrong for it)
+-- the fronts of 1944 fought before the Me 262 did (it first went into action over Normandy at the very end of
+-- August 1944, and never over Italy that year): no jets turn up with the German fighters there
+S.NoJets = { DDay = true, UKGold = true, Normandy = true, UKCaen = true, UKCassino = true }
+S.InterceptorByFront = {
+	JKyushu = { Japan = "J7W1" }, JTokyo = { Japan = "Ki44" },
+	-- Alamein: no Typhoons or Fw 190s ever reached the desert - Hurricanes and JG 27's Bf 109 Fs
+	UKAlamein = { UK = "HurricaneII", Germany = "Bf109" },
+	-- Stalingrad 1942: still the Bf 109 (the Fw 190 reached the East late in 1942, in the north)
+	Stalingrad = { Germany = "Bf109" },
+	-- Cassino: no Tempests in Italy - Spitfires; the Luftwaffe's Bf 109 Gs
+	UKCassino = { UK = "SpitfireVb", Germany = "Bf109" },
+	-- Guadalcanal 1942: the Navy's Zeros out of Rabaul (the Army's Ki-43s only came in 1943)
+	Pacific = { Japan = "A6M2_21" }, JGuadalcanal = { Japan = "A6M2_21" },
+	-- the island landings: carrier Hellcats and Marine Corsairs, no P-38s; the Navy's Zeros (no Raidens out there)
+	JSaipan = { US = "F6F", Japan = "A6M5" }, JPeleliu = { US = "F4U", Japan = "A6M5" },
+	-- Iwo Jima: the VII Fighter Command P-51Ds flew from the island from March 1945
+	JIwoJima = { US = "P51", Japan = "A6M5" },
+	-- Okinawa: the Navy's Hellcats; the Army's Ki-84s from Kyushu and Formosa (the Raiden hadn't the range)
+	Okinawa = { US = "F6F", Japan = "Ki84" }, JShuri = { US = "F6F", Japan = "Ki84" },
+	-- the Philippines: the Army's Ki-84 Hayate (no Raidens there)
+	JLeyte = { Japan = "Ki84" }, JLuzon = { Japan = "Ki84" },
+}
 function S.InterceptorFor(fac, year, front)
 	local key = S.FighterFaction[fac] or fac
 	local byFront = front and S.InterceptorByFront[front]
@@ -667,6 +729,11 @@ S.FighterArms = {
 	Me410  = { HP = 250, Guns = { { "MG151", 4, 350, "Nose" }, { "MG17", 2, 1000, "Nose" } } },         -- Me 410 A-1/U2
 	Ki45   = { HP = 220, Guns = { { "Ho203", 1, 15, "Nose" }, { "Ho3", 1, 100, "Nose" } } },           -- Ki-45 Kai Hei
 	Ki102  = { HP = 230, Guns = { { "Ho401", 1, 15, "Nose" }, { "Ho5", 2, 200, "Nose" } } },           -- Ki-102 Otsu
+	MiG3   = { HP = 140, Guns = { { "UBS", 1, 300, "Nose" }, { "ShKAS", 2, 375, "Nose" } } },        -- MiG-3: 1 UBS + 2 ShKAS over the engine
+	Pe3    = { HP = 220, Guns = { { "UBS", 2, 250, "Nose" }, { "ShKAS", 1, 750, "Nose" } } },        -- Pe-3: 2 UBS + 1 ShKAS in the nose
+	Beaufighter = { HP = 250, Guns = { { "HS404", 4, 240, "Nose" }, { "Browning303", 6, 1000, "Wing" } } }, -- Beaufighter Mk IC
+	Potez63 = { HP = 160, Guns = { { "HS404", 2, 60, "Nose" } } },                                  -- Potez 631 C3: 2 HS 404 in the gondola
+	Ki44   = { HP = 165, Guns = { { "Ho103", 4, 250, "Nose" } } },                                     -- Ki-44-II Hei: 4 Ho-103
 }
 -- the Bf 109 changed most over the war: the E's wing MG FF, the F's single engine cannon, the G-6's 13 mm
 S.FighterArmsByYear = {

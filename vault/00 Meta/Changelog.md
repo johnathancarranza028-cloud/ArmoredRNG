@@ -8,6 +8,12 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1551. Air matchups made historical, front by front** (`ReplicatedStorage.Squads.Support`: `S.Interceptors`, `S.HeavyFighters`, new `S.HeavyByFront`, `S.InterceptorByFront`, new `S.NoJets`; `SessionKit.Fighters` passes the front to `HeavyFor` and checks `NoJets`; old versions in `ScriptBackup.Support_preMatchups` / `Fighters_preMatchups`).
+  - No Me 163 anywhere (JG 400 only defended Leuna and Brandis): the 1944 German interceptor is the Fw 190 A, 1945 the Me 262.
+  - No Me 262 escort pairs at D-Day, Gold, Normandy, Caen or Cassino (it first fought at the end of August 1944).
+  - German heavy fighters: Bf 110 at Kursk and Tunisia (not the Me 410), none at Cassino, Arnhem or the Ardennes, none in 1945.
+  - Alamein: Hurricane interceptors (no Typhoons in the desert), Bf 109s (no Fw 190s). Stalingrad: Bf 109 (no Fw 190). Cassino: Spitfire interceptors (no Tempests in Italy), Beaufighter heavy.
+  - Pacific: Guadalcanal's Japanese interceptors are Navy Zeros (no Ki-43); Saipan / Peleliu / Iwo Jima / Okinawa: Hellcats, Corsairs and (Iwo) P-51Ds, no P-38s; the Japanese Navy's Zeros, no Raidens or Ki-102s; Okinawa and the Philippines: Ki-84s, not Raidens. Japanese heavy fighters: Ki-45 from 1943 (none in 1942), Ki-102 from 1945; Luzon keeps the Ki-45.
 - **Saved v1548. Fighters no longer bounce off the ground; British heavy tanks' tracks fixed.**
   - Fighters (`ServerStorage.SessionKit.Fighters`; old version in `ScriptBackup.Fighters_prePullout`): they start pulling out of a dive at the height their speed and turn rate need (turn radius × (1 - cos dive angle) × 1.3), not 6 studs above the deck floor; below the floor they pull up smoothly (1.6× turn rate) instead of being snapped level in one tick; the deck-run dive is about 50°, not 60°. Test (100 s, two deck runs): 0 snaps, lowest 21.8 studs above the ground (floor 26).
   - Tracks: `KeepTrack` on `TankTemplates.BlackPrince_Small`, `ChurchillVII_Small`, `Crocodile_Small`, `TOGII_Small`, `Comet_Small` - they keep their own modelled track instead of TankFX's link chain (checked side-on in Play).
