@@ -6,10 +6,24 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: ArmoredRNG is meant to be hard
+- **Call:** the game is deliberately hard. Balance reviews, playtests and fixes must not "fix" difficulty by making fronts easy. The aim is hard but fair: a loss should be readable (the player can see why: armour, angle, range, the wrong order) and winnable with better play, not only with better tanks or Robux.
+- **Why:** owner (5 Dec): "this game is meant to be hard."
+- **How to apply:** the Critic and testers judge balance against this. They flag only what is unfair or unreadable (no way to see the threat, one-shot spawns, dead ends, pay-to-win walls), not what is merely difficult. Example: Vienna, 3 of 21 points in 11 min on AUTO (4 Dec) may be fine; the 251/22 dying before it reaches Seregelyes is the kind of thing to check for fairness.
+- **Notes:** [[Open Work]], [[Enemy Armour]], [[Reinforcements]], [[Monetisation]].
+
+## 2026-12-05: the HQ dock becomes one HQ button with a field-file panel (Option A)
+- **Call (owner approved Option A, 5 Dec):** the ten always-visible HQ dock buttons on the left (Crates, Missions, Inventory, Mastery, Index, Upgrades, Rebirth, Campaigns, Settings, Party) are replaced by one button labelled **HQ** on the left edge (72 × 72 PC, 56 × 56 phone; key C; RB on a controller). It opens a side panel styled as a field file (manila header, typed, stamped, as the loading screen) with the options in four groups (Supply, Platoon, The War, Command); 160 ms open, 120 ms close; on phones a 2 × 5 grid of 154 × 48 pt tiles. Every old letter hotkey stays as a shortcut. One badge on the button (red = rewards to claim, gold dot = something to look at); each row keeps its own marker. The button hides while driving, in the factory, with the map open and during films. On a controller the open panel is the "open menu" context of the one-button-one-action rule: it takes A, B, the D-pad and the shoulders and sinks the rest. STORE stays under the Supplies counter; ADMIN stays where it is.
+- **Label:** "HQ", not "MENU" (owner: it's a military game).
+- **Defaults taken unless the owner changes them:** C as the PC key; Crates on a pad becomes RB then A; no "NEW" markers for unseen tanks yet (that needs a server profile change).
+- **Why:** owner (5 Dec): one button for the menu that brings up the options, and it must look good. Also: the dock's buttons are about 20 × 20 pt on a phone, under half the 44 pt minimum; Settings, Upgrades and Party can't be reached with the shoulder buttons on a pad; and the dock could be clicked while driving.
+- **Notes:** [[Menu Rework Proposal]], [[HQ Menu]], [[Input and Platforms]], [[Tutorial]].
+
 ## 2026-12-05: capture point flags show the holder's national insignia
 - **Call:** capture flags stop being plain red/green. Each flag is a cloth flag carrying the holding side's vehicle insignia: German Balkenkreuz, Soviet red star, US white star, British roundel, Japanese Hinomaru (other nations as the fronts need them, Historian-checked). While a point is being taken, the holder's flag slides down the pole as the capture runs, then the new side's flag slides up. A neutral point shows an empty pole.
 - **Why:** owner (5 Dec): players should see who controls a point at a glance, not just friend/foe colours. Insignia rather than national flags because Germany's 1935–45 flag can't be shown on Roblox, and the insignia match what's painted on the tanks.
-- **Notes:** [[Area System]], [[Input and Platforms]] (readable on phones), [[House Rules]].
+- **Per-nation insignia (owner, 5 Dec, from the Historian's sheet):** Germany: the Balkenkreuz by year (outlined on grey 1940–42, black-centred on dark yellow 1943–45, sand for the DAK); USSR: a plain red star; US: the star changes by front (plain in the Pacific and Tunisia, circled in Europe 1944–45); UK: the roundel on every British front (correct for Alamein and Cassino, a game convention for Arras 1940 and 1944–45, where the real marking was the Allied star); France: the cocarde; Japan: the Hinomaru, never the Rising Sun flag. See [[Capture Flag Insignia]].
+- **Notes:** [[Area System]], [[Input and Platforms]] (readable on phones), [[House Rules]], [[Capture Flag Insignia]].
 
 ## 2026-12-05: console: one button, one action (the main action for what you're doing wins)
 - **Call:** on a controller, each button does exactly one thing at a time, chosen by context in this order: **driving a tank > aiming support / targeting > an open menu or map > commanding the platoon**. The highest context that is active takes the button; nothing below it sees the press. So:

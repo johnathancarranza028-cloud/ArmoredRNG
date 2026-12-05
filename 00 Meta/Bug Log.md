@@ -7,6 +7,9 @@ updated: 2026-12-04
 Every bug fixed, with its **cause**. Format: symptom → cause → fix → where.
 
 ## 2026-12-05
+- **On console, RT fired and also switched AUTO.** Cause (confirmed in Play): when the driven tank was lost or you climbed out with B, the server cleared `Driving`; the next RT reached `SquadClient`'s pad handler, whose only guard was that attribute, and ran `toggleAuto()`. Fix: `InputContext` keeps "Driving" for 1.5 s after the attribute clears and after a drive request. Where: `SquadClient`, `Squads.InputContext` (v1567).
+- **R3 while driving opened the scoreboard as well as artillery aim.** Cause: `PlayerBoard`'s InputBegan had no driving check. Fix: scoreboard moved to hold View; R3 removed from it. Where: `PlayerBoard`, `GamepadControls` (v1567).
+- **Tanks stopped acting on AUTO after you commanded one.** Cause (probable): any manual order (MoveTo, Return, a ground order) set `sq.AutoPauseUntil = now + 25`, pausing AUTO for the whole platoon while the button still read ON. Selecting and Target never changed AUTO (tested). Fix: a per-unit 25 s hold (`u.AutoHoldUntil`). Where: `SessionKit.SquadServer` (v1567).
 - **Chi-Ri film threw a script error mid-film.** Cause: `for _, e in hg do` iterated the table's named fields too, including `hg.Pivot` (a CFrame), so `e.Part` was read off a CFrame. Fix: `ipairs(hg)`, which walks only the list part. Where: `ReplicatedStorage.Squads.CutsceneChiRi` L248 (v1560).
 
 

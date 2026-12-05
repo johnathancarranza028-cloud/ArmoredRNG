@@ -30,6 +30,7 @@ Measured (4 Dec, fresh profile): truck dead 9 s after the first order, ambush 21
 
 ## Guards
 - **AUTO** is refused on the tutorial front until the ambush is done (`Tut_Ambush`), with a message (`SquadServer` "Auto"). Before, AUTO pressed early took the island and sent the player to Leningrad with the tutorial on step 2.
+- **Step 6 (v1567):** points at the HQ button (or the row once the HQ panel is open); on phones the step box tucks away while the panel is open.
 - **Daily Reward** pop-up waits until the tutorial front is done (`Tut_Done`) ([[HQ Menu]]).
 - **Hidden with H:** a "TUTORIAL [H]" tab stays on screen to bring it back.
 - **Driving:** order steps point at DRIVE / F first, since the map and orders need you out of the tank.

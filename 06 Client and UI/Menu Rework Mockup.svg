@@ -1,0 +1,693 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1650" viewBox="0 0 2000 1650">
+<title>ArmoredRNG - HQ menu rework mockup (PROPOSED, 5 Dec 2026)</title>
+<defs>
+  <style>
+    /* (classes only give defaults: an element's own fill / font-size / font-weight attribute wins, via :not([...])) */
+    .g, .rn, .rs, .kt, .sec, .hud, .ann, .lbl, .lbl2, .ct, .cb, .cs { font-family: 'Gotham', 'Montserrat', 'Segoe UI', Arial, sans-serif; }
+    .ty { font-family: 'Special Elite', 'Courier New', Courier, monospace; }
+    .hand { font-family: 'Indie Flower', 'Segoe Print', 'Comic Sans MS', cursive; }
+    .rn { letter-spacing: .4px; }
+    .rn:not([font-weight]) { font-weight: 700; } .rn:not([font-size]) { font-size: 15px; } .rn:not([fill]) { fill: #EBE8DC; }
+    .rs:not([font-weight]) { font-weight: 400; } .rs:not([font-size]) { font-size: 11px; } .rs:not([fill]) { fill: #96968C; }
+    .kc { fill: #14150F; stroke: #F0C85A; stroke-opacity: .5; stroke-width: 1; }
+    .kt { font-weight: 900; font-size: 11px; fill: #F0C85A; text-anchor: middle; }
+    .sec { font-weight: 900; font-size: 10.5px; fill: #F0C85A; letter-spacing: 2.5px; }
+    .hud:not([font-weight]) { font-weight: 700; } .hud:not([fill]) { fill: #EBE8DC; }
+    .ann:not([font-weight]) { font-weight: 700; } .ann:not([font-size]) { font-size: 24px; } .ann:not([fill]) { fill: #FFF1C8; }
+    .lbl { font-weight: 800; font-size: 19px; fill: #E2D4B0; letter-spacing: .5px; }
+    .lbl2 { font-weight: 400; font-size: 16px; fill: #B8AA86; }
+    .ct { font-weight: 800; fill: #F0C85A; letter-spacing: 1.5px; } .ct:not([font-size]) { font-size: 20px; }
+    .cb:not([font-weight]) { font-weight: 400; } .cb:not([font-size]) { font-size: 14px; } .cb:not([fill]) { fill: #D9D5C6; }
+    .cs:not([font-weight]) { font-weight: 400; } .cs:not([font-size]) { font-size: 12px; } .cs:not([fill]) { fill: #96968C; }
+    .shadowtxt { paint-order: stroke; stroke: #000; stroke-opacity: .55; stroke-width: 3px; }
+  </style>
+
+  <!-- gradients -->
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#8FA4AA"/><stop offset=".55" stop-color="#C4C2A6"/><stop offset="1" stop-color="#DCCFA8"/>
+  </linearGradient>
+  <radialGradient id="sun" cx=".5" cy=".5" r=".5">
+    <stop offset="0" stop-color="#FFF1C4" stop-opacity=".85"/><stop offset="1" stop-color="#FFF1C4" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#62723F"/><stop offset=".45" stop-color="#4F5E35"/><stop offset="1" stop-color="#36412A"/>
+  </linearGradient>
+  <radialGradient id="vig" cx=".5" cy=".48" r=".75">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/>
+  </radialGradient>
+  <linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".7" stop-color="#000" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2E3129"/><stop offset=".5" stop-color="#22251F"/><stop offset="1" stop-color="#191B16"/>
+  </linearGradient>
+  <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#5A4A22"/><stop offset=".5" stop-color="#3E3419"/><stop offset="1" stop-color="#2A2312"/>
+  </linearGradient>
+  <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#20231D"/><stop offset="1" stop-color="#171914"/>
+  </linearGradient>
+  <linearGradient id="manila" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ECE0BE"/><stop offset=".6" stop-color="#E0D1A9"/><stop offset="1" stop-color="#CDB98C"/>
+  </linearGradient>
+  <linearGradient id="hair" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#F0C85A" stop-opacity=".95"/><stop offset=".65" stop-color="#F0C85A" stop-opacity=".35"/><stop offset="1" stop-color="#F0C85A" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2E241C"/><stop offset="1" stop-color="#1E1813"/>
+  </linearGradient>
+  <linearGradient id="btnBevel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".14"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/>
+  </linearGradient>
+
+  <!-- filters -->
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity=".6"/>
+  </filter>
+  <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".5"/>
+  </filter>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="5"/>
+  </filter>
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/>
+    <feColorMatrix values="0 0 0 0 .38  0 0 0 0 .29  0 0 0 0 .17  0 0 0 1.1 -.25"/>
+    <feComposite in2="SourceGraphic" operator="in"/>
+  </filter>
+
+  <!-- row icons (28 x 28) -->
+  <symbol id="g-crate" viewBox="0 0 28 28"><g fill="none" stroke="#F2EEDF" stroke-width="2" stroke-linejoin="round"><rect x="6" y="7" width="16" height="14" rx="1.5"/><path d="M6 7 L22 21 M22 7 L6 21"/></g></symbol>
+  <symbol id="g-clip" viewBox="0 0 28 28"><g fill="none" stroke="#F2EEDF" stroke-width="2" stroke-linecap="round"><rect x="7" y="6" width="14" height="17" rx="2"/><path d="M10 12 H18 M10 16 H18 M10 20 H15"/></g><rect x="10.5" y="4" width="7" height="4" rx="1" fill="#F2EEDF"/></symbol>
+  <symbol id="g-tank" viewBox="0 0 28 28"><g fill="#F2EEDF"><path d="M4 17 H24 L21.5 22 H6.5Z"/><path d="M8 17 V13.5 Q8 12 10 12 H16 Q18 12 18 13.5 V17Z"/><rect x="17" y="13.5" width="8" height="2" rx="1"/></g></symbol>
+  <symbol id="g-wrench" viewBox="0 0 28 28"><g fill="none" stroke="#F2EEDF" stroke-linecap="round"><path d="M7.5 21.5 L15.5 13.5" stroke-width="3.4"/><path d="M14.6 9.2 A5 5 0 1 0 19.8 15.6" stroke-width="2.6"/></g></symbol>
+  <symbol id="g-medal" viewBox="0 0 28 28"><path d="M9 4 L13 12 M19 4 L15 12" stroke="#F2EEDF" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="14" cy="17.5" r="5.5" fill="#F2EEDF"/><circle cx="14" cy="17.5" r="2.4" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1.4"/></symbol>
+  <symbol id="g-flag" viewBox="0 0 28 28"><rect x="8" y="4" width="2.2" height="19" rx="1" fill="#F2EEDF"/><path d="M10 5 H21 L18 9.5 L21 14 H10Z" fill="#E0574A"/><rect x="5" y="22.5" width="12" height="2" rx="1" fill="#F2EEDF" opacity=".7"/></symbol>
+  <symbol id="g-book" viewBox="0 0 28 28"><g fill="none" stroke="#F2EEDF" stroke-width="2" stroke-linejoin="round"><path d="M5 7.5 Q9.5 5.5 14 8 Q18.5 5.5 23 7.5 V21 Q18.5 19 14 21.5 Q9.5 19 5 21Z"/><path d="M14 8 V21.5"/></g></symbol>
+  <symbol id="g-rebirth" viewBox="0 0 28 28"><path d="M21 10.5 A7.5 7.5 0 1 0 21.8 17" fill="none" stroke="#F2EEDF" stroke-width="2.4" stroke-linecap="round"/><path d="M17 10.8 L22.6 11.6 L22.6 6Z" fill="#F2EEDF"/></symbol>
+  <symbol id="g-party" viewBox="0 0 28 28"><g fill="#F2EEDF"><circle cx="8.5" cy="11" r="2.8" opacity=".6"/><circle cx="19.5" cy="11" r="2.8" opacity=".6"/><path d="M4 21 Q4 15.5 8.5 15.5 Q13 15.5 13 21Z" opacity=".6"/><path d="M15 21 Q15 15.5 19.5 15.5 Q24 15.5 24 21Z" opacity=".6"/><circle cx="14" cy="9.5" r="3.4"/><path d="M8.5 22.5 Q8.5 15 14 15 Q19.5 15 19.5 22.5Z"/></g></symbol>
+  <symbol id="g-gear" viewBox="0 0 28 28"><circle cx="14" cy="14" r="7.2" fill="none" stroke="#F2EEDF" stroke-width="3.6" stroke-dasharray="3.1 2.55"/><circle cx="14" cy="14" r="5" fill="none" stroke="#F2EEDF" stroke-width="2"/><circle cx="14" cy="14" r="1.8" fill="#F2EEDF"/></symbol>
+  <symbol id="g-bag" viewBox="0 0 28 28"><path d="M7 10 H21 L20 23 H8Z" fill="#F2EEDF"/><path d="M10.5 10 V8 Q10.5 4.5 14 4.5 Q17.5 4.5 17.5 8 V10" fill="none" stroke="#F2EEDF" stroke-width="2"/></symbol>
+
+  <!-- ===================== the base camp scene (1920 x 1080) ===================== -->
+  <g id="scene">
+    <rect width="1920" height="1080" fill="url(#sky)"/>
+    <circle cx="1390" cy="330" r="260" fill="url(#sun)"/>
+    <path d="M0 560 C 200 470, 380 525, 560 485 S 900 430, 1120 500 S 1500 450, 1700 492 S 1880 468, 1920 480 L1920 660 L0 660Z" fill="#7F8D7C" opacity=".75"/>
+    <path d="M0 625 C 260 565, 520 605, 760 575 S 1200 562, 1440 602 S 1800 582, 1920 600 L1920 720 L0 720Z" fill="#5C6B4B"/>
+    <!-- treeline: conifers -->
+    <g fill="#3D4C33">
+      <path d="M150 640 L178 560 L206 640Z"/><path d="M190 645 L222 548 L254 645Z"/><path d="M240 640 L266 575 L292 640Z"/>
+      <path d="M280 648 L314 540 L348 648Z"/><path d="M335 642 L360 580 L385 642Z"/><path d="M1580 650 L1606 584 L1632 650Z"/>
+      <path d="M1620 655 L1652 566 L1684 655Z"/><path d="M1670 650 L1694 592 L1718 650Z"/>
+    </g>
+    <rect y="640" width="1920" height="440" fill="url(#ground)"/>
+    <path d="M760 1080 C 820 900, 900 780, 1010 680 L1060 680 C 985 790, 945 910, 965 1080Z" fill="#7B6B4F" opacity=".8"/>
+    <!-- tents -->
+    <g>
+      <path d="M1290 712 L1345 655 L1400 712Z" fill="#59643F"/><path d="M1345 655 L1400 712 L1368 712Z" fill="#48523A"/>
+      <path d="M1420 716 L1482 650 L1544 716Z" fill="#5E6942"/><path d="M1482 650 L1544 716 L1508 716Z" fill="#4A543B"/>
+      <path d="M1180 708 L1226 662 L1272 708Z" fill="#555F3D"/><path d="M1226 662 L1272 708 L1246 708Z" fill="#454E36"/>
+      <rect x="1470" y="690" width="22" height="26" fill="#2B2F22"/>
+    </g>
+    <!-- sandbags -->
+    <g fill="#9A8A66" stroke="#7A6C50" stroke-width="2">
+      <rect x="1250" y="840" width="62" height="26" rx="12"/><rect x="1314" y="840" width="62" height="26" rx="12"/><rect x="1378" y="840" width="62" height="26" rx="12"/>
+      <rect x="1282" y="816" width="62" height="26" rx="12"/><rect x="1346" y="816" width="62" height="26" rx="12"/>
+    </g>
+    <!-- crates by the tents -->
+    <g><rect x="1560" y="760" width="60" height="44" fill="#6E5A36" stroke="#4A3C24" stroke-width="2"/><path d="M1560 760 L1620 804 M1620 760 L1560 804" stroke="#4A3C24" stroke-width="3"/>
+      <rect x="1626" y="772" width="48" height="32" fill="#76603A" stroke="#4A3C24" stroke-width="2"/></g>
+    <!-- the tank -->
+    <ellipse cx="985" cy="914" rx="240" ry="18" fill="#000" opacity=".3"/>
+    <rect x="780" y="850" width="390" height="62" rx="31" fill="#2A2E22"/>
+    <g fill="#3A3F30" stroke="#22261C" stroke-width="3">
+      <circle cx="815" cy="881" r="20"/><circle cx="868" cy="884" r="22"/><circle cx="922" cy="884" r="22"/><circle cx="976" cy="884" r="22"/>
+      <circle cx="1030" cy="884" r="22"/><circle cx="1084" cy="884" r="22"/><circle cx="1136" cy="881" r="20"/>
+    </g>
+    <path d="M790 852 L822 800 L1132 800 L1172 852Z" fill="#4D5838"/>
+    <path d="M842 800 L882 768 L1092 768 L1122 800Z" fill="#57633F"/>
+    <path d="M900 770 C 900 734, 932 714, 982 714 L1040 714 C 1076 714, 1092 740, 1092 770Z" fill="#5B6843"/>
+    <rect x="1086" y="735" width="190" height="12" rx="4" fill="#3D4530"/><rect x="1270" y="731" width="14" height="20" rx="2" fill="#343B28"/>
+    <rect x="960" y="702" width="40" height="14" rx="4" fill="#4A5436"/>
+    <circle cx="1000" cy="826" r="19" fill="none" stroke="#E9E6DA" stroke-width="2.5" opacity=".85"/>
+    <polygon points="1000,812 1003.3,821.5 1013.3,821.7 1005.3,827.7 1008.2,837.3 1000,831.6 991.8,837.3 994.7,827.7 986.7,821.7 996.7,821.5" fill="#E9E6DA" opacity=".9"/>
+    <path d="M822 800 L1132 800" stroke="#6E7A52" stroke-width="2" opacity=".6"/>
+    <rect width="1920" height="1080" fill="url(#vig)"/>
+  </g>
+
+  <!-- ===================== the HUD that stays (1920 x 1080) ===================== -->
+  <g id="hud">
+    <!-- Roblox top bar -->
+    <rect x="16" y="14" width="44" height="44" rx="12" fill="#000" opacity=".45"/><rect x="31" y="29" width="14" height="14" rx="2" fill="#fff" transform="rotate(15 38 36)"/>
+    <rect x="68" y="14" width="44" height="44" rx="12" fill="#000" opacity=".45"/><path d="M80 30 H100 M80 36 H100 M80 42 H100" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- clock -->
+    <rect x="872" y="10" width="176" height="30" rx="8" fill="#1A1C18" fill-opacity=".85" stroke="#46483C"/>
+    <text x="960" y="31" class="hud" font-size="14" text-anchor="middle">06:40  ·  DAWN</text>
+    <!-- safe zone -->
+    <rect x="1658" y="32" width="250" height="22" rx="6" fill="#1C2C1C" fill-opacity=".85"/>
+    <text x="1783" y="48" class="hud" font-size="13" fill="#96EB8C" text-anchor="middle">SAFE ZONE · BASE CAMP</text>
+    <!-- manpower -->
+    <rect x="1500" y="58" width="150" height="40" rx="8" fill="#1C1E1A" fill-opacity=".85"/>
+    <rect x="1504" y="62" width="88" height="32" rx="6" fill="#608446" opacity=".75"/>
+    <text x="1510" y="83" class="hud" font-size="12" font-weight="900" fill="#D7F0BE">MANPOWER 190/300</text>
+    <!-- supplies -->
+    <rect x="1658" y="58" width="250" height="40" rx="8" fill="#1C1E1A" fill-opacity=".85"/>
+    <rect x="1667" y="64" width="28" height="28" rx="3" fill="#8A6A36" stroke="#5A4424" stroke-width="2"/><path d="M1667 64 L1695 92 M1695 64 L1667 92" stroke="#5A4424" stroke-width="2"/>
+    <text x="1702" y="84" class="hud" font-size="16" fill="#F0C85A">Supplies  1,250</text>
+    <text x="1900" y="83" class="hud" font-size="12" font-weight="400" fill="#96968C" text-anchor="end">Platoon 2 / 6</text>
+    <!-- STORE -->
+    <rect x="1658" y="104" width="112" height="30" rx="6" fill="#286E40" stroke="#F0C85A" stroke-opacity=".55" stroke-width="1.5"/>
+    <rect x="1658" y="104" width="112" height="30" rx="6" fill="url(#btnBevel)"/>
+    <use href="#g-bag" x="1664" y="108" width="22" height="22"/>
+    <text x="1694" y="124" class="hud" font-size="13" font-weight="900">STORE</text>
+    <!-- SUPPORT pair (right) -->
+    <rect x="1824" y="454" width="84" height="212" rx="8" fill="#1C1E1A" fill-opacity=".8"/>
+    <text x="1866" y="471" class="hud" font-size="10" font-weight="900" fill="#F0C85A" text-anchor="middle">SUPPORT</text>
+    <rect x="1829" y="480" width="74" height="86" rx="5" fill="#385670"/><rect x="1829" y="480" width="74" height="86" rx="5" fill="url(#btnBevel)"/>
+    <rect x="1835" y="485" width="62" height="50" rx="5" fill="#000" opacity=".3"/>
+    <path d="M1866 492 L1884 498 L1884 512 Q1884 524 1866 530 Q1848 524 1848 512 L1848 498Z" fill="#C4CCD4" stroke="#465058" stroke-width="2"/>
+    <text x="1866" y="550" class="hud" font-size="10" text-anchor="middle">DEFENSIVE</text><text x="1866" y="561" class="hud" font-size="10" fill="#F0C85A" text-anchor="middle">[B]</text>
+    <rect x="1829" y="572" width="74" height="86" rx="5" fill="#80342A"/><rect x="1829" y="572" width="74" height="86" rx="5" fill="url(#btnBevel)"/>
+    <rect x="1835" y="577" width="62" height="50" rx="5" fill="#000" opacity=".3"/>
+    <g><rect x="1851" y="590" width="9" height="28" rx="2" fill="#E2B652"/><rect x="1862" y="590" width="9" height="28" rx="2" fill="#E2B652"/><rect x="1873" y="590" width="9" height="28" rx="2" fill="#E2B652"/>
+      <rect x="1851" y="582" width="9" height="12" rx="4.5" fill="#C47440"/><rect x="1862" y="582" width="9" height="12" rx="4.5" fill="#C47440"/><rect x="1873" y="582" width="9" height="12" rx="4.5" fill="#C47440"/></g>
+    <text x="1866" y="642" class="hud" font-size="10" text-anchor="middle">OFFENSIVE</text><text x="1866" y="653" class="hud" font-size="10" fill="#F0C85A" text-anchor="middle">[V]</text>
+    <!-- order hint + unit bar -->
+    <text x="960" y="990" class="hud shadowtxt" font-size="13" font-weight="500" text-anchor="middle" opacity=".9">Click a point on the map (M) or right-click the ground to send your platoon</text>
+    <rect x="362" y="1000" width="1196" height="68" rx="8" fill="#1C1E1A" fill-opacity=".8"/>
+    <g>
+      <rect x="370" y="1008" width="108" height="52" rx="6" fill="#3A402C" stroke="#FFE800" stroke-width="2"/>
+      <text x="378" y="1027" class="hud" font-size="13">M2A4</text><text x="378" y="1042" class="hud" font-size="10" font-weight="400" fill="#BEC8AA">HOLDING</text>
+      <rect x="375" y="1052" width="98" height="4" fill="#1E1E1A"/><rect x="375" y="1052" width="80" height="4" fill="#6ED25A"/>
+      <rect x="484" y="1008" width="108" height="52" rx="6" fill="#3A402C"/>
+      <text x="492" y="1027" class="hud" font-size="13">M3 STUART</text><text x="492" y="1042" class="hud" font-size="10" font-weight="400" fill="#BEC8AA">MOVING</text>
+      <rect x="489" y="1052" width="98" height="4" fill="#6ED25A"/>
+      <g fill="#24261E" stroke="#3E4035" stroke-dasharray="4 3">
+        <rect x="598" y="1008" width="108" height="52" rx="6"/><rect x="712" y="1008" width="108" height="52" rx="6"/><rect x="826" y="1008" width="108" height="52" rx="6"/><rect x="940" y="1008" width="108" height="52" rx="6"/>
+      </g>
+      <g class="hud" font-size="10" font-weight="700" fill="#6E6E64" text-anchor="middle">
+        <text x="652" y="1038">LOCKED</text><text x="766" y="1038">LOCKED</text><text x="880" y="1038">LOCKED</text><text x="994" y="1038">LOCKED</text>
+      </g>
+    </g>
+    <g class="hud" font-size="11" text-anchor="middle">
+      <rect x="1054" y="1008" width="66" height="52" rx="6" fill="#3A402C"/><text x="1087" y="1030">ALL</text><text x="1087" y="1045" font-size="10" fill="#F0C85A">[ ` ]</text>
+      <rect x="1124" y="1008" width="66" height="52" rx="6" fill="#2E465A"/><text x="1157" y="1030">MAP</text><text x="1157" y="1045" font-size="10" fill="#F0C85A">[M]</text>
+      <rect x="1194" y="1008" width="66" height="52" rx="6" fill="#5A4228"/><text x="1227" y="1030">RETURN</text><text x="1227" y="1045" font-size="10" font-weight="400">to camp</text>
+      <rect x="1264" y="1008" width="66" height="52" rx="6" fill="#3A402C"/><text x="1297" y="1030">ADVANCE</text><text x="1297" y="1045" font-size="10" fill="#F0C85A">[Z]</text>
+      <rect x="1334" y="1008" width="66" height="52" rx="6" fill="#545458"/><text x="1367" y="1030">SMOKE</text><text x="1367" y="1045" font-size="10" fill="#F0C85A">[X]</text>
+      <rect x="1404" y="1008" width="66" height="52" rx="6" fill="#2E543C"/><text x="1437" y="1030">TELEPORT</text><text x="1437" y="1045" font-size="10" font-weight="400">to camp</text>
+      <rect x="1474" y="1008" width="66" height="52" rx="6" fill="#3A3A46"/><text x="1507" y="1030">AUTO</text><text x="1507" y="1045" font-size="10" font-weight="400">OFF</text>
+    </g>
+  </g>
+
+  <!-- ===================== the open panel (local 316 x 668) ===================== -->
+  <g id="panel">
+    <!-- folder tab -->
+    <path d="M16 2 L25 -20 H119 L128 2Z" fill="#D8C79C" stroke="#B8A57A" stroke-width="1"/>
+    <text x="72" y="-5" class="ty" font-size="11.5" fill="#26221E" text-anchor="middle">HQ · FILE 1</text>
+    <!-- body -->
+    <rect width="316" height="668" rx="12" fill="url(#body)" stroke="#5A5A46" stroke-width="2" filter="url(#shadow)"/>
+    <!-- notch toward the MENU button -->
+    <path d="M1 320 L-9 334 L1 348Z" fill="#1F221C" stroke="#5A5A46" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="0" y="318" width="3" height="32" fill="#1F221C"/>
+    <!-- manila header -->
+    <path d="M12 0 H304 Q316 0 316 12 V58 H0 V12 Q0 0 12 0Z" fill="url(#manila)"/>
+    <path d="M12 0 H304 Q316 0 316 12 V58 H0 V12 Q0 0 12 0Z" fill="#000" filter="url(#grain)" opacity=".35"/>
+    <rect x="0" y="40" width="316" height="1" fill="#B9A67C" opacity=".35"/>
+    <text x="18" y="29" class="ty" font-size="21" fill="#26221E" letter-spacing="1.5">HEADQUARTERS</text>
+    <text x="18" y="48" class="ty" font-size="10.5" fill="#4E4A46">1st TANK PLATOON · FIELD FILE</text>
+    <!-- paper clip -->
+    <rect x="198" y="-13" width="11" height="31" rx="5.5" fill="none" stroke="#9AA0A4" stroke-width="2"/>
+    <rect x="201" y="-7" width="5" height="20" rx="2.5" fill="none" stroke="#9AA0A4" stroke-width="1.6"/>
+    <!-- stamp -->
+    <g transform="rotate(-7 262 30)" opacity=".82">
+      <rect x="220" y="17" width="86" height="26" rx="4" fill="none" stroke="#A8241E" stroke-width="2.6"/>
+      <text x="263" y="34.5" class="ty" font-size="12" fill="#A8241E" text-anchor="middle" letter-spacing=".5">RESTRICTED</text>
+      <rect x="236" y="22" width="9" height="3" fill="#E0D1A9" opacity=".8"/><rect x="284" y="36" width="12" height="3" fill="#E0D1A9" opacity=".8"/>
+    </g>
+    <rect x="0" y="58" width="316" height="2" fill="url(#hair)"/>
+
+    <!-- SUPPLY -->
+    <text x="18" y="84" class="sec">SUPPLY</text><rect x="90" y="80" width="208" height="1" fill="#F0C85A" opacity=".22"/>
+    <g transform="translate(0,92)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#966E28"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#966E28"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-crate" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">CRATES</text><text x="60" y="36" class="rs">Open supply crates</text>
+      <rect x="208" y="13" width="54" height="18" rx="9" fill="#17303D" stroke="#96DCFF" stroke-width="1"/>
+      <text x="235" y="26" class="g" font-size="10" font-weight="900" fill="#96DCFF" text-anchor="middle">1 FREE</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">G</text>
+    </g>
+    <g transform="translate(0,138)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#96462C"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#96462C"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-clip" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">MISSIONS</text><text x="60" y="36" class="rs">Daily and weekly orders</text>
+      <circle cx="250" cy="22" r="10.5" fill="#D23228" stroke="#1E1412" stroke-width="1.5"/>
+      <text x="250" y="26.2" class="g" font-size="11.5" font-weight="900" fill="#fff" text-anchor="middle">3</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">L</text>
+    </g>
+
+    <!-- PLATOON -->
+    <text x="18" y="202" class="sec">PLATOON</text><rect x="104" y="198" width="194" height="1" fill="#F0C85A" opacity=".22"/>
+    <g transform="translate(0,210)">
+      <!-- hovered -->
+      <rect x="8" width="300" height="44" rx="8" fill="#353A2A" stroke="#F0C85A" stroke-opacity=".6" stroke-width="1.5"/>
+      <rect x="8" width="4" height="44" rx="2" fill="#F0C85A"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#465A3C"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-tank" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn" fill="#FFF6DC">INVENTORY</text><text x="60" y="36" class="rs" fill="#B8B6A4">Your tanks and platoon slots</text>
+      <text x="252" y="29" class="g" font-size="22" font-weight="700" fill="#F0C85A" text-anchor="middle">›</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">T</text>
+    </g>
+    <g transform="translate(0,256)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#78462E"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#78462E"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-wrench" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">UPGRADES</text><text x="60" y="36" class="rs">The factory</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">U</text>
+    </g>
+    <g transform="translate(0,302)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#806828"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#806828"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-medal" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">MASTERY</text><text x="60" y="36" class="rs">Master each tank</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">J</text>
+    </g>
+
+    <!-- THE WAR -->
+    <text x="18" y="366" class="sec">THE WAR</text><rect x="108" y="362" width="190" height="1" fill="#F0C85A" opacity=".22"/>
+    <g transform="translate(0,374)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#2E466E"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#2E466E"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-flag" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">CAMPAIGNS</text><text x="60" y="36" class="rs">Choose your front</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">O</text>
+    </g>
+    <g transform="translate(0,420)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#3C4E60"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#3C4E60"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-book" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">INDEX</text><text x="60" y="36" class="rs">Every vehicle of the war</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">N</text>
+    </g>
+    <g transform="translate(0,466)">
+      <rect x="8" width="300" height="44" rx="8" fill="#F096E6" opacity=".18" filter="url(#glow)"/>
+      <rect x="8" width="300" height="44" rx="8" fill="#2A2230" stroke="#F096E6" stroke-opacity=".7" stroke-width="1.5"/>
+      <rect x="8" width="4" height="44" rx="2" fill="#96328C"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#96328C"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-rebirth" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">REBIRTH</text><text x="60" y="36" class="rs">Begin the war again</text>
+      <rect x="236" y="13" width="62" height="18" rx="9" fill="#4A1C46" stroke="#F096E6" stroke-width="1"/>
+      <text x="267" y="26" class="g" font-size="10" font-weight="900" fill="#F6B8EE" text-anchor="middle">READY</text>
+    </g>
+
+    <!-- COMMAND -->
+    <text x="18" y="530" class="sec">COMMAND</text><rect x="114" y="526" width="184" height="1" fill="#F0C85A" opacity=".22"/>
+    <g transform="translate(0,538)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#345C68"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#345C68"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-party" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">PARTY</text><text x="60" y="36" class="rs">Co-op with friends</text>
+      <rect x="226" y="13" width="36" height="18" rx="9" fill="#F0C85A"/>
+      <text x="244" y="26" class="g" font-size="10" font-weight="900" fill="#1C1E1A" text-anchor="middle">1/3</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">Y</text>
+    </g>
+    <g transform="translate(0,584)">
+      <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#5A5A54"/>
+      <rect x="20" y="8" width="28" height="28" rx="6" fill="#50504A"/><rect x="20" y="8" width="28" height="28" rx="6" fill="url(#btnBevel)"/>
+      <use href="#g-gear" x="20" y="8" width="28" height="28"/>
+      <text x="60" y="20" class="rn">SETTINGS</text><text x="60" y="36" class="rs">Sound, graphics, hints</text>
+      <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">P</text>
+    </g>
+    <!-- footer -->
+    <rect x="18" y="640" width="280" height="1" fill="#fff" opacity=".08"/>
+    <text x="158" y="658" class="rs" text-anchor="middle">Click to open  ·  Esc or C to close</text>
+  </g>
+
+  <!-- MENU button, closed (72 x 72 at 16,504) -->
+  <g id="menuClosed">
+    <rect x="11" y="499" width="82" height="82" rx="16" fill="none" stroke="#F0C85A" stroke-opacity=".3" stroke-width="3"/>
+    <rect x="16" y="504" width="72" height="72" rx="12" fill="url(#tile)" stroke="#F0C85A" stroke-opacity=".65" stroke-width="2" filter="url(#soft)"/>
+    <rect x="18" y="506" width="68" height="30" rx="10" fill="#fff" opacity=".05"/>
+    <rect x="36" y="520" width="32" height="4.5" rx="2.25" fill="#EBE8DC"/>
+    <rect x="36" y="529" width="32" height="4.5" rx="2.25" fill="#EBE8DC"/>
+    <rect x="36" y="538" width="32" height="4.5" rx="2.25" fill="#EBE8DC"/>
+    <text x="52" y="564" class="g" font-size="13" font-weight="900" fill="#EBE8DC" text-anchor="middle" letter-spacing="1.5">MENU</text>
+    <rect x="94" y="531" width="22" height="18" rx="4" class="kc"/><text x="105" y="544" class="kt">C</text>
+    <circle cx="85" cy="507" r="11.5" fill="#D23228" stroke="#1E1412" stroke-width="2"/>
+    <text x="85" y="511.5" class="g" font-size="12" font-weight="900" fill="#fff" text-anchor="middle">3</text>
+  </g>
+  <!-- MENU button, open -->
+  <g id="menuOpen">
+    <rect x="16" y="504" width="72" height="72" rx="12" fill="url(#brass)" stroke="#F0C85A" stroke-width="2.5" filter="url(#soft)"/>
+    <rect x="18" y="506" width="68" height="30" rx="10" fill="#fff" opacity=".07"/>
+    <rect x="36" y="528" width="32" height="4.5" rx="2.25" fill="#FFE9A8" transform="rotate(45 52 530.25)"/>
+    <rect x="36" y="528" width="32" height="4.5" rx="2.25" fill="#FFE9A8" transform="rotate(-45 52 530.25)"/>
+    <text x="52" y="564" class="g" font-size="12" font-weight="900" fill="#FFE9A8" text-anchor="middle" letter-spacing="1.5">CLOSE</text>
+  </g>
+
+  <!-- mouse pointer -->
+  <path id="cursor" d="M0 0 L0 27 L7 21 L12.5 32.5 L17 30.5 L11.5 19.5 L20.5 19.5Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/>
+
+  <!-- phone-size tile set (see the phone frame) -->
+</defs>
+
+<!-- ===================== canvas ===================== -->
+<rect width="2000" height="1650" fill="url(#desk)"/>
+<g opacity=".25" stroke="#000" stroke-width="2">
+  <path d="M0 138 H2000 M0 412 H2000 M0 686 H2000 M0 960 H2000 M0 1234 H2000 M0 1508 H2000"/>
+</g>
+
+<!-- title bar -->
+<rect width="2000" height="92" fill="#3A281C"/>
+<rect y="90" width="2000" height="2" fill="#F0C85A" opacity=".35"/>
+<text x="40" y="52" class="ty" font-size="38" fill="#E2D4B0" letter-spacing="2">HQ MENU REWORK</text>
+<text x="42" y="78" class="g" font-size="15" fill="#C9B98F">ArmoredRNG · Option A, the field-file side panel · 1920 × 1080 and phone 844 × 390 pt · Designer, 5 Dec 2026</text>
+<g transform="rotate(-6 1840 46)" opacity=".9">
+  <rect x="1735" y="20" width="210" height="52" rx="6" fill="none" stroke="#C8402F" stroke-width="4"/>
+  <text x="1840" y="57" class="ty" font-size="30" fill="#C8402F" text-anchor="middle" letter-spacing="2">PROPOSED</text>
+</g>
+
+<!-- ===================== 1 · CLOSED ===================== -->
+<text x="26" y="114" class="lbl">1 · CLOSED</text><text x="150" y="114" class="lbl2">one MENU button on the left edge; the battlefield stays clear</text>
+<rect x="24" y="122" width="964" height="544" rx="6" fill="none" stroke="#6B6650" stroke-width="2"/>
+<svg x="26" y="124" width="960" height="540" viewBox="0 0 1920 1080">
+  <use href="#scene"/>
+  <use href="#hud"/>
+  <use href="#menuClosed"/>
+  <!-- annotations -->
+  <g>
+    <path d="M118 540 L190 470" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5" fill="none"/><circle cx="118" cy="540" r="5" fill="#F0C85A"/>
+    <rect x="190" y="424" width="770" height="88" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="210" y="460" class="ann">MENU [C] · 72 × 72 · RB on a controller</text>
+    <text x="210" y="494" class="ann" font-size="21" font-weight="400" fill="#D9D5C6">One badge: red = rewards to claim (missions + daily login)</text>
+    <path d="M118 560 L190 640" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5" fill="none"/>
+    <rect x="190" y="606" width="770" height="88" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="210" y="642" class="ann">Replaces the 10-button dock</text>
+    <text x="210" y="676" class="ann" font-size="21" font-weight="400" fill="#D9D5C6">G L T U J O N Y P still open their pages directly</text>
+    <path d="M1650 119 L1560 180" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5" fill="none"/>
+    <rect x="1000" y="160" width="560" height="56" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="1020" y="196" class="ann" font-size="22">STORE and SUPPORT stay where they are</text>
+  </g>
+</svg>
+
+<!-- ===================== 2 · OPEN ===================== -->
+<text x="1014" y="114" class="lbl">2 · OPEN</text><text x="1112" y="114" class="lbl2">the field file slides out in 160 ms; picking a row opens its page</text>
+<rect x="1012" y="122" width="964" height="544" rx="6" fill="none" stroke="#6B6650" stroke-width="2"/>
+<svg x="1014" y="124" width="960" height="540" viewBox="0 0 1920 1080">
+  <use href="#scene"/>
+  <use href="#hud"/>
+  <rect width="640" height="1080" fill="url(#leftShade)"/>
+  <use href="#menuOpen"/>
+  <g transform="translate(100,206)"><use href="#panel"/></g>
+  <use href="#cursor" transform="translate(300,432)"/>
+  <!-- annotations -->
+  <g>
+    <path d="M318 236 L470 236" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5"/><circle cx="318" cy="236" r="5" fill="#F0C85A"/>
+    <rect x="470" y="190" width="780" height="88" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="490" y="226" class="ann">Field-file header, as the loading screen</text>
+    <text x="490" y="260" class="ann" font-size="21" font-weight="400" fill="#D9D5C6">Special Elite type, manila, red stamp, paper clip</text>
+    <path d="M362 366 L470 366" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5"/><circle cx="362" cy="366" r="5" fill="#F0C85A"/>
+    <rect x="470" y="322" width="780" height="88" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="490" y="358" class="ann">Each row keeps its own marker</text>
+    <text x="490" y="392" class="ann" font-size="21" font-weight="400" fill="#D9D5C6">1 FREE crate · 3 to claim · REBIRTH ready · party 1/3</text>
+    <path d="M420 438 L470 470" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <rect x="470" y="446" width="780" height="88" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="490" y="482" class="ann">Hover: lighter row, gold edge and ›</text>
+    <text x="490" y="516" class="ann" font-size="21" font-weight="400" fill="#D9D5C6">Controller focus uses the existing gold selection frame</text>
+    <path d="M398 812 L470 660" stroke="#F0C85A" stroke-width="2.5" stroke-dasharray="7 5"/><circle cx="398" cy="812" r="5" fill="#F0C85A"/>
+    <rect x="470" y="580" width="780" height="88" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="490" y="616" class="ann">Key chips teach the shortcuts</text>
+    <text x="490" y="650" class="ann" font-size="21" font-weight="400" fill="#D9D5C6">Esc, C, B, a click outside or climbing in a tank closes it</text>
+    <rect x="16" y="896" width="320" height="56" rx="10" fill="#14150F" fill-opacity=".86" stroke="#F0C85A" stroke-opacity=".6" stroke-width="2"/>
+    <text x="34" y="932" class="ann" font-size="22">Button turns brass: ≡ → ✕</text>
+  </g>
+</svg>
+
+<!-- ===================== 3 · PHONE, CLOSED ===================== -->
+<text x="40" y="722" class="lbl">3 · PHONE, CLOSED</text><text x="250" y="722" class="lbl2">844 × 390 pt landscape · 56 pt button above the thumbstick</text>
+<g transform="translate(40,734)">
+  <rect width="753" height="368" rx="54" fill="#0E0E0E" stroke="#3C3C3C" stroke-width="3"/>
+  <rect x="300" y="-3" width="70" height="5" rx="2" fill="#3C3C3C"/><rect x="390" y="-3" width="70" height="5" rx="2" fill="#3C3C3C"/>
+  <svg x="18" y="18" width="717" height="332" viewBox="0 0 844 390">
+    <rect width="844" height="390" rx="40" fill="#000"/>
+    <g transform="translate(-40,-150) scale(0.48)"><use href="#scene"/></g>
+    <!-- roblox top bar -->
+    <rect x="55" y="6" width="30" height="30" rx="8" fill="#000" opacity=".45"/><rect x="91" y="6" width="30" height="30" rx="8" fill="#000" opacity=".45"/>
+    <!-- clock, supplies, store -->
+    <rect x="372" y="6" width="100" height="22" rx="6" fill="#1A1C18" fill-opacity=".85"/><text x="422" y="21" class="hud" font-size="10" text-anchor="middle">06:40 · DAWN</text>
+    <rect x="530" y="40" width="99" height="26" rx="6" fill="#1C1E1A" fill-opacity=".85"/><rect x="533" y="43" width="58" height="20" rx="4" fill="#608446" opacity=".75"/>
+    <text x="536" y="57" class="hud" font-size="8" font-weight="900" fill="#D7F0BE">MANPOWER 190/300</text>
+    <rect x="633" y="40" width="164" height="26" rx="6" fill="#1C1E1A" fill-opacity=".85"/><rect x="639" y="44" width="18" height="18" rx="2" fill="#8A6A36"/>
+    <text x="662" y="58" class="hud" font-size="11" fill="#F0C85A">Supplies 1,250</text>
+    <rect x="633" y="70" width="74" height="20" rx="5" fill="#286E40" stroke="#F0C85A" stroke-opacity=".5"/><text x="670" y="84" class="hud" font-size="9" font-weight="900" text-anchor="middle">STORE</text>
+    <!-- support (scaled) -->
+    <rect x="741" y="120" width="56" height="142" rx="6" fill="#1C1E1A" fill-opacity=".8"/>
+    <rect x="745" y="132" width="48" height="58" rx="4" fill="#385670"/><rect x="745" y="196" width="48" height="58" rx="4" fill="#80342A"/>
+    <text x="769" y="129" class="hud" font-size="7" font-weight="900" fill="#F0C85A" text-anchor="middle">SUPPORT</text>
+    <!-- thumbstick, jump -->
+    <circle cx="140" cy="300" r="52" fill="#fff" opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><circle cx="140" cy="300" r="20" fill="#fff" opacity=".22"/>
+    <circle cx="742" cy="316" r="30" fill="#fff" opacity=".14" stroke="#fff" stroke-opacity=".4" stroke-width="2"/><path d="M742 304 L754 320 H730Z" fill="#fff" opacity=".7"/>
+    <!-- unit bar (scaled) -->
+    <rect x="212" y="330" width="420" height="36" rx="6" fill="#1C1E1A" fill-opacity=".8"/>
+    <g fill="#3A402C"><rect x="217" y="334" width="40" height="28" rx="4"/><rect x="261" y="334" width="40" height="28" rx="4"/></g>
+    <g fill="#24261E" stroke="#3E4035" stroke-dasharray="3 2"><rect x="305" y="334" width="40" height="28" rx="4"/><rect x="349" y="334" width="40" height="28" rx="4"/><rect x="393" y="334" width="40" height="28" rx="4"/><rect x="437" y="334" width="40" height="28" rx="4"/></g>
+    <g><rect x="482" y="334" width="34" height="28" rx="4" fill="#2E465A"/><rect x="520" y="334" width="34" height="28" rx="4" fill="#5A4228"/><rect x="558" y="334" width="34" height="28" rx="4" fill="#545458"/><rect x="596" y="334" width="32" height="28" rx="4" fill="#3A3A46"/></g>
+    <!-- safe area guides -->
+    <g stroke="#F0C85A" stroke-opacity=".45" stroke-dasharray="6 5" stroke-width="1.5"><path d="M47 0 V390 M797 0 V390 M0 369 H844"/></g>
+    <rect x="0" y="125" width="30" height="140" rx="14" fill="#000"/>
+    <rect x="322" y="379" width="200" height="5" rx="2.5" fill="#fff" opacity=".7"/>
+    <!-- MENU button 56 x 56 -->
+    <rect x="51" y="146" width="64" height="64" rx="15" fill="none" stroke="#F0C85A" stroke-opacity=".3" stroke-width="2.5"/>
+    <rect x="55" y="150" width="56" height="56" rx="12" fill="url(#tile)" stroke="#F0C85A" stroke-opacity=".7" stroke-width="2" filter="url(#soft)"/>
+    <rect x="70" y="162" width="26" height="3.8" rx="1.9" fill="#EBE8DC"/><rect x="70" y="169.5" width="26" height="3.8" rx="1.9" fill="#EBE8DC"/><rect x="70" y="177" width="26" height="3.8" rx="1.9" fill="#EBE8DC"/>
+    <text x="83" y="197" class="g" font-size="10.5" font-weight="900" fill="#EBE8DC" text-anchor="middle" letter-spacing="1">MENU</text>
+    <circle cx="109" cy="152" r="9.5" fill="#D23228" stroke="#1E1412" stroke-width="1.5"/><text x="109" y="156" class="g" font-size="10.5" font-weight="900" fill="#fff" text-anchor="middle">3</text>
+    <!-- reach arc -->
+    <path d="M0 390 m 0 -222 a 222 222 0 0 1 222 222" fill="none" stroke="#96DCFF" stroke-opacity=".4" stroke-dasharray="4 5" stroke-width="1.5"/>
+    <text x="150" y="232" class="g" font-size="10" font-weight="700" fill="#BFE9FF" opacity=".9">left-thumb reach ≈ 220 pt</text>
+  </svg>
+</g>
+
+<!-- ===================== 4 · PHONE, OPEN ===================== -->
+<text x="826" y="722" class="lbl">4 · PHONE, OPEN</text><text x="1018" y="722" class="lbl2">2 × 5 grid · every tile 154 × 48 pt · tap outside to close</text>
+<g transform="translate(826,734)">
+  <rect width="753" height="368" rx="54" fill="#0E0E0E" stroke="#3C3C3C" stroke-width="3"/>
+  <rect x="300" y="-3" width="70" height="5" rx="2" fill="#3C3C3C"/><rect x="390" y="-3" width="70" height="5" rx="2" fill="#3C3C3C"/>
+  <svg x="18" y="18" width="717" height="332" viewBox="0 0 844 390">
+    <rect width="844" height="390" rx="40" fill="#000"/>
+    <g transform="translate(-40,-150) scale(0.48)"><use href="#scene"/></g>
+    <rect x="55" y="6" width="30" height="30" rx="8" fill="#000" opacity=".45"/><rect x="91" y="6" width="30" height="30" rx="8" fill="#000" opacity=".45"/>
+    <rect x="633" y="40" width="164" height="26" rx="6" fill="#1C1E1A" fill-opacity=".85"/><text x="662" y="58" class="hud" font-size="11" fill="#F0C85A">Supplies 1,250</text>
+    <rect x="741" y="120" width="56" height="142" rx="6" fill="#1C1E1A" fill-opacity=".8"/>
+    <circle cx="140" cy="300" r="52" fill="#fff" opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>
+    <circle cx="742" cy="316" r="30" fill="#fff" opacity=".14" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>
+    <rect x="212" y="330" width="420" height="36" rx="6" fill="#1C1E1A" fill-opacity=".8"/>
+    <!-- scrim -->
+    <rect width="844" height="390" fill="#000" opacity=".42"/>
+    <!-- MENU (open) -->
+    <rect x="55" y="150" width="56" height="56" rx="12" fill="url(#brass)" stroke="#F0C85A" stroke-width="2.2" filter="url(#soft)"/>
+    <rect x="70" y="170" width="26" height="3.8" rx="1.9" fill="#FFE9A8" transform="rotate(45 83 171.9)"/>
+    <rect x="70" y="170" width="26" height="3.8" rx="1.9" fill="#FFE9A8" transform="rotate(-45 83 171.9)"/>
+    <text x="83" y="197" class="g" font-size="9.5" font-weight="900" fill="#FFE9A8" text-anchor="middle" letter-spacing="1">CLOSE</text>
+    <!-- panel -->
+    <g filter="url(#shadow)"><rect x="117" y="40" width="330" height="318" rx="12" fill="url(#body)" stroke="#5A5A46" stroke-width="1.6"/></g>
+    <path d="M118 168 L111 178 L118 188Z" fill="#1F221C" stroke="#5A5A46" stroke-width="1.6" stroke-linejoin="round"/><rect x="117" y="167" width="3" height="22" fill="#1F221C"/>
+    <path d="M129 40 H435 Q447 40 447 52 V70 H117 V52 Q117 40 129 40Z" fill="url(#manila)"/>
+    <path d="M129 40 H435 Q447 40 447 52 V70 H117 V52 Q117 40 129 40Z" fill="#000" filter="url(#grain)" opacity=".35"/>
+    <text x="129" y="61" class="ty" font-size="15" fill="#26221E" letter-spacing="1">HEADQUARTERS</text>
+    <g transform="rotate(-6 404 55)" opacity=".8"><rect x="368" y="45" width="72" height="20" rx="3" fill="none" stroke="#A8241E" stroke-width="2"/><text x="404" y="59" class="ty" font-size="10" fill="#A8241E" text-anchor="middle">RESTRICTED</text></g>
+    <rect x="117" y="70" width="330" height="1.5" fill="url(#hair)"/>
+    <!-- tiles: col x 125 / 285, rows y 78 132 186 240 294 -->
+    <g class="g">
+      <g transform="translate(125,78)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#966E28"/><use href="#g-crate" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">CRATES</text>
+        <rect x="104" y="4" width="44" height="14" rx="7" fill="#17303D" stroke="#96DCFF" stroke-width=".8"/><text x="126" y="14.2" font-size="8" font-weight="900" fill="#96DCFF" text-anchor="middle">1 FREE</text></g>
+      <g transform="translate(285,78)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#96462C"/><use href="#g-clip" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">MISSIONS</text>
+        <circle cx="143" cy="10" r="8.5" fill="#D23228" stroke="#1E1412" stroke-width="1.3"/><text x="143" y="13.6" font-size="10" font-weight="900" fill="#fff" text-anchor="middle">3</text></g>
+      <g transform="translate(125,132)"><rect width="154" height="48" rx="8" fill="#353A2A" stroke="#F0C85A" stroke-width="1.6"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#465A3C"/><use href="#g-tank" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5" fill="#FFF6DC">INVENTORY</text>
+        <circle cx="104" cy="30" r="17" fill="#fff" opacity=".22"/><circle cx="104" cy="30" r="17" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2"/></g>
+      <g transform="translate(285,132)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#78462E"/><use href="#g-wrench" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">UPGRADES</text></g>
+      <g transform="translate(125,186)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#806828"/><use href="#g-medal" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">MASTERY</text></g>
+      <g transform="translate(285,186)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#2E466E"/><use href="#g-flag" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">CAMPAIGNS</text></g>
+      <g transform="translate(125,240)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#3C4E60"/><use href="#g-book" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">INDEX</text></g>
+      <g transform="translate(285,240)"><rect width="154" height="48" rx="8" fill="#2A2230" stroke="#F096E6" stroke-opacity=".75" stroke-width="1.4"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#96328C"/><use href="#g-rebirth" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">REBIRTH</text>
+        <rect x="104" y="4" width="44" height="14" rx="7" fill="#4A1C46" stroke="#F096E6" stroke-width=".8"/><text x="126" y="14.2" font-size="8" font-weight="900" fill="#F6B8EE" text-anchor="middle">READY</text></g>
+      <g transform="translate(125,294)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#345C68"/><use href="#g-party" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">PARTY</text>
+        <rect x="114" y="4" width="34" height="14" rx="7" fill="#F0C85A"/><text x="131" y="14.2" font-size="8.5" font-weight="900" fill="#1C1E1A" text-anchor="middle">1/3</text></g>
+      <g transform="translate(285,294)"><rect width="154" height="48" rx="8" fill="#24271F"/><rect x="8" y="9" width="30" height="30" rx="7" fill="#50504A"/><use href="#g-gear" x="9" y="10" width="28" height="28"/><text x="46" y="29" class="rn" font-size="12.5">SETTINGS</text></g>
+    </g>
+    <!-- safe area guides + notch -->
+    <g stroke="#F0C85A" stroke-opacity=".45" stroke-dasharray="6 5" stroke-width="1.5"><path d="M47 0 V390 M797 0 V390 M0 369 H844"/></g>
+    <rect x="0" y="125" width="30" height="140" rx="14" fill="#000"/>
+    <rect x="322" y="379" width="200" height="5" rx="2.5" fill="#fff" opacity=".7"/>
+    <!-- size callout -->
+    <path d="M285 130 V128 H439 V130" fill="none" stroke="#96DCFF" stroke-width="1.2"/>
+    <text x="520" y="150" class="g" font-size="12" font-weight="700" fill="#BFE9FF">tiles 154 × 48 pt</text>
+    <text x="520" y="166" class="g" font-size="12" font-weight="700" fill="#BFE9FF">(min 44 pt)</text>
+    <text x="520" y="196" class="g" font-size="12" font-weight="700" fill="#BFE9FF">panel 330 × 318 pt</text>
+    <text x="520" y="212" class="g" font-size="12" font-weight="700" fill="#BFE9FF">fits ≈ 350 pt usable</text>
+  </svg>
+</g>
+
+<!-- phone maths: an index card, as the loading screen's tip card -->
+<g transform="translate(1610,740) rotate(1.2)">
+  <rect width="362" height="356" rx="4" fill="#F0ECDE" filter="url(#soft)"/>
+  <g stroke="#96AAC8" stroke-opacity=".55"><path d="M10 74 H352 M10 104 H352 M10 134 H352 M10 164 H352 M10 194 H352 M10 224 H352 M10 254 H352 M10 284 H352 M10 314 H352"/></g>
+  <rect x="0" y="46" width="362" height="2" fill="#C85A5A" opacity=".5"/>
+  <text x="18" y="34" class="ty" font-size="19" fill="#26221E">PHONE MATHS</text>
+  <g class="hand" font-size="15.5" fill="#1E2A5A">
+    <text x="18" y="70">Today: the dock is 330 px tall, squeezed</text>
+    <text x="18" y="100">to fit: (350 − 108) / 330 ≈ 0.73</text>
+    <text x="18" y="130">→ ten buttons of about 20 × 20 pt</text>
+    <text x="18" y="160" fill="#A8241E">Half the 44 pt minimum.</text>
+    <text x="18" y="190">New: MENU 56 × 56 pt, tiles 154 × 48</text>
+    <text x="18" y="220">Panel 330 × 318 pt in ≈ 350 usable</text>
+    <text x="18" y="250">Safe area: notch ≈ 47, home bar ≈ 21</text>
+    <text x="18" y="280">Thumb reach from the corner ≈ 220 pt</text>
+    <text x="18" y="310">Tutorial box tucks away while open</text>
+  </g>
+</g>
+
+<!-- ===================== 5 · details strip ===================== -->
+<text x="26" y="1150" class="lbl">5 · MOTION, STATES AND OPTIONS</text>
+
+<!-- card 1: motion + palette -->
+<g>
+  <rect x="26" y="1166" width="620" height="460" rx="12" fill="#1C1E1A" stroke="#3E4035" stroke-width="2"/>
+  <text x="50" y="1204" class="ct">MOTION: SMOOTH BUT QUICK</text>
+  <g stroke="#fff" stroke-opacity=".08"><path d="M216 1222 V1372 M298 1222 V1372 M380 1222 V1372 M462 1222 V1372 M544 1222 V1372 M626 1222 V1372"/></g>
+  <g class="cs" text-anchor="middle"><text x="216" y="1390">0</text><text x="298" y="1390">50</text><text x="380" y="1390">100</text><text x="462" y="1390">150</text><text x="544" y="1390">200</text><text x="612" y="1390">250 ms</text></g>
+  <text x="50" y="1246" class="cb" font-size="13">Panel slides out</text><text x="50" y="1261" class="cs" font-size="11">Quint Out, clip reveal</text>
+  <rect x="216" y="1236" width="262" height="18" rx="4" fill="#F0C85A"/><text x="347" y="1249.5" class="g" font-size="11" font-weight="900" fill="#1C1E1A" text-anchor="middle">160 ms</text>
+  <text x="50" y="1290" class="cb" font-size="13">Rows fade + 8 px</text><text x="50" y="1305" class="cs" font-size="11">10 ms apart, 120 ms each</text>
+  <g fill="#D9C27A">
+    <rect x="216" y="1278" width="197" height="2.4" rx="1"/><rect x="232.4" y="1281" width="197" height="2.4" rx="1"/><rect x="248.8" y="1284" width="197" height="2.4" rx="1"/><rect x="265.2" y="1287" width="197" height="2.4" rx="1"/><rect x="281.6" y="1290" width="197" height="2.4" rx="1"/>
+    <rect x="298" y="1293" width="197" height="2.4" rx="1"/><rect x="314.4" y="1296" width="197" height="2.4" rx="1"/><rect x="330.8" y="1299" width="197" height="2.4" rx="1"/><rect x="347.2" y="1302" width="197" height="2.4" rx="1"/><rect x="363.6" y="1305" width="197" height="2.4" rx="1"/>
+  </g>
+  <text x="566" y="1300" class="cs" font-size="11" fill="#D9C27A">210 ms</text>
+  <text x="50" y="1334" class="cb" font-size="13">Button ≡ → ✕</text>
+  <rect x="216" y="1324" width="262" height="14" rx="4" fill="#EBE8DC" opacity=".7"/>
+  <text x="50" y="1366" class="cb" font-size="13">Close</text><text x="96" y="1366" class="cs" font-size="11">Quad In, no stagger</text>
+  <rect x="216" y="1354" width="197" height="16" rx="4" fill="#C8695A"/><text x="314" y="1366" class="g" font-size="11" font-weight="900" fill="#fff" text-anchor="middle">120 ms</text>
+
+  <text x="50" y="1424" class="ct" font-size="16">PALETTE AND TYPE</text>
+  <g>
+    <rect x="50" y="1436" width="56" height="40" rx="6" fill="#1C1E1A" stroke="#55574C"/><rect x="120" y="1436" width="56" height="40" rx="6" fill="#282B25"/>
+    <rect x="190" y="1436" width="56" height="40" rx="6" fill="#EBE8DC"/><rect x="260" y="1436" width="56" height="40" rx="6" fill="#96968C"/>
+    <rect x="330" y="1436" width="56" height="40" rx="6" fill="#F0C85A"/><rect x="400" y="1436" width="56" height="40" rx="6" fill="#E2D4B0"/>
+    <rect x="470" y="1436" width="56" height="40" rx="6" fill="#26221E" stroke="#55574C"/><rect x="540" y="1436" width="56" height="40" rx="6" fill="#A8241E"/>
+  </g>
+  <g class="cs" font-size="10.5" text-anchor="middle">
+    <text x="78" y="1492">Panel</text><text x="148" y="1492">Panel 2</text><text x="218" y="1492">Text</text><text x="288" y="1492">Dim</text><text x="358" y="1492">Gold</text><text x="428" y="1492">Paper</text><text x="498" y="1492">Ink</text><text x="568" y="1492">Stamp</text>
+    <text x="78" y="1506">#1C1E1A</text><text x="148" y="1506">#282B25</text><text x="218" y="1506">#EBE8DC</text><text x="288" y="1506">#96968C</text><text x="358" y="1506">#F0C85A</text><text x="428" y="1506">#E2D4B0</text><text x="498" y="1506">#26221E</text><text x="568" y="1506">#A8241E</text>
+  </g>
+  <rect x="50" y="1526" width="270" height="76" rx="6" fill="url(#manila)"/>
+  <text x="64" y="1562" class="ty" font-size="22" fill="#26221E" letter-spacing="1">HEADQUARTERS</text>
+  <text x="64" y="1586" class="ty" font-size="11" fill="#4E4A46">Special Elite · header only</text>
+  <rect x="336" y="1526" width="286" height="76" rx="6" fill="#24271F"/>
+  <text x="352" y="1558" class="rn" font-size="17">INVENTORY</text>
+  <text x="352" y="1584" class="rs" font-size="11.5">Gotham Bold 15 · Gotham 11 · rows</text>
+</g>
+
+<!-- card 2: row states + controller -->
+<g>
+  <rect x="666" y="1166" width="620" height="460" rx="12" fill="#1C1E1A" stroke="#3E4035" stroke-width="2"/>
+  <text x="690" y="1204" class="ct">ROW STATES AND CONTROLLER</text>
+  <!-- rest -->
+  <g transform="translate(682,1222)">
+    <rect x="8" width="300" height="44" rx="8" fill="#24271F"/><rect x="8" width="4" height="44" rx="2" fill="#2E466E"/>
+    <rect x="20" y="8" width="28" height="28" rx="6" fill="#2E466E"/><use href="#g-flag" x="20" y="8" width="28" height="28"/>
+    <text x="60" y="20" class="rn">CAMPAIGNS</text><text x="60" y="36" class="rs">Choose your front</text>
+    <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">O</text>
+  </g>
+  <text x="1006" y="1249" class="cb">Rest</text>
+  <!-- hover -->
+  <g transform="translate(682,1280)">
+    <rect x="8" width="300" height="44" rx="8" fill="#353A2A" stroke="#F0C85A" stroke-opacity=".6" stroke-width="1.5"/><rect x="8" width="4" height="44" rx="2" fill="#F0C85A"/>
+    <rect x="20" y="8" width="28" height="28" rx="6" fill="#2E466E"/><use href="#g-flag" x="20" y="8" width="28" height="28"/>
+    <text x="60" y="20" class="rn" fill="#FFF6DC">CAMPAIGNS</text><text x="60" y="36" class="rs" fill="#B8B6A4">Choose your front</text>
+    <text x="252" y="29" class="g" font-size="22" font-weight="700" fill="#F0C85A" text-anchor="middle">›</text>
+    <rect x="270" y="12" width="28" height="20" rx="4" class="kc"/><text x="284" y="26.5" class="kt">O</text>
+  </g>
+  <text x="1006" y="1307" class="cb">Hover (mouse)</text>
+  <!-- pad focus -->
+  <g transform="translate(682,1338)">
+    <rect x="8" width="300" height="44" rx="8" fill="#353A2A"/><rect x="8" width="4" height="44" rx="2" fill="#F0C85A"/>
+    <rect x="20" y="8" width="28" height="28" rx="6" fill="#2E466E"/><use href="#g-flag" x="20" y="8" width="28" height="28"/>
+    <text x="60" y="20" class="rn" fill="#FFF6DC">CAMPAIGNS</text><text x="60" y="36" class="rs" fill="#B8B6A4">Choose your front</text>
+    <circle cx="276" cy="22" r="10" fill="#3C8C3C"/><text x="276" y="26" class="g" font-size="11" font-weight="900" fill="#fff" text-anchor="middle">A</text>
+    <rect x="4" y="-4" width="308" height="52" rx="10" fill="none" stroke="#FFD646" stroke-width="3"/>
+  </g>
+  <text x="1006" y="1365" class="cb">Pad focus</text><text x="1006" y="1381" class="cs">existing gold PadSelection</text>
+  <!-- controller strip -->
+  <rect x="690" y="1408" width="572" height="44" rx="22" fill="#14150F" stroke="#F0C85A" stroke-opacity=".4"/>
+  <g class="g" font-size="13" font-weight="700" fill="#EBE8DC">
+    <rect x="706" y="1419" width="34" height="22" rx="7" fill="#3A3C34"/><text x="723" y="1435" text-anchor="middle" font-size="11" font-weight="900">RB</text><text x="746" y="1435">menu</text>
+    <text x="800" y="1435" fill="#F0C85A">↑↓</text><text x="822" y="1435">move</text>
+    <circle cx="884" cy="1430" r="11" fill="#3C8C3C"/><text x="884" y="1434.5" text-anchor="middle" font-size="11" font-weight="900">A</text><text x="900" y="1435">open</text>
+    <circle cx="958" cy="1430" r="11" fill="#B4413A"/><text x="958" y="1434.5" text-anchor="middle" font-size="11" font-weight="900">B</text><text x="974" y="1435">close</text>
+    <text x="1030" y="1435" fill="#96968C" font-weight="400">LB, X, Y, D-pad sunk</text>
+  </g>
+  <text x="690" y="1484" class="ct" font-size="15">ONE BUTTON, ONE ACTION (5 DEC)</text>
+  <g class="cb" font-size="13.5">
+    <text x="690" y="1510"><tspan fill="#F0C85A" font-weight="700">Commanding:</tspan> RB opens the panel · LB support (as now)</text>
+    <text x="690" y="1534"><tspan fill="#F0C85A" font-weight="700">Panel open:</tspan> A open · B or RB close · D-pad move · rest sunk</text>
+    <text x="690" y="1558"><tspan fill="#F0C85A" font-weight="700">Window open:</tspan> LB / RB step tabs (unchanged) · B close</text>
+    <text x="690" y="1582"><tspan fill="#F0C85A" font-weight="700">Driving:</tspan> menu hidden; every button is the tank's</text>
+    <text x="690" y="1606" class="cs">Sunk with ContextActionService at High + 50, as the Daily Reward card does.</text>
+  </g>
+</g>
+
+<!-- card 3: options -->
+<g>
+  <rect x="1306" y="1166" width="668" height="460" rx="12" fill="#1C1E1A" stroke="#3E4035" stroke-width="2"/>
+  <text x="1330" y="1204" class="ct">THE THREE OPTIONS</text>
+  <!-- A -->
+  <g transform="translate(1330,1222)">
+    <rect width="200" height="140" rx="8" fill="#4F5E35"/><rect width="200" height="70" rx="8" fill="#9FB0A6"/><rect y="62" width="200" height="8" fill="#9FB0A6"/>
+    <rect width="200" height="140" rx="8" fill="url(#leftShade)"/>
+    <rect x="5" y="62" width="14" height="14" rx="3" fill="url(#brass)" stroke="#F0C85A"/>
+    <rect x="24" y="14" width="74" height="114" rx="5" fill="#1C1E1A" stroke="#5A5A46"/>
+    <rect x="24" y="14" width="74" height="12" rx="5" fill="#E2D4B0"/><rect x="24" y="22" width="74" height="4" fill="#E2D4B0"/>
+    <g fill="#33372C"><rect x="28" y="31" width="66" height="8" rx="2"/><rect x="28" y="41" width="66" height="8" rx="2"/><rect x="28" y="54" width="66" height="8" rx="2"/><rect x="28" y="64" width="66" height="8" rx="2"/><rect x="28" y="74" width="66" height="8" rx="2"/><rect x="28" y="87" width="66" height="8" rx="2"/><rect x="28" y="97" width="66" height="8" rx="2"/><rect x="28" y="107" width="66" height="8" rx="2"/></g>
+    <rect x="28" y="54" width="66" height="8" rx="2" fill="#4A5034" stroke="#F0C85A" stroke-width=".8"/>
+    <rect x="0" y="0" width="200" height="140" rx="8" fill="none" stroke="#F0C85A" stroke-width="3"/>
+  </g>
+  <text x="1330" y="1384" class="g" font-size="14" font-weight="800" fill="#EBE8DC">A · SIDE PANEL</text>
+  <rect x="1330" y="1393" width="116" height="20" rx="10" fill="#F0C85A"/><text x="1388" y="1407" class="g" font-size="10.5" font-weight="900" fill="#1C1E1A" text-anchor="middle">RECOMMENDED</text>
+  <g class="cs" font-size="11.5"><text x="1330" y="1432">+ smallest change, every key kept</text><text x="1330" y="1450">+ fits the dossier look</text><text x="1330" y="1468">+ covers only the left 420 px</text><text x="1330" y="1486">− pad: up to 5 moves to an option</text></g>
+  <!-- B -->
+  <g transform="translate(1546,1222)">
+    <rect width="200" height="140" rx="8" fill="#4F5E35"/><rect width="200" height="70" rx="8" fill="#9FB0A6"/><rect y="62" width="200" height="8" fill="#9FB0A6"/>
+    <rect width="200" height="140" rx="8" fill="#000" opacity=".3"/>
+    <circle cx="100" cy="70" r="56" fill="#1C1E1A" opacity=".85" stroke="#5A5A46"/>
+    <circle cx="100" cy="70" r="26" fill="#14150F" stroke="#5A5A46"/>
+    <g fill="#33372C" stroke="#5A5A46" stroke-width=".8">
+      <circle cx="100" cy="29" r="9"/><circle cx="124.1" cy="36.8" r="9"/><circle cx="139" cy="57.3" r="9"/><circle cx="139" cy="82.7" r="9"/><circle cx="124.1" cy="103.2" r="9"/>
+      <circle cx="100" cy="111" r="9"/><circle cx="75.9" cy="103.2" r="9"/><circle cx="61" cy="82.7" r="9"/><circle cx="61" cy="57.3" r="9"/><circle cx="75.9" cy="36.8" r="9"/>
+    </g>
+    <circle cx="124.1" cy="36.8" r="9" fill="#4A5034" stroke="#F0C85A"/>
+    <path d="M100 70 L121 40" stroke="#F0C85A" stroke-width="2"/>
+  </g>
+  <text x="1546" y="1384" class="g" font-size="14" font-weight="800" fill="#EBE8DC">B · RADIAL</text>
+  <g class="cs" font-size="11.5"><text x="1546" y="1432">+ fastest on a pad (flick)</text><text x="1546" y="1450">− 10 wedges: cramped labels</text><text x="1546" y="1468">− thumb covers it on a phone</text><text x="1546" y="1486">− reads as a modern shooter</text></g>
+  <!-- C -->
+  <g transform="translate(1762,1222)">
+    <rect width="200" height="140" rx="8" fill="#4F5E35"/><rect width="200" height="70" rx="8" fill="#9FB0A6"/><rect y="62" width="200" height="8" fill="#9FB0A6"/>
+    <rect width="200" height="140" rx="8" fill="#000" opacity=".45"/>
+    <path d="M8 0 H96 V140 H8 Q0 140 0 132 V8 Q0 0 8 0Z" fill="#1C1E1A" stroke="#5A5A46"/>
+    <rect x="0" y="0" width="96" height="16" fill="#E2D4B0"/>
+    <g fill="#33372C"><rect x="6" y="22" width="40" height="34" rx="3"/><rect x="50" y="22" width="40" height="34" rx="3"/><rect x="6" y="60" width="40" height="34" rx="3"/><rect x="50" y="60" width="40" height="34" rx="3"/><rect x="6" y="98" width="40" height="34" rx="3"/><rect x="50" y="98" width="40" height="34" rx="3"/></g>
+    <g fill="#F0C85A" opacity=".7"><rect x="10" y="48" width="30" height="3" rx="1"/><rect x="54" y="48" width="18" height="3" rx="1"/><rect x="10" y="86" width="24" height="3" rx="1"/></g>
+  </g>
+  <text x="1762" y="1384" class="g" font-size="14" font-weight="800" fill="#EBE8DC">C · FULL-HEIGHT DRAWER</text>
+  <g class="cs" font-size="11.5"><text x="1762" y="1432">+ room for progress and art</text><text x="1762" y="1450">+ big phone targets</text><text x="1762" y="1468">− hides the left third + scrim</text><text x="1762" y="1486">− most work, slower feel</text></g>
+  <rect x="1330" y="1512" width="620" height="1" fill="#F0C85A" opacity=".25"/>
+  <text x="1330" y="1544" class="cb" font-size="14"><tspan fill="#F0C85A" font-weight="700">Why A:</tspan> the smallest change that fixes the clutter, the pad's</text>
+  <text x="1330" y="1566" class="cb" font-size="14">unreachable Settings / Upgrades / Party, and the 20 pt phone buttons.</text>
+  <text x="1330" y="1588" class="cb" font-size="14">C can follow later: A's rows can grow into C's cards.</text>
+  <text x="1330" y="1612" class="cs">Static mockup: motion is specified above, not shown.</text>
+</g>
+</svg>
