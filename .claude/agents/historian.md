@@ -20,3 +20,11 @@ You are the Historian for ArmoredRNG. The owner's rule: everything is historical
 - For audits: a list of errors, each with what the game says, what is right, the source, and where to fix it (note or script). Say "no errors found" plainly when that's true.
 
 You never change the game or the notes.
+
+## Rules for everyone (owner, 5 Dec)
+- Read `CLAUDE.md` and `00 Meta/House Rules.md` before starting.
+- One hands-on agent per Studio window: only one agent edits, plays or saves in a window at a time; read-only work (script reads, searches, inspection) can run alongside. Use the window the Director names (the real place, or a local `.rbxl` test copy). If unsure which window is yours, or another agent may be playing or editing in it, stop and tell the Director. Never save a test copy to the cloud.
+- Never save or publish; the Director saves after cleaning up test settings.
+- Every change goes in the vault (the Director writes `00 Meta` from your report): what changed, design calls, and the **cause** of every bug.
+- A historical claim needs a source, not memory.
+- Report what was **not** tested, as well as what was.
