@@ -6,6 +6,11 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-04: heavy fighters come as one squadron of a big escort, and fly boom and zoom
+- **Call:** an escort of three or more squadrons (the air raids, both sides) has one squadron of the nation's heavy fighter for that year, if it had one. Heavy fighters never try to turn with single-seaters: one fast pass, then away; jumped, they dive.
+- **Why:** owner (4 Dec) said yes to wiring them in; until then the heavy-fighter table was never used. Historically the Zerstoerer and heavy fighters flew with or against the big raids and were lost when they tried to dogfight (the Bf 110 in 1940).
+- **Notes:** [[Air War and Fighters]].
+
 ## 2026-12-04: camouflage is laid out per aircraft, traced from a profile where one exists
 - **Call:** each aircraft's camouflage is a set of polygons in plan and side view, not a generic formula. Where a period colour profile of a unit aircraft is available it is traced (Beaufighter: 252 Squadron, T4767); otherwise the pattern is laid out in the style of the period photos (MiG-3, Pe-3, Potez 631), since factory patterns varied aircraft to aircraft.
 - **Why:** owner (4 Dec) agreed the procedural camouflage was the second-biggest giveaway after the clean skins.

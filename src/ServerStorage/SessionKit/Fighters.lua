@@ -18,6 +18,8 @@ local AirWar = require(script.Parent.AirWar)
 local S = require(game.ReplicatedStorage.Squads.Support)
 local F = {}
 local live = {}
+-- (counters for tuning: bursts fired, bursts that hit, kills by fighters, reversals, scissors, overshoots)
+F.Stats = { Bursts = 0, Hits = 0, Kills = 0, Reversals = 0, Scissors = 0, Overshoots = 0, Escapes = 0 }
 local radio       -- (below: the camp radio's calls)
 F.Live = live
 
@@ -107,6 +109,11 @@ local REAL = {
 	Bf110 = { V = 595, T = 24, C = 13.1, D = 1.1, R = 0.7 },  Me410 = { V = 624, T = 26, C = 11, D = 1.2, R = 0.7 },
 	Ki45 = { V = 570, T = 24, C = 19.5, D = 1.0, R = 0.75 },  Ki102 = { V = 580, T = 24, C = 16, D = 1.05, R = 0.75 },
 	Mosquito = { V = 583, T = 29.2, C = 14, D = 1.15, R = 0.8 },
+	-- (Dec 2026) MiG-3: 640 km/h only up at 7 km - slow and heavy on the controls low down, where the war was;
+	-- Pe-3, Beaufighter, Potez 631: the twin-engined heavy fighters; Ki-44-II: the Army's fast-climbing interceptor
+	MiG3 = { V = 560, T = 21, C = 13, D = 1.15, R = 0.85 },  Pe3 = { V = 530, T = 26, C = 9.5, D = 1.1, R = 0.7 },
+	Beaufighter = { V = 515, T = 27, C = 8.5, D = 1.2, R = 0.65 },  Potez63 = { V = 440, T = 24, C = 10, D = 0.9, R = 0.75 },
+	Ki44 = { V = 605, T = 20, C = 19, D = 1.2, R = 1.0 },
 }
 -- the Bf 109 by year: the E (1940) was slower and climbed worse than the F and G
 local REAL_BY_YEAR = { Bf109 = { [1940] = { V = 560, T = 19, C = 15, D = 1.05, R = 0.95 }, [1942] = { V = 635, T = 19, C = 20, D = 1.1, R = 0.9 } } }
@@ -167,6 +174,8 @@ function F.Launch(side, n, dur, fac, opts)
 		pl = AirWar.Add({ Id = id, Total = dur + 60, HP = arms.HP or 160, Name = AirWar.Names[kind] or "fighter", Side = side, Size = 4.5 })
 		pl.Fighter = true
 		pl.Kind = kind
+		-- (a heavy fighter: the nation's twin-engined Zerstoerer of that year, see S.HeavyFighters)
+		pl.Heavy = (opts.Heavy and kind == S.HeavyFor(fac, ZoneMap.Def and ZoneMap.Def.Year)) or nil
 		-- an INTERCEPTOR: scrambled to climb at the raid and kill what's bombing - not to dogfight
 		pl.Interceptor = k >= firstInt and k <= firstInt + nInt - 1 or nil
 		pl.Fac = fac
@@ -248,6 +257,10 @@ local function doctrineOf(pl)
 	if pl.Kind == "Fw190" or pl.Kind == "Fw190D" then esc = { "SplitS", "Break", "SplitS" } end
 	if pl.Kind == "Bf109" then esc = { "Spiral", "SplitS", "Break" } end
 	if pl.Kind == "Me262" then esc = { "Dive", "Dive", "SplitS" }; style = "Energy" end
+	-- a heavy fighter (Bf 110, Pe-3, Beaufighter, Potez 631, Ki-45...) never tries to turn with a single-seater: one
+	-- fast pass with everything in the nose, then away; jumped, it dives for it (the Bf 110s' defensive circle
+	-- and the Beaufighter's 'dive and run' were the same lesson)
+	if pl.Heavy then esc = { "Dive", "Break", "Dive" }; style = "Energy" end
 	return style, esc, key
 end
 radio = function(event, pl, extra)
@@ -366,9 +379,23 @@ local function startEscape(pl, threat, now)
 	if m == "SplitS" and agl < DECK + 110 then m = "Break" end
 	if m == "Spiral" and (pl.Climb or 1) < (threat.Climb or 1) * 0.95 and not pl.Ace then m = "Break" end
 	if m == "Weave" and not (pl.Mate and not pl.Mate.Dead and (pl.Mate.SP - pl.SP).Magnitude < 500) then m = "Break" end
+	-- the scissors: he's close behind and barely closing - turn into him, then reverse, and reverse again, each
+	-- time slowing down, until he flies out in front (the better roller, or a turn fighter, takes it on)
+	do
+		local rel = threat.SP - pl.SP
+		local closing = rel.Magnitude > 1 and -(threat.SV - pl.SV):Dot(rel.Unit) or 0
+		local style = doctrineOf(pl)
+		if rel.Magnitude < 170 and closing < 45 and m ~= "Weave" and (style == "Turn" or (pl.Roll or 1) >= (threat.Roll or 1) * 0.95)
+			and math.random() < (pl.Ace and 0.9 or 0.6) then
+			m = "Scissors"
+			F.Stats.Scissors += 1
+		end
+	end
 	local side = (threat.SP - pl.SP):Dot(pl.SV:Cross(Vector3.yAxis)) > 0 and 1 or -1
-	pl.Man = { Kind = m, T0 = now, Until = now + ((m == "Hineri" and 3.2) or (m == "SplitS" and 2.6) or (m == "Spiral" and 4) or (m == "Weave" and 3.5) or (m == "Dive" and 5) or (m == "Scissors" and 4) or 1.8),
+	-- (a break is held until he overshoots or gives up: see the reversal in step)
+	pl.Man = { Kind = m, T0 = now, Until = now + ((m == "Hineri" and 3.2) or (m == "SplitS" and 2.6) or (m == "Spiral" and 4) or (m == "Weave" and 3.5) or (m == "Dive" and 5) or (m == "Scissors" and 5.5) or 3.2),
 		Side = side, Threat = threat }
+	F.Stats.Escapes += 1
 	if m == "Weave" then
 		-- his wingman turns in on the attacker: a head-on shot at him across the weave
 		pl.Mate.Man = { Kind = "WeaveIn", T0 = now, Until = now + 3.5, Threat = threat }
@@ -420,9 +447,17 @@ local function flyManoeuvre(pl, now)
 		if th and not th.Dead then return (th.P or th.SP) - pl.SP end
 		return fwd
 	elseif m.Kind == "Scissors" then
-		-- the scissors: reversal after reversal, each one slowing him past
+		-- the (rolling) scissors: reversal after reversal, nose up and over, throttle back, each one slowing him past
 		local flip = math.floor(t / 1.1) % 2 == 0 and 1 or -1
-		return fwd * 0.8 + right * m.Side * flip * 1.6
+		pl.Throttle = 0.8
+		return fwd * 0.8 + right * m.Side * flip * 1.6 + Vector3.new(0, math.sin(t * 2.86) * 0.45, 0)
+	elseif m.Kind == "Reverse" then
+		-- the reversal: he's flown past - roll the other way and pull hard back round onto him
+		if th and not th.Dead and (th.P or th.SP) then
+			local to = (th.P or th.SP) - pl.SP
+			return fwd * 0.3 + right * m.Side * 1.8 + Vector3.new(0, 0.2, 0) + (to.Magnitude > 1 and to.Unit * 0.5 or Vector3.zero)
+		end
+		return fwd + right * m.Side * 1.8
 	elseif m.Kind == "Zoom" then
 		-- after the pass: zoom back up for height, never stay and turn
 		return fwd + Vector3.new(0, 1.0, 0)
@@ -455,6 +490,20 @@ local function attack(pl, tgt, now)
 	-- the lead: where he'll be when the rounds get there (an ace leads it better)
 	local tof = d / (pl.Ace and 700 or 650)
 	local aim = tgt.P + tv * tof
+	-- the overshoot: he's gone behind - a turn fighter reverses onto him at once, an energy fighter half the
+	-- time (the rest it zooms and comes back down)
+	local ahead = d > 1 and pl.SV.Unit:Dot(to.Unit) or 1
+	if ahead < -0.1 and d < 170 and isFighter(tgt) then
+		if not pl.OverT or now - pl.OverT > 4 then pl.OverT = now; F.Stats.Overshoots += 1 end
+		if style ~= "Energy" or math.random() < 0.5 then
+			local side = to:Dot(pl.SV:Cross(Vector3.yAxis)) > 0 and 1 or -1
+			pl.Man = { Kind = "Reverse", T0 = now, Until = now + 1.6, Side = side, Threat = tgt }
+			F.Stats.Reversals += 1
+			return nil
+		end
+		pl.Man = { Kind = "Zoom", T0 = now, Until = now + 2.5, Threat = tgt }
+		return nil
+	end
 	-- (keeping his distance: closing too fast from behind, throttle back rather than ram or overshoot)
 	if d < 80 and closing > 15 and (pl.SP - tgt.P).Unit:Dot(-(tv.Magnitude > 1 and tv.Unit or Vector3.zero)) > 0.5 then
 		pl.Throttle = math.clamp(1 - closing / 120, 0.75, 1)
@@ -477,7 +526,7 @@ local function attack(pl, tgt, now)
 		return nil
 	end
 	-- the pass: through him, then zoom (never stay in a turning fight more than a few seconds)
-	if (d < 40 and closing > 0) or (pl.TurnT or 0) > (pl.Ace and 6 or 4.5) then
+	if (d < 40 and closing > 0) or (pl.TurnT or 0) > (pl.Ace and 9 or 7.5) then
 		pl.TurnT = 0
 		pl.Man = { Kind = "Zoom", T0 = now, Until = now + 3 + math.random(), Threat = tgt }
 		radio("Pass", pl)
@@ -490,13 +539,13 @@ end
 -- that strike do (hitting decides whether any strike at all; `frac` is how much of the burst lands), and the
 -- classes of gun that fired (for the look and sound).
 local BURST = 0.6
-local function burst(pl, landed, frac)
+local function burst(pl, landed, frac, len)
 	local dmg, classes, any = 0, {}, false
 	for _, g in pl.Guns or {} do
 		if g.Ammo > 0 then
 			local G = S.Guns[g.Type]
 			if G then
-				local shots = math.min(g.Ammo, math.ceil(G.Rof * BURST))
+				local shots = math.min(g.Ammo, math.ceil(G.Rof * (len or BURST)))
 				g.Ammo -= shots
 				any = true
 				classes[G.Class] = (classes[G.Class] or 0) + g.N
@@ -510,7 +559,7 @@ end
 local function step(pl, now)
 	if pl.Dead then live[pl] = nil return end
 	-- badly hurt (engine losing power, or burning): it breaks off and tries to limp home
-	if (pl.EngineHurt or pl.OnFire) and not pl.Limping then pl.Limping = true; pl.Until = math.min(pl.Until, now) end
+	if (pl.EngineHurt or pl.OnFire or pl.ControlsHurt or pl.Jam) and not pl.Limping then pl.Limping = true; pl.Until = math.min(pl.Until, now) end
 	local c = pl.Centre
 	local groundY = c.Y
 	local want
@@ -586,6 +635,19 @@ local function step(pl, now)
 			if game:GetService("RunService"):IsStudio() then print(string.format("[Fighters] deck run: %s %s, chased by %s", pl.Side, pl.Kind, threat.Kind)) end
 			threat = nil
 		end
+		-- THE REVERSAL: breaking, and the man behind has flown out in front (overshot) - turn the tables on him
+		local M = pl.Man
+		if M and M.Threat and not M.Threat.Dead and M.Threat.SP and now - M.T0 > 0.6 and (M.Kind == "Break" or M.Kind == "Scissors"
+			or M.Kind == "Spiral" or M.Kind == "Weave" or M.Kind == "Hineri" or M.Kind == "SplitS") then
+			local th = M.Threat
+			local to = th.SP - pl.SP
+			local dd = to.Magnitude
+			if dd > 1 and dd < 260 and pl.SV.Unit:Dot(to.Unit) > 0.25 and th.SV.Magnitude > 1 and th.SV.Unit:Dot(-to.Unit) < 0.6 then
+				pl.Man = nil; pl.Target = th; pl.TurnT = 0
+				F.Stats.Reversals += 1
+				radio("Reversal", pl)
+			end
+		end
 		-- a manoeuvre under way runs its course (a new threat cuts an attack manoeuvre short)
 		if pl.Man and (now > pl.Man.Until or (threat and (pl.Man.Kind == "Zoom" or pl.Man.Kind == "Extend" or pl.Man.Kind == "Climb" or pl.Man.Kind == "YoYo"))) then pl.Man = nil end
 		if threat and not pl.Man then
@@ -597,7 +659,10 @@ local function step(pl, now)
 		end
 		if pl.Man then
 			want = flyManoeuvre(pl, now)
-			if pl.Man.Kind == "WeaveIn" or pl.Man.Kind == "YoYo" or pl.Man.Kind == "Hineri" then tgt = pl.Man.Threat end
+			-- (the guns stay live through the turning: a snap shot if he crosses the nose - in the reversal, the
+			-- scissors, the break as he slides past)
+			local k = pl.Man.Kind
+			if k == "WeaveIn" or k == "YoYo" or k == "Hineri" or k == "Reverse" or k == "Scissors" or k == "Break" or k == "Zoom" then tgt = pl.Man.Threat end
 		else
 			tgt = pickTarget(pl, now)
 			if tgt ~= pl.Target then
@@ -683,10 +748,17 @@ local function step(pl, now)
 	end
 	-- damage: a hurt engine can't hold cruise or climb; a torn wing or tail can't pull as hard
 	if pl.EngineHurt then want = Vector3.new(want.X, math.min(want.Y, 0.05 * want.Magnitude), want.Z) end
+	-- (a jammed elevator: it can barely pull the nose up or push it down - it flies on near level)
+	local jm = pl.Jam
+	if jm and jm.Elevator then want = Vector3.new(want.X, math.clamp(want.Y, -0.12 * want.Magnitude, 0.1 * want.Magnitude), want.Z) end
 	-- the turn: what the airframe can pull at this speed
 	local cruise = (pl.Cruise or SPEED) * (pl.EngineHurt and 0.8 or 1)
 	-- (a good roll rate gets it into - and out of - a turn quicker)
 	local turn = (pl.TurnRate or TURN) * math.clamp(pl.Speed / cruise, 0.7, 1.15) * (0.9 + 0.1 * (pl.Roll or 1))
+		* (pl.ControlsHurt and 0.55 or 1)   -- (control cables cut: it answers the stick sluggishly)
+		-- (a jammed aileron: it can't roll into a turn - it skids round on the rudder; elevator: it can't pull;
+		-- rudder: little loss in the turn, but the guns won't hold on target - below)
+		* (jm and jm.Aileron and 0.6 or 1) * (jm and jm.Elevator and 0.5 or 1) * (jm and jm.Rudder and 0.9 or 1)
 	-- (low and fast it pulls harder - it has to, with the ground right there)
 	if low then turn *= 1.25 end
 	if pl.Comp then
@@ -720,22 +792,38 @@ local function step(pl, now)
 		-- (gun discipline: only with the sight right on him - the lead computed - and inside the range the guns
 		-- were harmonised for; the guns themselves were precise, it's getting the aim on that's hard)
 		local lead = tgt.P + (tgt.V or Vector3.zero) * (d / 650) - pl.SP
-		local onSight = pl.SV.Unit:Dot(lead.Unit) > math.cos(math.atan2(4, d) + (pl.Ace and 0.03 or 0.02))
-		if d < GUN_RANGE and d > 8 and onSight then
-			pl.NextGun = now + 0.8 + math.random() * 0.6
+		local err = math.acos(math.clamp(pl.SV.Unit:Dot(lead.Unit), -1, 1))
+		-- (no rudder: the nose wanders - it can't make the small corrections that hold the sight on him)
+		if pl.Jam and pl.Jam.Rudder then err += 0.03 end
+		-- the firing solution: the sight right on the lead
+		local tight = math.atan2(4, d) + (pl.Ace and 0.03 or 0.02)
+		-- and the snap shot: pilots opened up as the target slid through the nose, in the turn, in the reversal,
+		-- head-on - most of those rounds went wide, but they fired. A novice opens up early and wide; an ace
+		-- waits for something close to a solution (and gets the most out of it)
+		local wide = math.atan2(pl.Ace and 8 or 14, d) + (pl.Ace and 0.04 or 0.08)
+		local headOn = tgt.V and tgt.V.Magnitude > 1 and pl.SV.Unit:Dot(tgt.V.Unit) < -0.6
+		local reach = GUN_RANGE * (headOn and 1.4 or 1.25)
+		if d < reach and d > 8 and err < wide then
+			local q = err <= tight and 1 or math.clamp(1 - (err - tight) / (wide - tight), 0, 1) * 0.3
+			pl.NextGun = now + (q >= 1 and 0.45 or 0.6) + math.random() * 0.35
 			-- (a burst's chance: close and dead astern is deadly, a crossing shot at range is hard; at the
 			-- harmonisation range, 50-120 studs, the streams converge)
 			local astern = math.clamp(tgt.V.Magnitude > 1 and pl.SV.Unit:Dot(tgt.V.Unit) or 0.5, 0, 1)
 			local conv = (d > 50 and d < 120) and 1.15 or 1
-			local p = (0.24 + 0.34 * astern) * (1 - d / (GUN_RANGE * 1.3)) * conv * (pl.Ace and 1.4 or 1)
+			local p = (0.24 + 0.34 * astern) * math.max(0.04, 1 - d / (GUN_RANGE * 1.3)) * conv * (pl.Ace and 1.4 or 1) * q
+			-- (head-on: a second's chance at a closing speed of 500 km/h and more)
+			if headOn then p *= 0.55 end
 			local hit = math.random() < p
 			-- (of a burst that connects, a quarter to nearly half the rounds strike: more when close and astern)
 			local frac = (0.24 + 0.2 * astern * (1 - d / GUN_RANGE) + math.random() * 0.06) * (pl.Ace and 1.2 or 1)
-			local dmg, classes, any = burst(pl, hit, frac)
+			-- (a snap shot is a short squirt; a solution gets the full burst)
+			local dmg, classes, any = burst(pl, hit, frac, q >= 1 and BURST or BURST * 0.5)
 			if not any then
 				-- Winchester: out of ammunition, it breaks off and heads home
 				pl.Until = math.min(pl.Until, now)
 			else
+				F.Stats.Bursts += 1
+				if hit then F.Stats.Hits += 1 end
 				Battle.Fx("SupportPlane", "FighterGuns", pl.Id, tgt.Id, hit, classes)
 				if hit and dmg > 0 then
 					tgt.HitBy = "Fighter"
@@ -743,7 +831,9 @@ local function step(pl, now)
 					local cls = (classes.heavy and "heavy") or (classes.cannon and "cannon") or (classes.hmg and "hmg") or "mg"
 					local rel = tgt.V and tgt.V.Magnitude > 1 and pl.SV.Unit:Dot(tgt.V.Unit) or 0
 					local aspect = (rel > 0.65 and "Tail") or (rel < -0.4 and "Front") or "Side"
+					local wasDead = tgt.Dead
 					AirWar.Hit(tgt, dmg, nil, { Class = cls, Aspect = aspect })
+					if tgt.Dead and not wasDead then F.Stats.Kills += 1 end
 				end
 			end
 		end
@@ -882,10 +972,18 @@ function F.Squadrons(side, n, dur, fac, fromAngle, opts)
 	local base = fromAngle or math.random() * math.pi * 2
 	local size = opts.Size or 4
 	local all = {}
+	-- (Dec 2026) a big escort (three squadrons or more: the air raids, both sides) brings one squadron of the
+	-- nation's heavy fighters that year - the last one in - if it had any: Bf 110 / Me 410, Pe-3 (1941-42),
+	-- Beaufighter (1941-42) / Mosquito, P-38, Ki-45 / Ki-102, Potez 631 (1940)
+	local heavyK
+	if not opts.Interceptor and opts.Heavy == nil and n >= 3 then
+		local f2 = fac or (side == "Allied" and ZoneMap.Def and ZoneMap.Def.Player) or (ZoneMap.Def and ZoneMap.Def.Enemy) or "Germany"
+		if S.HeavyFor(f2, ZoneMap.Def and ZoneMap.Def.Year) then heavyK = n end
+	end
 	for k = 1, n do
 		task.delay((k - 1) * (2 + math.random() * 2), function()
 			if not Kit.Alive() then return end
-			local fl = F.Launch(side, size, dur, fac, { FromAngle = base + (k - (n + 1) / 2) * 0.35, Interceptors = opts.Interceptor and size or 0, Heavy = opts.Heavy })
+			local fl = F.Launch(side, size, dur, fac, { FromAngle = base + (k - (n + 1) / 2) * 0.35, Interceptors = opts.Interceptor and size or 0, Heavy = opts.Heavy or (k == heavyK) or nil })
 			for _, pl in fl do table.insert(all, pl) end
 		end)
 	end

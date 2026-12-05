@@ -67,6 +67,7 @@ Any jam sends it limping home.
   - **Ki-44-II Shoki:** interceptor over Tokyo.
 
   The Ki-102 now flies as Japan's heavy fighter from 1944.
+- **Heavy fighters in battle** (v1543): one squadron of every escort of 3+ squadrons (`F.Squadrons`, `heavyK`), marked `pl.Heavy`, flown boom and zoom (`doctrineOf`: style Energy, escapes Dive / Break / Dive).
 - **Ki-102 Otsu** (4 Dec): IJAAF dark green (62,72,44) all over, brown propellers, red hinomaru top and bottom on the wings and white-bordered ones on the rear fuselage.
 - Bombs: see [[Bomb Models]].
 
