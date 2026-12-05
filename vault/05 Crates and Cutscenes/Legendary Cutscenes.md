@@ -28,4 +28,6 @@ In Play, on the Client:
 
 Related: [[Cutscene Kit]], [[Design Decisions]].
 
+The T-35's film stays: the tank is a Unique pull in the Moscow crate (decided 4 Dec 2026).
+
 [[Home]]

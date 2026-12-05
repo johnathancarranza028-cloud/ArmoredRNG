@@ -51,6 +51,14 @@ Wooden wings burn a little more readily (fire chance ×1.15); steel also cuts th
 Any jam sends it limping home.
 
 ## Models
+- **Part-built types** (Dec 2026): `ServerStorage.Tools.FighterKit` builds them from real dimensions: lofted fuselage rings, airfoil wings and tail surfaces, spinning props, period camouflage and markings. The skin is unioned per colour and region (`LWing_` / `RWing_` / `Tail_`, so a wing can still come off whole), so each plane is 23-42 parts.
+  - **MiG-3:** PVO interceptor, 1941 (Moscow, Leningrad).
+  - **Pe-3:** USSR heavy fighter, 1941-42.
+  - **Beaufighter Mk IC:** RAF heavy fighter, 1941-42 (Alamein); the Mosquito from 1943.
+  - **Potez 631:** French heavy fighter, 1940.
+  - **Ki-44-II Shoki:** interceptor over Tokyo.
+
+  The Ki-102 now flies as Japan's heavy fighter from 1944.
 - **Ki-102 Otsu** (4 Dec): IJAAF dark green (62,72,44) all over, brown propellers, red hinomaru top and bottom on the wings and white-bordered ones on the rear fuselage.
 - Bombs: see [[Bomb Models]].
 

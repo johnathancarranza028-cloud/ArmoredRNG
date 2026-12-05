@@ -147,6 +147,7 @@ Prefixes: `RS` = ReplicatedStorage, `SS` = ServerStorage, `SSS` = ServerScriptSe
 | `SS.SessionKit.ZoneServer` | 8 | Zone capture | [[Area System]] |
 | `SS.Tools.AAEmplacementBuilder` | 5 | AA mount -> placeable emplacement | [[Map Building Tools]] |
 | `SS.Tools.ARVBuilder` | 25 | Builds each nation's ARV from a tank hull | [[Recovery ARV]] [[Map Building Tools]] |
+| `SS.Tools.FighterKit` | 33 | Part-built aircraft from a spec (MiG-3, Pe-3, Beaufighter, Potez 631, Ki-44), unioned per colour and region | [[Air War and Fighters]] |
 | `SS.Tools.AircraftBuild` | 4 | Source aircraft -> Squads.Aircraft entry | [[Air War and Fighters]] [[Map Building Tools]] |
 | `SS.Tools.Architect` | 47 | Period buildings per front | [[Map Building Tools]] |
 | `SS.Tools.AreaApproach` | 30 | Countryside before the town of a front | [[Map Building Tools]] |

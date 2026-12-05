@@ -6,6 +6,28 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-04: base rarity follows the real vehicle; crate rarity follows the fight
+- **Call:** a tank's catalog rarity (inventory, index, any crate without its own override) reflects how rare the real vehicle was: how many were built and how many fought. Rough bands: thousands = Common/Uncommon, hundreds = Rare/Epic, tens = Legendary/Mythic, one-offs = Unique/Exotic. Two limits: every tank with a film stays Legendary or above, and the starter tanks stay Common. The per-crate tables still rank tanks inside a crate by how they fight on that front (a stronger tank is never an easier pull).
+- **Why:** owner (4 Dec): "fix the catalog rarities so whichever tank deserves its rarity", after the T-35 (61 built) had been dropped to Epic. Examples of the old mismatch: T-34 1943 (35,000 built) was Epic; Ka-Chi (19 built) was Rare.
+- **Notes:** [[Rarity and Crates]], [[Tank Catalog]].
+
+## 2026-12-04: the T-35 stays in the Moscow crate as a Unique, with its film
+- **Call:** keep it in the Moscow crate and remove the Epic override.
+- **Why:** owner's call. History: the few T-35s still running fought before Moscow in winter 1941-42, some dug in as strongpoints (tank-afv.com, historyofwar.org). It was never in the Leningrad crate.
+- **Notes:** [[Legendary Cutscenes]], [[Rarity and Crates]].
+
+## 2026-12-04: the missing aircraft fill real gaps; no Whirlwind
+- **Call:** five new types, each placed where it really flew:
+  - MiG-3: PVO interceptor, Moscow and Leningrad 1941.
+  - Pe-3: heavy fighter, 1941-42.
+  - Beaufighter: RAF heavy fighter, desert 1941-42.
+  - Potez 631: France 1940.
+  - Ki-44: interceptor over Tokyo.
+
+  The Westland Whirlwind was left out: it flew only Channel operations from England (1940-43), over none of the game's fronts. The planes are built from parts (`FighterKit`), and their skins are unioned per colour and region to keep the part count down.
+- **Why:** owner's list of missing aircraft; historically accurate rule; no mesh uploads or downloads without the owner.
+- **Notes:** [[Air War and Fighters]].
+
 ## 2026-12-04: a repaired tank doesn't go back alone into an enemy-held point
 - **Call:** after repair it returns to its last order only if that point is ours, another live tank of the platoon is ordered there, it is the platoon's only tank, or this is the tutorial. Otherwise it waits at camp with a message ("... repaired - waiting at camp: X is still enemy-held and the platoon has moved on"). AUTO is unchanged (the platoon logic gathers it).
 - **Why:** Vienna playtest: the Panther A was knocked out 6 times in 10 minutes on Seregelyes, feeding in one tank at a time. Conservative version of the owner's open design call: it never overrides an order that still has company.

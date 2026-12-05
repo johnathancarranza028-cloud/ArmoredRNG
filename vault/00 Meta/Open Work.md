@@ -32,13 +32,14 @@ The owner's open requests, as of 2 Dec 2026. Tick them off here and record each 
   - Crate reveal penetration now matches the bar. Reveal rarity vs inventory rarity is by design (per-crate rarity, see [[Design Decisions]]).
   - Command Bunker has a characters-only lid.
   - Hacker (low): `ClientDiag` tag capped. Player position isn't clamped (no gain found, left).
-- [ ] Old items:
-  - [ ] Retire the T-35 film? (owner's call)
+- [x] Old items:
+  - [x] Retire the T-35 film? No: it stays Unique in the Moscow crate, film kept (owner, v1529).
   - [x] Kamikaze before Leyte: no, glide bombing before Leyte (v1525).
   - [x] Camo nets blocking sights (v1525).
   - [x] Floating craters (v1525).
   - [x] Japanese bomb models, plus a British one, from a reference sheet ([[Bomb Models]], v1525).
   - [x] Ki-102 repaint (v1525).
-  - [ ] Missing aircraft: Beaufighter, Whirlwind, Pe-3, Potez, Ki-44, MiG-3. Each needs a model (6 new airframes); not started.
+  - [x] Missing aircraft: MiG-3, Pe-3, Beaufighter, Potez 631 and Ki-44 built and flying (v1529). The Whirlwind was left out: it never flew over any of the game's fronts.
+  - [x] Catalog rarities follow the real vehicles (v1529, see [[Design Decisions]]).
 
 [[Home]]

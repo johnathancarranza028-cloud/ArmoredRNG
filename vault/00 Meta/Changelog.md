@@ -8,6 +8,24 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1529. T-35 stays Unique in the Moscow crate; catalog rarities follow the real vehicles; five new aircraft.**
+  - **T-35** (`Squads.TankCatalog` `RarityRebalance`): the Moscow crate's Epic override is gone, so it is a Unique pull with its film. A few of the 61 built fought in the Battle of Moscow (winter 1941-42), so it stays in that crate.
+  - **Base rarities** (`Squads.TankCatalog`, tank rows and `CRATE_RARITY`): mass-produced vehicles down, rare ones up. Every tank with a film is kept at Legendary or above.
+    - Down to Uncommon: T-34 1941/1942/1943, StuG III G, M10, M4A2, M4A1 (76)W.
+    - Down to Rare: Pz IV G, Pz IV F1, Firefly, Panther A, Panther G, M36, M18, M3 GMC, KV-1, Hummel, Wespe, StuH 42, SU-122, BM-13, M7 Priest.
+    - Down to Epic: Sd.Kfz. 251/22, Panzerwerfer 42.
+    - Down to Legendary: M26, IS-2, Tiger II. Down to Mythic: Jagdtiger.
+    - Up to Uncommon: Pz 35(t), Pz III F.
+    - Up to Rare: Pz III E, Pz III M, Panzerjaeger I, T-34 1940, Ka-Mi.
+    - Up to Epic: T-50, Ka-Chi, Puma, KV-85, Ho-Ni II, Pz IV F2, Chi-He.
+    - Up to Mythic: Tiger (P), Chi-To, Chi-Ri.
+    - Crate fixes so a stronger tank is never an easier pull: Moscow T-34 1941 = Rare; Luzon Ho-Ni II = Epic.
+  - **New aircraft** (`ServerStorage.Tools.FighterKit`, new; `Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`): part-built from real dimensions, with props that spin and period camouflage and markings. The skin is unioned per colour and region, so each plane is 23-42 parts.
+  - **Who flies them** (`Squads.Support`):
+    - `Interceptors` USSR 1941 = MiG-3; `InterceptorByFront` JTokyo = Ki-44.
+    - `HeavyFighters`: USSR Pe-3 (1941-42), UK Beaufighter (1941-42, then Mosquito), France Potez 631, Japan Ki-102 from 1944 (it was held back until it was repainted).
+    - `FighterArms` added for all five.
+  - **Supporting tables:** `SessionKit.Fighters` `REAL` flight figures; `SessionKit.AirWar` names, liquid-cooled (MiG-3, Pe-3) and wooden MiG-3 airframe; `SPS.SupportClient` engine sounds.
 - **Saved v1525. Tester leftovers, old items, aircraft materials, heavy-tank shadows, repaired tanks regroup, new bomb models.**
   - **Escape closes HQ windows** (`SPS.FactoryClient`, `SPS.MenuClient`): Escape is checked before the `gameProcessed` early-out. The Tank Works menu closes when you take the wheel (`Driving` attribute).
   - **Crate reveal penetration** (`SPS.MenuClient` `GunText`): the header shows the tank's own `t.Pen` (the same figure as the bar), not the gun table's.
