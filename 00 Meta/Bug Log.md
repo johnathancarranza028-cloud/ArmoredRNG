@@ -6,6 +6,9 @@ updated: 2026-12-04
 
 Every bug fixed, with its **cause**. Format: symptom → cause → fix → where.
 
+## 2026-12-05
+- **Chi-Ri film threw a script error mid-film.** Cause: `for _, e in hg do` iterated the table's named fields too, including `hg.Pivot` (a CFrame), so `e.Part` was read off a CFrame. Fix: `ipairs(hg)`, which walks only the list part. Where: `ReplicatedStorage.Squads.CutsceneChiRi` L248 (v1560).
+
 
 ## 2026-12-04
 - **Fighters dived at the ground and "bounced" back up.** Cause: the pull-up margin was a flat 6 studs on a deck run (40 up high), far less than a 60° dive at 100-140 studs/s needs to round out; the aircraft went through the floor and `nv.Y` was snapped to +0.12 in one 0.1 s tick. Fix: the margin is the real pull-out height from speed, turn rate and dive angle; below the floor it rotates up at 1.6× its turn rate (a hard snap only below 40% of the floor, never seen in testing); deck-run dive 50°. Where: `SessionKit.Fighters` (the floor block before `rotateToward`).

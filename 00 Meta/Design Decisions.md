@@ -6,6 +6,19 @@ updated: 2026-12-05
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: capture point flags show the holder's national insignia
+- **Call:** capture flags stop being plain red/green. Each flag is a cloth flag carrying the holding side's vehicle insignia: German Balkenkreuz, Soviet red star, US white star, British roundel, Japanese Hinomaru (other nations as the fronts need them, Historian-checked). While a point is being taken, the holder's flag slides down the pole as the capture runs, then the new side's flag slides up. A neutral point shows an empty pole.
+- **Why:** owner (5 Dec): players should see who controls a point at a glance, not just friend/foe colours. Insignia rather than national flags because Germany's 1935–45 flag can't be shown on Roblox, and the insignia match what's painted on the tanks.
+- **Notes:** [[Area System]], [[Input and Platforms]] (readable on phones), [[House Rules]].
+
+## 2026-12-05: console: one button, one action (the main action for what you're doing wins)
+- **Call:** on a controller, each button does exactly one thing at a time, chosen by context in this order: **driving a tank > aiming support / targeting > an open menu or map > commanding the platoon**. The highest context that is active takes the button; nothing below it sees the press. So:
+  - Driving: **RT only fires** (never toggles AUTO); **R3 only toggles artillery aim** (never the scoreboard); A, B, X, Y, the D-pad and the bumpers belong to the tank.
+  - Commanding (not driving): **A only selects / targets**, it never changes AUTO; RT toggles AUTO; the scoreboard moves off R3 to a button nothing else uses while commanding (the View/Back button is already the cursor toggle, so the Coder proposes one).
+  - AUTO changes only from its own button (RT while commanding) or the on-screen AUTO button, never as a side effect of selecting, ordering or firing.
+- **Why:** owner (5 Dec): one press was doing two things on console: firing also took the platoon off AUTO, and selecting a tank also took tanks off AUTO.
+- **Notes:** [[Input and Platforms]], [[Squad Commands]], [[Tank Driver]].
+
 ## 2026-12-05: Legendary+ films may have licensed music (replaces "no music in films")
 - **Call:** Legendary+ films may use music; crate openings and normal openings stay without it. Licensed tracks only (Roblox audio library cleared for experiences, or the owner's own or commissioned tracks); no copyrighted scores or sound-alikes of a specific piece. Sound effects come first; each storyboard says music or silence and why. Every track's asset ID and source goes in the Changelog. Players get a music volume slider in Settings. Speech stays subtitles only.
 - **Why:** owner (5 Dec): music should make the films sound good and feel Legendary+, but it must be original or properly inspired, not copied.
