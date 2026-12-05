@@ -8,6 +8,7 @@ Every bug fixed, with its **cause**. Format: symptom → cause → fix → where
 
 
 ## 2026-12-04
+- **No wing-top roundels on the Ki-44, Beaufighter and Potez 631.** Cause: a marking on a face looking straight up or down had no "up" direction (the default up was parallel to the face's normal), so its frame was NaN and nothing was painted. Fix: such marks take forward (-z) as up. Where: `tools/blender/aircraft_kit.py` `marking_colours`.
 - **MiG-3: the cowling guns were invisible.** Cause: the barrels sat 0.42 m up the nose, inside the cowling (its top is 0.45-0.50 m there). Fix: troughs painted into the top of the cowling and the barrels laid in them, muzzles proud. Where: `tools/blender/aircraft_planes.py` `mig3`, `Squads.Aircraft.MiG3`.
 - **Beaufighter looked fat and blobby.** Cause: the fuselage sections were superellipses of one width top to bottom, so the upper fuselage was as wide as the belly (0.6 m either side at canopy height, War Thunder's is 0.42) and buried the pilot's hood. Fix: sections can now narrow toward the top (`pinch`) and have a squarer belly (`e_low`). Where: `tools/blender/aircraft_kit.py` `ring`, `aircraft_planes.py` `beaufighter`.
 - **Twin-engine nacelles were half azure on their sides.** Cause: away from the fuselage, the underside colour went wherever a face pointed even slightly down. Fix: nacelles take a demarcation line along their sides like the fuselage (`camo_fn` `nac`). Where: `tools/blender/aircraft_kit.py`.

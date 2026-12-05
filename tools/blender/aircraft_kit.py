@@ -678,6 +678,8 @@ def marking_colours(P, N, marks, out):
         c = np.array(mk["c"], dtype=float)
         up = np.array(mk.get("up", (0, 1, 0)), dtype=float)
         up = up - n * np.dot(up, n)
+        if np.linalg.norm(up) < 1e-6:          # (a mark on a face looking straight up or down: "up" is forward)
+            up = np.array((0.0, 0.0, -1.0)) - n * np.dot((0.0, 0.0, -1.0), n)
         up /= np.linalg.norm(up)
         v = np.cross(up, n)
         d = P - c

@@ -6,6 +6,11 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-04: camouflage is laid out per aircraft, traced from a profile where one exists
+- **Call:** each aircraft's camouflage is a set of polygons in plan and side view, not a generic formula. Where a period colour profile of a unit aircraft is available it is traced (Beaufighter: 252 Squadron, T4767); otherwise the pattern is laid out in the style of the period photos (MiG-3, Pe-3, Potez 631), since factory patterns varied aircraft to aircraft.
+- **Why:** owner (4 Dec) agreed the procedural camouflage was the second-biggest giveaway after the clean skins.
+- **Notes:** [[Air War and Fighters]].
+
 ## 2026-12-04: aircraft are modelled in Blender from scale drawings, with War Thunder as a visual check
 - **Call:** the five new aircraft are low-poly meshes built in Blender by script (`tools/blender`), not parts. Every outline is traced in metres from a scale three-view, then compared with War Thunder's and other Sketchfab models in the browser until they match. Those models are only references: nothing is downloaded or reused. Budget: under 8,000 polygons and about 20 MeshParts per plane, one texture each for the body, wings and tail.
 - **Why:** owner (4 Dec): "replicate the models down to the tee... look around the models to see any faults we made, correct it, and repeat", "we are using them to make our own realistic accurate models that doesnt make games lag". The part-built versions couldn't hold a lofted fuselage or camouflage edges without hundreds of parts.

@@ -8,6 +8,11 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1537. Aircraft paint: panel lines, real camouflage layouts, wear; clearer canopies** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, rebuilt; new `tools/blender/aircraft_detail.py`). Texture only: polygon counts unchanged.
+  - **Panel lines** (`aircraft_detail.lines_fn`): joints round and along the fuselage and nacelles, spar and rib lines on the wings, and darker gaps round the ailerons, flaps (split flaps on the underside only), elevators and rudders.
+  - **Camouflage** (`aircraft_detail.pattern_fn`): laid out as polygons in plan and side view instead of the old wave formula. Beaufighter: the fuselage bands traced from a profile of T4767, BT-T of 252 Squadron (Wikimedia Commons); the upper surfaces continue them in the Air Ministry style. MiG-3 and Pe-3: large soft-edged AMT-6 black patches on AMT-4 green, as on 1941 factory aircraft. Potez 631: terre foncée and gris-bleu foncé bands on kaki. Ki-44 stays solid army green.
+  - **Wear** (`aircraft_detail.wear_fn`): slightly uneven paint, sun-faded upper surfaces, scuffed paint on the wing-root walkways.
+  - **Canopies:** frames thinned from 20 to 14 mm (Beaufighter 12 mm); glass clearer (Transparency 0.72, lighter tint).
 - **Saved v1536. Aircraft details: exhausts, cockpits, propellers** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, rebuilt from `tools/blender`; the part-built backups in `ServerStorage.ModelSources` are untouched).
   - **Exhausts** (`aircraft_kit.stack`): flattened ejector stubs that flare at the mouth, swept back, with a dark bore, and soot staining painted on the skin behind them (`aircraft_planes.soot`). MiG-3 6 a side (AM-35A); Pe-3 6 a side on each nacelle (M-105R); Ki-44 4 a side behind the cowling (Ha-109); Beaufighter a long collector pipe down each nacelle's outboard side (Hercules); Potez 631 a short tailpipe under each nacelle.
   - **Cockpits:** an instrument panel under a padded coaming with the reflector sight on top behind every pilot's windscreen; flying goggles on every crew helmet; the Beaufighter's hood framed in three hoops and two full-length stringers.

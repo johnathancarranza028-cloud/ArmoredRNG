@@ -8,6 +8,7 @@ Game coordinates: x right, y up, z back (nose toward -z), metres.
 """
 import bpy
 import aircraft_kit as K
+import aircraft_detail as D
 import numpy as np
 from aircraft_kit import rgb
 from math import radians, pi
@@ -154,10 +155,10 @@ def glass(coll, z0, z1, sill, prof, frames_at, cx=0.0, frame_col=None, name="Gla
     return g, f
 
 
-def cockpit(coll, Z0, st, rows, cols, frame_col, name="Glass", n=6, sq=0.6, col_span=None, r=0.02):
+def cockpit(coll, Z0, st, rows, cols, frame_col, name="Glass", n=6, sq=0.6, col_span=None, r=0.014):
     """A framed canopy from stations (d, sill, height, half_width), d in metres from the nose."""
     g, f = K.hood(name, coll, [(d + Z0, sl, h, w) for (d, sl, h, w) in st], n, sq, 0.0, rows, cols, col_span, r)
-    K.flat_material(g, rgb(120, 150, 170), f"GlassMat_{coll.name}", 0.05, alpha=0.35)
+    K.flat_material(g, rgb(150, 176, 190), f"GlassMat_{coll.name}", 0.05, alpha=0.22)
     if f:
         K.flat_material(f, frame_col, f"FrameMat_{name}_{coll.name}", 0.6)
     # the opening under it, painted in the interior colour (with the glass part-transparent in game)
@@ -184,6 +185,37 @@ def camo_pair(top, under, marks_or_fn, scale, line, body_x=0.9, nac=()):
     extra = marks_or_fn if callable(marks_or_fn) else marks_fn(marks_or_fn)
     return (K.camo_fn(top, under, extra=extra, scale=scale, line=line, body_x=body_x, nac=nac),
             K.camo_fn(top, under, extra=extra, scale=scale, nac=nac))
+
+
+def skin(Z0, base, under, marks, line, body_x=0.9, nac=(), top=(), side=(), lines=None, walk=(), jitter=0.03):
+    """The paint, in order: the base colour over the underside colour (fuselage to a line, nacelles to theirs),
+    the camouflage pattern laid out as polygons (top: plan view (x, d); side: side view (d, y)), the markings,
+    panel lines and control-surface gaps, then light wear. Returns (fuselage fn, wings-and-tail fn)."""
+    def mk(line_, walk_):
+        f = K.camo_fn([(base, 0)], under, extra=None, scale=1.0, line=line_, body_x=body_x, nac=nac)
+        if top or side:
+            f = D.pattern_fn(f, Z0, top, side, body_x=body_x, jitter=jitter, under=under)
+        f = with_marks(f, marks)
+        if lines:
+            f = D.lines_fn(f, Z0, **lines)
+        return D.wear_fn(f, Z0, walk_)
+    return mk(line, ()), mk(None, walk)          # (the walkway scuffs are on the wing roots only)
+
+
+def with_marks(f, marks):
+    def g(P, N):
+        out = f(P, N)
+        if callable(marks):
+            marks(P, N, out)
+        elif marks:
+            K.marking_colours(P, N, marks, out)
+        return out
+    return g
+
+
+def flat_y(y0, s_break=0.0, dih=0.0):
+    t = float(np.tan(np.radians(dih)))
+    return lambda s: y0 + np.maximum(0.0, np.asarray(s) - s_break) * t
 
 
 def marks_fn(marks):
@@ -261,6 +293,27 @@ def mig3():
                 out[sel] = dark
             return out
         return f
+    # 1941 factory scheme: AMT-4 green with large soft-edged AMT-6 black patches over the upper surfaces
+    # (laid out in the style of the period photos and profiles; patterns varied aircraft to aircraft)
+    top = [(BL, [(-0.5, 0.9), (0.5, 1.35), (0.52, 2.45), (-0.1, 2.15), (-0.52, 1.8)]),
+           (BL, [(-0.35, 4.3), (-1.6, 3.4), (-2.7, 3.55), (-2.5, 4.6), (-1.1, 5.2), (-0.35, 5.15)]),
+           (BL, [(-3.2, 3.15), (-4.3, 3.25), (-5.3, 3.55), (-5.3, 4.35), (-4.1, 4.15), (-3.4, 3.9)]),
+           (BL, [(0.9, 3.0), (2.2, 3.15), (3.4, 3.55), (3.65, 4.5), (2.6, 4.65), (1.4, 4.15), (0.85, 3.6)]),
+           (BL, [(4.3, 3.9), (5.3, 3.35), (5.3, 4.05), (4.6, 4.25)]),
+           (BL, [(-0.5, 5.6), (0.5, 6.2), (0.55, 7.1), (-0.45, 6.75)]),
+           (BL, [(-0.3, 7.35), (-1.9, 7.3), (-1.9, 7.95), (-0.3, 8.1)]),
+           (BL, [(0.3, 7.7), (1.2, 7.55), (1.9, 7.6), (1.9, 7.95), (0.3, 8.1)])]
+    side = [(BL, [(0.9, 0.55), (1.65, 0.55), (2.35, 0.0), (2.05, -0.32), (1.3, -0.1), (0.9, 0.22)]),
+            (BL, [(3.0, 0.75), (3.85, 0.75), (4.65, 0.1), (4.25, -0.32), (3.3, 0.0)]),
+            (BL, [(5.35, 0.7), (6.4, 0.62), (7.05, 0.0), (6.65, -0.28), (5.8, 0.08), (5.2, 0.38)]),
+            (BL, [(7.15, 1.6), (8.35, 1.6), (8.35, 0.9), (7.6, 0.68), (7.15, 1.0)])]
+    lines = dict(surfaces=[
+        dict(st=cen + out, yfn=flat_y(yb, 1.5, 6), chord=[(0.14, 0.45, 5.1), (0.42, 0.45, 1.5), (0.1, 3.05, 4.65)],
+             ribs=[1.5, (2.9, -0.1, 0.74)], cs=[(2.9, 4.95, 0.74, None), (0.45, 2.9, 0.78, "bot")]),
+        dict(st=tp, yfn=flat_y(0.05), half=0.12, cs=[(0.2, 1.81, 0.6, None)]),
+        dict(st=fin, vertical=True, x0=0.0, half=0.12, cs=[(0.2, 1.47, 0.55, None)])],
+        rings=[0.62, 1.05, 1.75, 2.45, 3.1, 3.75, 4.95, 6.2, 7.3], longs=[(0.12, 0.62, 3.1), (-0.35, 0.62, 3.1), (0.2, 4.95, 7.6)])
+    col = skin(Z0, G, U, marks, -0.25, top=top, side=side, lines=lines, walk=[(0.35, 1.0, 3.7, 4.5)], jitter=0.045)
     EX = [(1.22 + k * 0.2, 0.3) for k in range(6)]          # (d, y): the AM-35A's six stubs a side
     exh = [((s * (side_x(st, d, y) - 0.02), y, d + Z0), (s * 0.38, -0.1, 1.0), 0.13, 0.05, 0.085) for s in (-1, 1) for (d, y) in EX]
     banks = [(0, s, 0.18, 0.42, 1.25 + Z0, 2.5 + Z0, 3.6 + Z0) for s in (-1, 1)]
@@ -315,6 +368,23 @@ def pe3():
     pit = cockpit(c, Z0, [(1.45, 0.56, 0.02, 0.4), (1.75, 0.56, 0.36, 0.44), (2.1, 0.56, 0.45, 0.45), (2.45, 0.56, 0.46, 0.45),
                           (2.8, 0.56, 0.46, 0.45), (3.05, 0.56, 0.44, 0.44), (3.3, 0.56, 0.16, 0.42)], [1, 2, 3, 4, 5, 6], [2, 3, 4], G, n=8, sq=0.55)
     tur = cockpit(c, Z0, [(3.3, 0.68, 0.02, 0.3), (3.5, 0.68, 0.17, 0.32), (3.85, 0.68, 0.04, 0.26)], [1], [4], G, name="Turret", n=8)
+    top = [(BL, [(-0.6, 3.5), (0.6, 4.3), (0.6, 5.6), (-0.6, 5.0)]),
+           (BL, [(-0.5, 7.4), (0.5, 8.2), (0.45, 9.5), (-0.4, 9.0)]),
+           (BL, [(-0.6, 5.4), (-2.0, 4.0), (-3.5, 4.0), (-3.7, 5.2), (-2.2, 6.3), (-0.6, 6.5)]),
+           (BL, [(-5.0, 3.6), (-6.6, 3.8), (-8.7, 4.4), (-8.7, 5.1), (-6.8, 5.4), (-5.2, 4.9)]),
+           (BL, [(1.0, 3.4), (2.8, 3.3), (4.6, 3.8), (5.6, 4.6), (5.2, 5.8), (3.8, 5.6), (2.0, 4.8)]),
+           (BL, [(7.0, 4.0), (8.7, 4.3), (8.7, 5.0), (7.4, 5.2)]),
+           (BL, [(-0.3, 10.1), (-2.7, 10.3), (-2.7, 11.5), (-0.3, 12.1)])]
+    side = [(BL, [(3.9, 0.75), (5.4, 0.75), (6.2, 0.2), (5.6, -0.25), (4.6, 0.1)]),
+            (BL, [(7.6, 0.6), (8.8, 0.55), (9.4, 0.0), (8.8, -0.25), (8.0, 0.1)]),
+            (BL, [(10.6, 0.4), (11.6, 0.35), (12.5, 0.0), (11.4, -0.1)])]
+    lines = dict(surfaces=[
+        dict(st=cen + out, yfn=flat_y(yb, 3.2, 5), chord=[(0.15, 0.6, 8.6), (0.45, 0.6, 3.2)], ribs=[3.2, (5.2, -0.1, 0.72), 7.0],
+             cs=[(5.2, 8.45, 0.72, None), (0.6, 5.2, 0.76, None)]),
+        dict(st=tp, yfn=flat_y(0.05, 0.25, TPD), half=0.12, cs=[(0.25, 2.45, 0.6, None)])],
+        rings=[0.8, 1.45, 3.3, 4.4, 5.5, 6.6, 7.7, 8.8, 9.9, 11.0], longs=[(0.0, 3.3, 11.5)],
+        nac_rings=[(s * 2.3, dd) for s in (-1, 1) for dd in (1.7, 2.4, 3.2)])
+    col = skin(Z0, G, U, marks, -0.3, top=top, side=side, lines=lines, walk=[(0.5, 1.1, 4.2, 5.3)], jitter=0.05)
     exh = [((s * 2.3 + d * (side_x(NAC, dd, -0.08) - 0.02), -0.08, dd + Z0), (d * 0.4, -0.1, 1.0), 0.12, 0.05, 0.08)
            for s in (-1, 1) for d in (-1, 1) for dd in [1.9 + k * 0.19 for k in range(6)]]
     banks = [(s * 2.3, d, -0.2, 0.04, 1.92 + Z0, 3.0 + Z0, 4.4 + Z0) for s in (-1, 1) for d in (-1, 1)]
@@ -389,10 +459,36 @@ def beaufighter():
     tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
     # the pilot's hood: a flat bullet-proof windscreen between two side panels, a low framed hood behind it
     pit = cockpit(c, Z0, [(1.95, 0.9, 0.02, 0.36), (2.3, 0.92, 0.33, 0.33), (2.75, 0.95, 0.43, 0.3), (3.25, 0.97, 0.41, 0.28),
-                          (3.6, 1.0, 0.28, 0.27)], [1, 2, 3, 4], [2, 4], DE, sq=0.35, r=0.016)
+                          (3.6, 1.0, 0.28, 0.27)], [1, 2, 3, 4], [2, 4], DE, sq=0.35, r=0.012)
     # the observer's clear dome, framed only at its base
     dome = cockpit(c, Z0, [(5.9, 1.17, 0.02, 0.3), (6.15, 1.17, 0.22, 0.38), (6.4, 1.17, 0.29, 0.4), (6.65, 1.17, 0.25, 0.38),
-                          (6.9, 1.17, 0.04, 0.3)], [], [], DE, name="Dome", n=10, sq=0.8, r=0.016)
+                          (6.9, 1.17, 0.04, 0.3)], [], [], DE, name="Dome", n=10, sq=0.8, r=0.012)
+    # Desert scheme, Middle Stone and Dark Earth: the fuselage sides traced from a profile of T4767, BT-T of
+    # 252 Squadron (Wikimedia Commons, "Beaufighter 252 Squadron"); the upper surfaces laid out to continue
+    # its bands over the top in the Air Ministry style
+    side = [(DE, [(2.5, 1.7), (2.85, 1.7), (2.85, 1.37), (3.98, 0.7), (3.9, 0.2), (3.99, -0.5), (3.93, -1.0), (3.35, -1.0),
+                  (3.05, -0.39), (2.5, 0.3)]),
+            (DE, [(4.68, 1.7), (7.8, 1.7), (7.8, 0.3), (8.3, 0.0), (8.4, -1.0), (5.49, -1.0), (5.78, -0.26), (5.73, 0.0),
+                  (5.15, 0.55), (4.68, 1.28)]),
+            (DE, [(9.09, 2.6), (12.9, 2.6), (12.9, -1.0), (9.5, -1.0), (9.37, -0.06), (9.08, 0.34), (8.83, 0.91), (8.95, 1.43)])]
+    top = [(DE, [(-1.0, 2.5), (1.0, 2.55), (1.0, 3.05), (-1.0, 3.0)]),
+           (DE, [(-1.0, 4.7), (1.0, 4.65), (1.0, 7.8), (-1.0, 7.85)]),
+           (DE, [(-1.0, 8.95), (1.0, 8.9), (1.0, 13.0), (-1.0, 13.0)]),
+           (DE, [(-0.7, 4.7), (-0.7, 6.3), (-2.0, 6.2), (-3.4, 5.1), (-4.6, 3.5), (-5.3, 2.1), (-3.6, 2.0), (-2.6, 3.5), (-1.6, 4.4)]),
+           (DE, [(-6.4, 4.9), (-9.0, 4.2), (-9.0, 3.0), (-7.2, 3.5)]),
+           (DE, [(0.7, 2.0), (2.4, 2.0), (3.4, 3.0), (2.6, 4.6), (1.6, 5.7), (0.7, 5.1)]),
+           (DE, [(4.6, 2.1), (6.6, 2.3), (7.8, 3.1), (9.0, 3.1), (9.0, 4.0), (6.4, 4.95), (5.0, 4.2)]),
+           (DE, [(-0.5, 9.9), (-3.3, 9.9), (-3.3, 11.2), (-1.6, 12.3), (-0.5, 12.3)]),
+           (DE, [(0.5, 11.2), (3.3, 11.0), (3.3, 12.3), (0.5, 12.3)])]
+    lines = dict(surfaces=[
+        dict(st=cen + out, yfn=lambda s: yb + np.maximum(0.0, np.asarray(s) - 3.7) * 0.1405, chord=[(0.15, 0.7, 8.8), (0.42, 0.7, 3.7)],
+             ribs=[3.7, (5.8, -0.1, 0.74), 7.4], cs=[(5.8, 8.55, 0.74, None), (0.7, 5.8, 0.77, "bot")]),
+        dict(st=tp, yfn=flat_y(0.58), half=0.12, cs=[(0.2, 2.98, 0.6, None)]),
+        dict(st=fin, vertical=True, x0=0.0, half=0.12, cs=[(0.25, 2.2, 0.55, None)])],
+        rings=[1.25, 3.7, 4.8, 5.9, 7.1, 8.3, 9.5, 10.7, 11.6], longs=[(0.35, 3.7, 11.6)],
+        nac_rings=[(s * 2.72, dd) for s in (-1, 1) for dd in (1.78, 2.45, 3.3)])
+    col = skin(Z0, MS, AZ, marks, -0.18, 1.0, nac=[(s * 2.72, 0.78, -0.3) for s in (-1, 1)], top=top, side=side, lines=lines,
+               walk=[(0.75, 1.4, 5.0, 6.0)], jitter=0.012)
     exh = [((s * (2.72 + 0.6), -0.3, 1.75 + Z0), (s * 0.06, -0.03, 1.0), 1.15, 0.13, 0.12, 1.12) for s in (-1, 1)]
     banks = [(s * 2.72, s, -0.42, -0.18, 2.8 + Z0, 3.1 + Z0, 4.8 + Z0) for s in (-1, 1)]
     regions(c, [fus], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit, dome], inner=rgb(92, 98, 84))
@@ -457,6 +553,28 @@ def potez63():
     pit = cockpit(c, Z0, [(1.45, 0.55, 0.02, 0.36), (1.9, 0.55, 0.3, 0.38), (2.25, 0.55, 0.4, 0.38), (2.7, 0.55, 0.4, 0.38),
                           (3.15, 0.55, 0.4, 0.38), (3.6, 0.55, 0.4, 0.38), (4.05, 0.55, 0.39, 0.37), (4.4, 0.55, 0.3, 0.34),
                           (4.65, 0.56, 0.05, 0.25)], [1, 2, 3, 4, 5, 6, 7], [2, 4], KH, n=6, sq=0.5)
+    # 1940 three-tone scheme: kaki with terre foncee and gris-bleu fonce bands (laid out in the period style;
+    # each factory and aircraft differed)
+    top = [(BR, [(-0.6, 0.4), (0.6, 1.2), (0.6, 2.6), (-0.6, 1.8)]),
+           (BR, [(-0.5, 5.2), (0.5, 6.2), (0.45, 7.6), (-0.45, 6.8)]),
+           (BG, [(-0.45, 7.8), (0.4, 8.6), (0.35, 9.8), (-0.35, 9.2)]),
+           (BR, [(-0.55, 4.6), (-2.6, 3.1), (-4.0, 3.0), (-3.6, 4.4), (-1.8, 5.6), (-0.55, 5.8)]),
+           (BG, [(-4.4, 2.9), (-6.0, 3.0), (-8.1, 3.5), (-8.1, 4.2), (-6.2, 4.3), (-4.6, 4.0)]),
+           (BG, [(0.55, 3.0), (2.4, 2.8), (3.8, 3.2), (3.2, 4.6), (1.4, 5.0), (0.55, 4.4)]),
+           (BR, [(4.2, 3.0), (6.0, 3.2), (8.1, 3.6), (8.1, 4.2), (5.6, 4.4), (4.4, 3.9)]),
+           (BR, [(-0.3, 9.1), (-1.6, 9.2), (-2.7, 9.7), (-2.7, 10.7), (-0.3, 10.7)]),
+           (BG, [(0.3, 9.6), (1.4, 9.3), (2.7, 9.6), (2.7, 10.4), (0.3, 10.5)])]
+    side = [(BR, [(0.3, 0.45), (1.3, 0.6), (1.9, 0.0), (1.2, -0.3), (0.4, -0.2)]),
+            (BG, [(5.2, 0.65), (6.4, 0.65), (7.2, 0.0), (6.6, -0.3), (5.6, 0.0)]),
+            (BR, [(7.6, 0.55), (8.8, 0.5), (9.6, 0.0), (9.0, -0.2), (8.0, 0.1)]),
+            (BG, [(9.8, 0.45), (10.9, 0.4), (11.1, 0.0), (10.2, -0.05)])]
+    lines = dict(surfaces=[
+        dict(st=cen + out, yfn=lambda s: yb + np.maximum(0.0, np.asarray(s) - 2.8) * 0.1228, chord=[(0.15, 0.5, 8.0), (0.42, 0.5, 2.8)],
+             ribs=[2.8, (4.8, -0.1, 0.72), 6.6], cs=[(4.8, 7.85, 0.72, None), (0.5, 4.8, 0.78, "bot")]),
+        dict(st=tp, yfn=flat_y(0.25), half=0.12, cs=[(0.25, 2.55, 0.6, None)])],
+        rings=[1.0, 1.45, 4.65, 5.6, 6.6, 7.6, 8.6, 9.6], longs=[(0.1, 4.65, 10.2)],
+        nac_rings=[(s * 1.88, dd) for s in (-1, 1) for dd in (1.05, 1.6, 2.3)])
+    col = skin(Z0, KH, LG, marks, -0.25, top=top, side=side, lines=lines, walk=[(0.55, 1.1, 3.6, 4.5)], jitter=0.015)
     exh = [((s * (1.88 + 0.26), -0.78, 1.6 + Z0), (s * 0.18, -0.12, 1.0), 0.32, 0.09, 0.09, 1.1) for s in (-1, 1)]
     banks = [(s * 1.88, s, -0.92, -0.6, 1.85 + Z0, 2.1 + Z0, 3.4 + Z0) for s in (-1, 1)]
     regions(c, [fus, gon], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit], inner=rgb(98, 104, 100))
@@ -518,6 +636,13 @@ def ki44():
     # three-piece windscreen, a sliding hood with two hoops, then the fixed rear glazing tapering into the spine
     pit = cockpit(c, Z0, [(2.75, 0.72, 0.02, 0.27), (3.05, 0.72, 0.25, 0.3), (3.4, 0.72, 0.28, 0.3), (3.95, 0.72, 0.27, 0.29),
                           (4.4, 0.71, 0.15, 0.22), (4.85, 0.68, 0.02, 0.1)], [1, 2, 3, 4], [2, 3, 4], G, col_span=(0, 1))
+    lines = dict(surfaces=[
+        dict(st=wing, yfn=lambda s: yb + (np.asarray(s) - 0.55) * 0.1051, chord=[(0.15, 0.55, 4.7), (0.45, 0.55, 1.6)],
+             ribs=[1.6, (2.9, -0.1, 0.72)], cs=[(2.9, 4.6, 0.72, None), (0.55, 2.9, 0.78, "bot")]),
+        dict(st=tp, yfn=flat_y(0.05), half=0.12, cs=[(0.25, 1.76, 0.6, None)]),
+        dict(st=fin, vertical=True, x0=0.0, half=0.12, cs=[(0.2, 1.35, 0.55, None)])],
+        rings=[1.55, 2.1, 2.75, 4.85, 5.9, 7.0, 8.0], longs=[(-0.2, 2.75, 8.2)])
+    col = tuple(D.wear_fn(D.lines_fn(f, Z0, **lines), Z0, w) for f, w in zip(col, ((), [(0.45, 1.0, 2.2, 3.1)])))
     exh = [((s * (side_x(st, 1.58, y) - 0.02), y, 1.58 + Z0), (s * 0.32, -0.06, 1.0), 0.12, 0.055, 0.075) for s in (-1, 1)
            for y in (-0.33, -0.12, 0.09, 0.3)]
     banks = [(0, s, -0.44, 0.42, 1.62 + Z0, 1.85 + Z0, 3.3 + Z0) for s in (-1, 1)]
