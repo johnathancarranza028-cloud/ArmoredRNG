@@ -77,46 +77,70 @@ local function groundUnder(p)
 	local h = workspace:Raycast(Vector3.new(p.X, p.Y + 10, p.Z), Vector3.new(0, -1200, 0), rp)
 	return h and h.Position.Y or nil
 end
--- How each type really flew (from the wartime / postwar test figures): V = top speed (km/h, at its best
--- height), T = sustained 360° turn (s), C = climb (m/s), D = how fast it gathers speed in a dive (heavy, clean
--- airframes - P-47, Corsair, Fw 190 - ran away from anything downhill; the light Japanese and Soviet
--- fighters couldn't follow), R = roll (how quickly it can reverse a turn: the Fw 190's was famous, the Zero's
--- stiffened up at speed). Speeds and turns are scaled from a 600 km/h, 19 s fighter = the old SPEED / TURN.
+-- How each type really flew, DOWN LOW where these fights happen (the deck here is a few hundred metres up, not
+-- the 5-8 km most "top speeds" are quoted at): V = top speed near sea level (km/h, with the war emergency boost it
+-- really had), T = sustained 360° turn (s), C = initial climb at sea level (m/s), D = how fast it gathers speed in a
+-- dive (heavy, clean airframes - P-47, Corsair, Fw 190 - ran away from anything downhill; the light Japanese and
+-- Soviet fighters couldn't follow), R = roll (how quickly it can reverse a turn: the Fw 190's was famous, the
+-- Zero's stiffened up at speed). Speeds are scaled from a 530 km/h, 19 s fighter = the game's SPEED / TURN.
+-- (Dec 2026: changed from top speed at best height to low-level speed - at best height the P-47 out-ran the
+-- Fw 190 and the Tempest; on the deck it was the other way round. Sources: the wartime test reports collected
+-- at wwiiaircraftperformance.org, the makers' and air forces' figures, War Thunder's 0 m figures.)
 local REAL = {
-	F4F = { V = 512, T = 21, C = 10, D = 1.0, R = 0.9 },   F6F = { V = 610, T = 20, C = 15, D = 1.15, R = 0.95 },
-	F4U = { V = 671, T = 21, C = 16, D = 1.3, R = 1.0 },   P40 = { V = 530, T = 20, C = 11, D = 1.15, R = 1.0 },
-	P47 = { V = 690, T = 23, C = 14, D = 1.45, R = 0.95 }, P51 = { V = 703, T = 21, C = 16, D = 1.25, R = 1.0 },
-	P38 = { V = 667, T = 22, C = 17, D = 1.0, R = 0.75 },  Bf109 = { V = 640, T = 19, C = 17, D = 1.1, R = 0.9 },
-	Fw190 = { V = 650, T = 22, C = 15, D = 1.3, R = 1.3 }, Fw190D = { V = 685, T = 22, C = 17, D = 1.3, R = 1.2 },
-	Me262 = { V = 870, T = 30, C = 20, D = 1.2, R = 0.7 }, I16 = { V = 490, T = 17, C = 14, D = 0.85, R = 1.25 },
-	La5 = { V = 648, T = 19, C = 17, D = 1.1, R = 1.05 },  Yak3 = { V = 655, T = 18, C = 21, D = 1.0, R = 1.15 },
-	Yak9 = { V = 600, T = 19, C = 15, D = 1.0, R = 1.0 },  A6M2 = { V = 533, T = 15, C = 15, D = 0.75, R = 0.8 },
-	A6M2_21 = { V = 533, T = 15, C = 15, D = 0.75, R = 0.8 }, A6M3 = { V = 544, T = 16, C = 15, D = 0.8, R = 0.8 },
-	A6M5 = { V = 565, T = 17, C = 16, D = 0.9, R = 0.85 }, Ki43 = { V = 530, T = 13, C = 16, D = 0.75, R = 0.9 },
-	Ki61 = { V = 590, T = 20, C = 14, D = 1.15, R = 0.95 }, Ki84 = { V = 670, T = 19, C = 18, D = 1.1, R = 1.0 },
-	J2M = { V = 596, T = 22, C = 22, D = 1.05, R = 0.9 },  J7W1 = { V = 750, T = 24, C = 19, D = 1.3, R = 0.85 },  D520 = { V = 535, T = 19, C = 13, D = 1.0, R = 1.0 },
-	-- (the RAF and the heavy fighters below: War Thunder's Realistic figures, fully upgraded)
-	-- RAF: Spitfire Vb (Merlin 45, the tightest turner in the West), Typhoon Ib (Sabre: fast low down,
-	-- heavy, climbed poorly), Tempest V (686 km/h at height, fastest low-level fighter of 1944, dived like a stone)
-	SpitfireVb = { V = 589, T = 16.5, C = 18, D = 1.0, R = 0.85 }, Typhoon = { V = 644, T = 20.6, C = 17.3, D = 1.3, R = 0.95 },
-	TempestV = { V = 703, T = 20.1, C = 20.4, D = 1.35, R = 1.05 },
-	HurricaneII = { V = 510, T = 17, C = 11.1, D = 0.95, R = 0.9 },  -- Mk IIB/Trop: a steady gun platform, slower than the 109
-	Meteor = { V = 755, T = 20, C = 22.5, D = 1.2, R = 0.75 },          -- F.3 (Derwent): the RAF's jet
-	-- Me 163 B: ~960 km/h under power and a climb of ~80 m/s - nothing else came close (held back to fit the
-	-- game's scale); a sluggish turner, and a glider once its 7 minutes of fuel were gone
-	Me163 = { V = 955, T = 21, C = 37, D = 1.2, R = 0.85 },
-	-- the twin-engined heavy fighters: fast and hard-hitting, but they couldn't turn with a single-seater
-	Bf110 = { V = 595, T = 24, C = 13.1, D = 1.1, R = 0.7 },  Me410 = { V = 624, T = 26, C = 11, D = 1.2, R = 0.7 },
-	Ki45 = { V = 570, T = 24, C = 19.5, D = 1.0, R = 0.75 },  Ki102 = { V = 580, T = 24, C = 16, D = 1.05, R = 0.75 },
-	Mosquito = { V = 583, T = 29.2, C = 14, D = 1.15, R = 0.8 },
-	-- (Dec 2026) MiG-3: 640 km/h only up at 7 km - slow and heavy on the controls low down, where the war was;
-	-- Pe-3, Beaufighter, Potez 631: the twin-engined heavy fighters; Ki-44-II: the Army's fast-climbing interceptor
-	MiG3 = { V = 560, T = 21, C = 13, D = 1.15, R = 0.85 },  Pe3 = { V = 530, T = 26, C = 9.5, D = 1.1, R = 0.7 },
-	Beaufighter = { V = 515, T = 27, C = 8.5, D = 1.2, R = 0.65 },  Potez63 = { V = 440, T = 24, C = 10, D = 0.9, R = 0.75 },
-	Ki44 = { V = 605, T = 20, C = 19, D = 1.2, R = 1.0 },
+	-- US Navy / Marines
+	F4F = { V = 460, T = 20, C = 10.5, D = 1.0, R = 0.9 },     -- F4F-4: 512 km/h only at 5.9 km
+	F6F = { V = 530, T = 19.5, C = 15, D = 1.15, R = 0.95 },   -- F6F-5: 610 at 7 km
+	F4U = { V = 560, T = 21, C = 16, D = 1.3, R = 1.0 },       -- F4U-1D: 671 at 6 km
+	-- USAAF
+	P40 = { V = 495, T = 20, C = 11, D = 1.15, R = 1.0 },      -- P-40E: 539 at 4.6 km
+	P47 = { V = 565, T = 23.5, C = 14, D = 1.45, R = 0.95 },   -- P-47D: 690 at 9 km - its turbo was for height
+	P51 = { V = 595, T = 21, C = 17, D = 1.25, R = 1.0 },      -- P-51D: 703 at 7.6 km
+	P38 = { V = 560, T = 22, C = 18, D = 1.0, R = 0.75 },      -- P-38J/L: 667 at 8 km
+	-- Luftwaffe
+	Bf109 = { V = 530, T = 19, C = 17, D = 1.1, R = 0.9 },     -- G-6 (1943-44): 630 at 6.6 km; E and F by year below
+	Fw190 = { V = 560, T = 22, C = 15, D = 1.3, R = 1.3 },     -- A-5 / A-8: fast low down, the best roll of the war
+	Fw190D = { V = 612, T = 22, C = 17, D = 1.3, R = 1.2 },    -- D-9 with MW 50
+	Me262 = { V = 830, T = 30, C = 20, D = 1.2, R = 0.7 },     -- A-1a: 870 at 6 km
+	Me163 = { V = 900, T = 21, C = 37, D = 1.2, R = 0.85 },    -- B-1a under power (held back to fit the game)
+	Bf110 = { V = 500, T = 24, C = 11, D = 1.1, R = 0.7 },     -- G-2 (1943); the C/E of 1940-42 by year below
+	Me410 = { V = 505, T = 26, C = 11, D = 1.2, R = 0.7 },     -- A-1: 624 at 6.7 km
+	-- VVS
+	I16 = { V = 445, T = 17, C = 14, D = 0.85, R = 1.25 },     -- type 24: 489 at 4.8 km
+	MiG3 = { V = 505, T = 21, C = 13, D = 1.15, R = 0.85 },    -- 640 only at 7.8 km: slow and heavy low down
+	La5 = { V = 583, T = 19, C = 18, D = 1.1, R = 1.05 },      -- La-5FN: built for low level - 583 at sea level
+	Yak3 = { V = 567, T = 18, C = 20, D = 1.0, R = 1.15 },     -- the lightest, fastest-climbing fighter low down
+	Yak9 = { V = 535, T = 19, C = 15, D = 1.0, R = 1.0 },      -- Yak-9: 591 at 3.75 km
+	Pe3 = { V = 440, T = 26, C = 9.5, D = 1.1, R = 0.7 },      -- 530 at 5 km
+	-- Japan
+	A6M2 = { V = 455, T = 15, C = 15, D = 0.75, R = 0.8 },     -- Model 21: 533 at 4.5 km
+	A6M2_21 = { V = 455, T = 15, C = 15, D = 0.75, R = 0.8 },
+	A6M3 = { V = 475, T = 16, C = 15, D = 0.8, R = 0.8 },      -- Model 22/32: 544 at 6 km
+	A6M5 = { V = 495, T = 17, C = 14.5, D = 0.9, R = 0.85 },   -- Model 52: 565 at 6 km
+	Ki43 = { V = 470, T = 13, C = 16, D = 0.75, R = 0.9 },     -- Ki-43-II: 530 at 4 km, the tightest turner of all
+	Ki61 = { V = 520, T = 20, C = 13, D = 1.15, R = 0.95 },    -- Ki-61-I: 590 at 4.8 km
+	Ki44 = { V = 545, T = 20, C = 19, D = 1.2, R = 1.0 },      -- Ki-44-II: 605 at 5.2 km, built to climb
+	Ki84 = { V = 585, T = 19, C = 18, D = 1.1, R = 1.0 },      -- Ki-84-Ia: 624-670 at 6 km
+	J2M = { V = 530, T = 22, C = 19, D = 1.05, R = 0.9 },      -- J2M3: 596 at 5.4 km
+	J7W1 = { V = 650, T = 24, C = 19, D = 1.3, R = 0.85 },     -- (the design's 750 at 8.7 km)
+	Ki45 = { V = 470, T = 24, C = 12, D = 1.0, R = 0.75 },     -- Ki-45 Kai: 540 at 6 km
+	Ki102 = { V = 505, T = 24, C = 13, D = 1.05, R = 0.75 },   -- Ki-102b: 580 at 6 km
+	-- France
+	D520 = { V = 470, T = 19, C = 13, D = 1.0, R = 1.0 },      -- 535 at 6 km
+	Potez63 = { V = 380, T = 24, C = 10, D = 0.9, R = 0.75 },  -- Potez 631: 442 at 4.5 km
+	-- RAF
+	SpitfireVb = { V = 535, T = 16.5, C = 18, D = 1.0, R = 0.85 },  -- Merlin 45: 594 at 4 km
+	HurricaneII = { V = 470, T = 17, C = 13, D = 0.95, R = 0.9 },   -- Mk IIB: 529 at 5.4 km
+	Typhoon = { V = 595, T = 20.6, C = 15, D = 1.3, R = 0.95 },     -- Ib: the Sabre was at its best low down
+	TempestV = { V = 625, T = 20.1, C = 19, D = 1.35, R = 1.05 },   -- the fastest thing on the deck in 1944
+	Meteor = { V = 735, T = 20, C = 20, D = 1.2, R = 0.75 },        -- F.3
+	Mosquito = { V = 530, T = 29.2, C = 13, D = 1.15, R = 0.8 },    -- FB.VI: 612 at 4 km
+	Beaufighter = { V = 450, T = 27, C = 8.5, D = 1.2, R = 0.65 },  -- Mk IC: 515 at 4.5 km
 }
--- the Bf 109 by year: the E (1940) was slower and climbed worse than the F and G
-local REAL_BY_YEAR = { Bf109 = { [1940] = { V = 560, T = 19, C = 15, D = 1.05, R = 0.95 }, [1942] = { V = 635, T = 19, C = 20, D = 1.1, R = 0.9 } } }
+-- by year: the Bf 109 E (1940) and F (1941-42) before the G; the Bf 110 C / E (1940-42) before the G
+local REAL_BY_YEAR = {
+	Bf109 = { [1940] = { V = 470, T = 19, C = 15, D = 1.05, R = 0.95 }, [1942] = { V = 535, T = 19, C = 20, D = 1.1, R = 0.9 } },
+	Bf110 = { [1942] = { V = 470, T = 24, C = 11, D = 1.1, R = 0.7 } },
+}
 local function realOf(kind, year)
 	local by = REAL_BY_YEAR[kind]
 	if by then
@@ -128,7 +152,7 @@ local function realOf(kind, year)
 end
 local PERF = setmetatable({}, { __index = function(_, kind)
 	local r = realOf(kind, tonumber(ZoneMap.Def and ZoneMap.Def.Year))
-	return { Speed = r.V / 600, Turn = 19 / r.T, Climb = r.C / 15, Dive = r.D, Roll = r.R }
+	return { Speed = r.V / 530, Turn = 19 / r.T, Climb = r.C / 15, Dive = r.D, Roll = r.R }
 end })
 -- who flies: the fighter that front actually saw (S.FighterFor, by front and then by year); the Germans late in
 -- 1944 sometimes get a pair of Me 262s on top of their Fw 190s, and in 1945 more often (the jets were never
@@ -546,7 +570,7 @@ local function burst(pl, landed, frac, len)
 			local G = S.Guns[g.Type]
 			if G then
 				local shots = math.min(g.Ammo, math.ceil(G.Rof * (len or BURST)))
-				g.Ammo -= shots
+				-- (Dec 2026: ammunition is unlimited - the owner's call: they never break off for want of rounds)
 				any = true
 				classes[G.Class] = (classes[G.Class] or 0) + g.N
 				if landed then dmg += g.N * shots * G.Dmg * G.Acc * frac end

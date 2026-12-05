@@ -8,6 +8,10 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1552. Fighter performance is the real low-level performance; unlimited fighter ammunition** (`SessionKit.Fighters` `REAL` / `REAL_BY_YEAR`; old in `ScriptBackup.Fighters_prePerf`; `Squads.Support` Bf 110 guns, old in `Support_prePerf`).
+  - Speeds are now each type's top speed near sea level (the fights are a few hundred metres up), not at its best height: e.g. Fw 190 A 560, P-47D 565, Tempest V 625, La-5FN 583, Bf 109 G-6 530, Zero 52 495, Ki-84 585 km/h. Climb is the sea-level climb. Scale reference 530 km/h = the old cruise, so the pace of the fights is unchanged. New by-year entries: Bf 109 F (1941-42), Bf 110 C/E (1940-42).
+  - Bf 110 guns: C/E (1940-42) 2 MG FF + 4 MG 17; G-2 (1943) 2 MG 151/20 + 4 MG 17 (the MK 108s were the night fighters').
+  - Ammunition never runs out (owner's call).
 - **Saved v1551. Air matchups made historical, front by front** (`ReplicatedStorage.Squads.Support`: `S.Interceptors`, `S.HeavyFighters`, new `S.HeavyByFront`, `S.InterceptorByFront`, new `S.NoJets`; `SessionKit.Fighters` passes the front to `HeavyFor` and checks `NoJets`; old versions in `ScriptBackup.Support_preMatchups` / `Fighters_preMatchups`).
   - No Me 163 anywhere (JG 400 only defended Leuna and Brandis): the 1944 German interceptor is the Fw 190 A, 1945 the Me 262.
   - No Me 262 escort pairs at D-Day, Gold, Normandy, Caen or Cassino (it first fought at the end of August 1944).

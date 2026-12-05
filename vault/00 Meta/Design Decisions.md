@@ -6,6 +6,11 @@ updated: 2026-12-04
 
 Every design call, newest first. Add one entry per decision: the date, the call, the reason, and the notes it touches.
 
+## 2026-12-05: fighters use their real low-level performance; unlimited ammunition
+- **Call:** speed and climb are each type's figures near sea level (where the game's fights are), turn/dive/roll unchanged; ammunition is unlimited.
+- **Why:** owner (5 Dec): "their performance as realistic too, except ammo keep that infinite". Best-height top speeds made the P-47 faster than the Fw 190 and Tempest on the deck, the reverse of what happened.
+- **Notes:** [[Air War and Fighters]].
+
 ## 2026-12-05: air matchups follow who actually flew on each front, not just the year
 - **Call:** fighters, interceptors, heavy fighters and jet pairs are picked per front where the year table is wrong for it (`S.InterceptorByFront`, `S.HeavyByFront`, `S.NoJets`); plane stats stay real; no balance tuning beyond that.
 - **Why:** owner (5 Dec): "Just make realistic matchups". The year tables had Me 163s over Normandy and the Ardennes, Typhoons at Alamein, Tempests at Cassino, P-38s over the Marianas and Raidens over the Philippines.

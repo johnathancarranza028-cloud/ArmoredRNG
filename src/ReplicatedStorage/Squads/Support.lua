@@ -725,7 +725,7 @@ S.FighterArms = {
 	Meteor = { HP = 200, Guns = { { "HS404", 4, 180, "Nose" } } },                                      -- Meteor F.3
 	Me163  = { HP = 120, Guns = { { "MK108", 2, 60, "Wing" } } },                                       -- Me 163 B-1a
 	Mosquito = { HP = 210, Guns = { { "HS404", 4, 150, "Nose" }, { "Browning303", 4, 750, "Nose" } } },  -- Mosquito FB.VI
-	Bf110  = { HP = 230, Guns = { { "MK108", 2, 128, "Nose" }, { "MG151", 2, 375, "Nose" } } },         -- Bf 110 G-2: 2 MK 108 + the MG 151 chin pod
+	Bf110  = { HP = 230, Guns = { { "MG151", 2, 350, "Nose" }, { "MG17", 4, 1000, "Nose" } } },         -- Bf 110 G-2: 2 MG 151/20 + 4 MG 17
 	Me410  = { HP = 250, Guns = { { "MG151", 4, 350, "Nose" }, { "MG17", 2, 1000, "Nose" } } },         -- Me 410 A-1/U2
 	Ki45   = { HP = 220, Guns = { { "Ho203", 1, 15, "Nose" }, { "Ho3", 1, 100, "Nose" } } },           -- Ki-45 Kai Hei
 	Ki102  = { HP = 230, Guns = { { "Ho401", 1, 15, "Nose" }, { "Ho5", 2, 200, "Nose" } } },           -- Ki-102 Otsu
@@ -740,6 +740,8 @@ S.FighterArmsByYear = {
 	Bf109 = { { 0, { HP = 145, Guns = { { "MG17", 2, 1000, "Nose" }, { "MGFF", 2, 60, "Wing" } } } },       -- E-3 (1940)
 	          { 1941, nil },                                                                                -- F-4
 	          { 1943, { HP = 155, Guns = { { "MG131", 2, 300, "Nose" }, { "MG151", 1, 200, "Hub" } } } } },  -- G-6
+	-- the Bf 110 C / E (1940-42): two 20 mm MG FF and four MG 17 in the nose; the G-2 from 1943 (above)
+	Bf110 = { { 0, { HP = 220, Guns = { { "MGFF", 2, 180, "Nose" }, { "MG17", 4, 1000, "Nose" } } } }, { 1943, nil } },
 }
 function S.ArmsFor(kind, year)
 	local base = S.FighterArms[kind] or S.FighterArms.P40
