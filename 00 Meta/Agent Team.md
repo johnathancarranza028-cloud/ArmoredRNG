@@ -19,6 +19,7 @@ ArmoredRNG is built by a team of Claude Code agents. The **owner** decides what 
 | Exploit Hunter (`exploit-hunter`) | Server security: remotes, economy, profiles, purchases | No |
 | Performance Engineer (`performance-engineer`) | FPS and memory: profiling, frame destroyers, budgets for new content, splitting oversized scripts | Yes (performance fixes) |
 | Level Designer (`level-designer`) | How fronts play: points, routes, cover, sightlines, enemy placement, pacing; Korea and Vietnam fronts | Plans only (Builder and Coder build) |
+| Art Director (`art-director`) | The overall look and all 2D art: store icon and thumbnails, UI art, film cards, textures and markings, reference sheets, style guide | Yes (art and textures; uploads need the owner's OK) |
 
 ## Film Unit (Legendary+ films)
 | Agent | Job |

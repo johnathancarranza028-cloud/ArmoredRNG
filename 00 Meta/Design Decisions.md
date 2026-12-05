@@ -10,7 +10,7 @@ Every design call, newest first. Add one entry per decision: the date, the call,
 - **M26 Pershing** leaves the Bulge crate (it first fought on 25–26 Feb 1945, after the Bulge ended) and moves to a 1945 front. The Jumbo stays the Bulge's Legendary. The game may have no US 1945 European front; if so, the Designer proposes where it goes.
 - **Mythics are never for sale**, even where they drop as Legendary in a crate: Requisition checks the base rarity too (Panther Sperber, Chi-To, Chi-Ri, O-I stay crate-only).
 - **1946 what-if fronts** (Hiroshima, Coronet) are 699 R$: the late tier is "1944 and later".
-- **Still open:** the Tiger (P) in Spring Awakening (Mar 1945; the only one that fought was lost in Jul 1944). The owner skipped this question.
+- **Tiger (P):** stays in Spring Awakening (Hungary, Mar 1945) only, labelled **WHAT IF** (the only one that fought was lost in Jul 1944). Not added to Kursk, so it keeps one price (699 R$). Owner, 5 Dec.
 - **Why:** owner, 5 Dec, on the Historian's audit.
 
 ## 2026-12-05: Requisition: buy a Legendary you have reached
