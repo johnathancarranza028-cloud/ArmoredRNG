@@ -54,6 +54,7 @@ Any jam sends it limping home.
 - **Blender-built types** (4 Dec, v1535): MiG-3, Pe-3, Beaufighter, Potez 631, Ki-44.
   - Built by `tools/blender/aircraft_kit.py` + `aircraft_planes.py` (repo; run in Blender, which writes the GLBs, renders and outline dumps to `Documents/ArmoredRNG Aircraft`). Traced from scale three-views, checked against War Thunder's Sketchfab models with `tools/blender/overlay.py`.
   - In Studio: File > Import the GLBs, then nose to -Z, ×1.55, `Core` PrimaryPart, region names `Skin` / `LWing_Skin` / `RWing_Skin` / `Tail_Skin`, `Spin` + `SpinHub` on `Prop<n>` and `Spinner<n>`, a `PropBlur` disc per prop, flat colours set from the GLB materials (the importer drops them). The part-built versions are in `ServerStorage.ModelSources.<id>_Parts`.
+  - Details (v1536): exhaust stubs with soot staining, instrument panels and sights, goggles, shaped and twisted propeller blades.
   - No landing gear yet (owner's call pending).
   - Reference sheets: the "Aircraft reference" Design artifact.
 - **Part-built types** (Dec 2026, now replaced by the Blender ones above): `ServerStorage.Tools.FighterKit` builds them from real dimensions: lofted fuselage rings, airfoil wings and tail surfaces, spinning props, period camouflage and markings. The skin is unioned per colour and region (`LWing_` / `RWing_` / `Tail_`, so a wing can still come off whole), so each plane is 23-42 parts.

@@ -438,6 +438,10 @@ def crew(name, coll, seats, suit=(0.25, 0.22, 0.16), helmet=(0.27, 0.19, 0.12), 
         h.data.shade_smooth()
         flat_material(h, helmet, f"HelmetMat_{coll.name}", 0.7)
         obs.append(h)
+        # flying goggles pushed up on the helmet's brow
+        g = box(f"{name}G{k}", coll, (x, hy + 0.045, z + face * 0.085), (0.17, 0.045, 0.04), rot_x=-25 * face)
+        flat_material(g, (0.16, 0.17, 0.16), f"GoggleMat_{coll.name}", 0.3)
+        obs.append(g)
         sh = loft(f"{name}S{k}", [(z - 0.13, 0.1, hy - 0.12, hy - 0.2, 2.0), (z - 0.1, 0.2, hy - 0.11, hy - 0.42, 2.2),
                                     (z + 0.1, 0.2, hy - 0.11, hy - 0.42, 2.2), (z + 0.13, 0.1, hy - 0.12, hy - 0.2, 2.0)], coll, 12, cx=x, k=1)
         flat_material(sh, suit, f"SuitMat_{coll.name}", 0.85)
@@ -547,38 +551,102 @@ def spinner(name, coll, hub, r, length, n=24, rings=8, back=0.12, point=0.0):
 
 
 def blades(name, coll, hub, dia, count=3, root_c=0.22, tip_c=0.14, pitch=28, twist=22):
-    """The blades of a propeller around a hub (game coords), each a twisted, tapered thin airfoil."""
+    """The blades of a propeller around a hub (game coords). Each blade, as on the real ones: a round shank
+    leaving the hub, flaring into the blade by a third of the radius, widest at about 60%, then rounding off to
+    an elliptical tip; thick at the root, thin at the tip; twisted from a coarse pitch at the root to a fine one
+    at the tip. root_c: the widest chord (m); tip_c: the chord at 85% before the tip rounds off."""
     hub = Vector(hub)
-    prof = airfoil(6, 0.1, 0.03)
-    m = len(prof)
     R = dia / 2
+    # (fraction of R, chord, thickness/chord)
+    sh = max(0.05, root_c * 0.38)
+    rows = [(0.07, sh, 0.85), (0.14, sh, 0.8), (0.2, sh * 1.25, 0.55), (0.27, root_c * 0.78, 0.22), (0.36, root_c * 0.95, 0.14),
+            (0.48, root_c, 0.11), (0.6, root_c, 0.09), (0.72, root_c * 0.5 + tip_c * 0.5, 0.08), (0.85, tip_c, 0.07)]
+    for f in (0.91, 0.955, 0.985, 1.0):
+        u = (f - 0.85) / 0.15
+        rows.append((f, max(tip_c * max(0.0, 1 - u * u) ** 0.5, tip_c * 0.12), 0.07))
+    n = 6
     verts, faces = [], []
     for b in range(count):
         ang = 2 * pi * b / count + pi / 2
         rd = Vector((cos(ang), sin(ang), 0))
         tg = Vector((-sin(ang), cos(ang), 0))
         base = len(verts)
-        steps = [0.12, 0.3, 0.55, 0.8, 0.94, 1.0]
-        for f in steps:
+        m = None
+        for (f, c, t) in rows:
+            prof = airfoil(n, t, 0.03 if t < 0.3 else 0.0)
+            m = len(prof)
             rr = R * f
-            c = root_c + (tip_c - root_c) * f
-            if f > 0.94:
-                c *= 0.55
             th = radians(pitch + twist * (1 - f))
             for (px, py) in prof:
-                # chord across the disc, rotated by the blade angle out of the disc plane
                 cx = (px - 0.35) * c
                 q = hub + rd * rr + tg * (cx * cos(th)) + Vector((0, 0, -cx * sin(th))) + Vector((0, 0, py * c * cos(th)))
                 verts.append(B(q.x, q.y, q.z))
-        for k in range(len(steps) - 1):
+        for k in range(len(rows) - 1):
             for j in range(m):
                 j2 = (j + 1) % m
                 faces.append((base + k * m + j, base + k * m + j2, base + (k + 1) * m + j2, base + (k + 1) * m + j))
-        faces.append(tuple(range(base + (len(steps) - 1) * m + m - 1, base + (len(steps) - 1) * m - 1, -1)))
+        faces.append(tuple(range(base + m - 1, base - 1, -1)))
+        faces.append(tuple(range(base + (len(rows) - 1) * m, base + len(rows) * m)))
     ob = mesh_obj(name, verts, faces, coll, sharp_deg=60)
     bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free()
     ob.data.shade_smooth()
     return ob
+
+
+def stack(name, coll, base, d, length, w, h, n=10, flare=1.25):
+    """An exhaust stub: an oval tube from `base` (game coords, set just inside the skin) along direction d,
+    w across and h tall, flaring a little to its open end. Returns (stub, the dark bore inside its mouth)."""
+    d = Vector(d).normalized()
+    up = Vector((0, 1, 0))
+    a = d.cross(up)
+    if a.length < 1e-3:
+        a = d.cross(Vector((1, 0, 0)))
+    a.normalize()
+    bvec = a.cross(d).normalized()
+    p0 = Vector(base)
+    verts, faces = [], []
+    lips = [(0.0, 1.0), (0.6, 1.08), (1.0, flare)]
+    for (t, k) in lips:
+        c = p0 + d * (length * t)
+        for i in range(n):
+            ang = 2 * pi * i / n
+            q = c + a * (w / 2 * k * cos(ang)) + bvec * (h / 2 * k * sin(ang))
+            verts.append(B(q.x, q.y, q.z))
+    # the lip folds in a little to make the wall's thickness visible
+    c = p0 + d * (length * 0.97)
+    for i in range(n):
+        ang = 2 * pi * i / n
+        q = c + a * (w / 2 * flare * 0.75 * cos(ang)) + bvec * (h / 2 * flare * 0.75 * sin(ang))
+        verts.append(B(q.x, q.y, q.z))
+    for r in range(3):
+        for i in range(n):
+            i2 = (i + 1) % n
+            faces.append((r * n + i, (r + 1) * n + i, (r + 1) * n + i2, r * n + i2))     # (outward)
+    faces.append(tuple(range(n)))
+    st = mesh_obj(name, verts, faces, coll, sharp_deg=50)
+    # the bore: a dark disc set down the mouth
+    c = p0 + d * (length * 0.9)
+    bv = []
+    for i in range(n):
+        ang = 2 * pi * i / n
+        q = c + a * (w / 2 * flare * 0.76 * cos(ang)) + bvec * (h / 2 * flare * 0.76 * sin(ang))
+        bv.append(B(q.x, q.y, q.z))
+    bore = mesh_obj(name + "B", bv, [tuple(range(n - 1, -1, -1))], coll, smooth=False)     # (facing out of the mouth)
+    return st, bore
+
+
+def box(name, coll, centre, size, rot_x=0.0):
+    """A box (game coords), optionally tilted about x (degrees, + = top leaning back)."""
+    cx, cy, cz = centre
+    sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
+    t = radians(rot_x)
+    verts = []
+    for (x, y, z) in [(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]:
+        py, pz = y * sy, z * sz
+        yy, zz = py * cos(t) - pz * sin(t), py * sin(t) + pz * cos(t)
+        verts.append(B(cx + x * sx, cy + yy, cz + zz))
+    faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (0, 4, 7, 3)]
+    return mesh_obj(name, verts, faces, coll, smooth=False)
 
 
 def set_origin(ob, game_pt):

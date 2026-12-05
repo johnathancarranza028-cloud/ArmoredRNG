@@ -33,9 +33,56 @@ def radial(coll, centre, r, n=7, rows=2, name="Cyl"):
     return K.join(parts, "Cylinders")
 
 
-def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(74, 52, 40), masts=(), mast_col=None, radials=()):
+def side_x(st, d, y, cx=0.0):
+    """How far out (x) a lofted body's skin is at station d (m from the nose) and height y: stations are
+    (d, half-width, top, bottom[, squareness, pinch, belly squareness]) as given to K.loft."""
+    S = [tuple(s) + (2.4,) * (5 - len(s)) if len(s) < 5 else tuple(s) for s in st]
+    for a, b in zip(S[:-1], S[1:]):
+        if a[0] <= d <= b[0]:
+            u = (d - a[0]) / (b[0] - a[0])
+            hw, tp, bt, e = [a[k] + (b[k] - a[k]) * u for k in (1, 2, 3, 4)]
+            mid, h = (tp + bt) / 2, (tp - bt) / 2
+            v = min(1.0, abs(y - mid) / h)
+            return hw * max(0.0, 1 - v ** e) ** (1 / e)
+    return 0.0
+
+
+def soot(colfn, banks):
+    """Exhaust staining: banks = [(centre x, side, y0, y1, z0, zf, z1)] - the skin on that side between y0 and
+    y1 is darkened from the first stub (z0) to just past the last one (zf), then fades out by z1."""
+    dark = np.array(rgb(30, 28, 26))
+    def f(P, N):
+        out = colfn(P, N)
+        if abs(N[1]) > 0.8 or abs(N[0]) < 0.2:          # (only the sides, not the wing beside a nacelle)
+            return out
+        for (cx, side, y0, y1, z0, zf, z1) in banks:
+            sel = (np.sign(P[:, 0] - cx) == side) & (np.abs(P[:, 0] - cx) > 0.12) & (np.abs(P[:, 0] - cx) < 0.9) \
+                & (P[:, 1] > y0) & (P[:, 1] < y1) & (P[:, 2] > z0) & (P[:, 2] < z1)
+            if sel.any():
+                z = P[sel, 2]
+                k = np.where(z < zf, 0.72, 0.72 * (1 - (z - zf) / (z1 - zf)) ** 1.3)
+                k *= 1 - np.abs((P[sel, 1] - (y0 + y1) / 2) / ((y1 - y0) / 2)) ** 2.5
+                out[sel] = out[sel] * (1 - k[:, None]) + dark * k[:, None]
+        return out
+    return f
+
+
+def panel(coll, z, y_top, hw, k):
+    """The pilot's instrument panel under its padded coaming, with the reflector sight on top, seen through the
+    windscreen: z = the panel's station (game z), y_top = the coaming's top, hw = half the cockpit's width."""
+    w = hw * 1.7
+    parts = [K.box(f"Pan{k}", coll, (0, y_top - 0.15, z), (w, 0.24, 0.025), rot_x=-14),
+             K.box(f"Coam{k}", coll, (0, y_top - 0.02, z - 0.04), (w, 0.05, 0.14)),
+             K.box(f"Sight{k}", coll, (0, y_top + 0.05, z - 0.02), (0.06, 0.09, 0.11)),
+             K.box(f"SightG{k}", coll, (0, y_top + 0.12, z - 0.05), (0.075, 0.07, 0.006), rot_x=-35)]
+    return parts
+
+
+def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(70, 54, 44), masts=(), mast_col=None, radials=(),
+                panels=()):
     """props: [(hub, dia, spinner r, spinner len, blades, blade colour, spinner colour[, opts])]
-    opts: root_c / tip_c (blade chords, m) and tip (a colour painted on the outer 12% of each blade)."""
+    opts: root_c / tip_c (blade chords, m) and tip (a colour painted on the outer 12% of each blade).
+    exh: exhaust stubs [(base, direction, length, width, height[, flare])]. panels: [(z, coaming top y, half-width)]."""
     for i, pr in enumerate(props, 1):
         hub, dia, sr, sl, nb, bc, sc = pr[:7]
         o = pr[7] if len(pr) > 7 else {}
@@ -62,10 +109,21 @@ def common_bits(coll, props, faces=(), exh=(), guns=(), exh_col=rgb(74, 52, 40),
     if cy_:
         cyl = K.join(cy_, "Cylinders")
         K.flat_material(cyl, rgb(78, 78, 74), f"CylMat_{coll.name}", 0.5, metal=0.5)
-    ex = [K.cylinder(f"Exh{i}", coll, a, b, r, 8) for i, (a, b, r) in enumerate(exh)]
+    ex, bores = [], []
+    for i, e in enumerate(exh):
+        st_, bo = K.stack(f"Exh{i}", coll, e[0], e[1], e[2], e[3], e[4], 10, e[5] if len(e) > 5 else 1.25)
+        ex.append(st_); bores.append(bo)
     if ex:
         e = K.join(ex, "Exhaust")
-        K.flat_material(e, exh_col, f"ExhMat_{coll.name}", 0.8, metal=0.3)
+        K.flat_material(e, exh_col, f"ExhMat_{coll.name}", 0.75, metal=0.4)
+        b = K.join(bores, "ExhaustBore")
+        K.flat_material(b, rgb(16, 14, 12), f"BoreMat_{coll.name}", 0.9)
+    pp = []
+    for k, (z, yt, hw) in enumerate(panels):
+        pp += panel(coll, z, yt, hw, k)
+    if pp:
+        pn = K.join(pp, "Panel")
+        K.flat_material(pn, rgb(36, 36, 34), f"PanelMat_{coll.name}", 0.7)
     # radio masts: a tapered post (base, top)
     ms = []
     for i, (a, b) in enumerate(masts):
@@ -203,10 +261,13 @@ def mig3():
                 out[sel] = dark
             return out
         return f
-    regions(c, [fus, rad], lw, rw, tl, (troughs(col[0]), col[1]), pits=[pit], inner=rgb(96, 102, 94))
+    EX = [(1.22 + k * 0.2, 0.3) for k in range(6)]          # (d, y): the AM-35A's six stubs a side
+    exh = [((s * (side_x(st, d, y) - 0.02), y, d + Z0), (s * 0.38, -0.1, 1.0), 0.13, 0.05, 0.085) for s in (-1, 1) for (d, y) in EX]
+    banks = [(0, s, 0.18, 0.42, 1.25 + Z0, 2.5 + Z0, 3.6 + Z0) for s in (-1, 1)]
+    regions(c, [fus, rad], lw, rw, tl, (soot(troughs(col[0]), banks), col[1]), pits=[pit], inner=rgb(96, 102, 94))
     K.crew("Crew", c, [(0, 0.64, 4.38 + Z0, -1)], suit=rgb(70, 62, 46), plate=rgb(60, 64, 58))
-    common_bits(c, [((0, 0, 0.5 + Z0), 3.0, 0.27, 0.5, 3, rgb(30, 30, 30), G, dict(point=0.75))],
-                exh=[((s * 0.49, 0.32, 1.2 + k * 0.22 + Z0), (s * 0.56, 0.29, 1.27 + k * 0.22 + Z0), 0.04) for s in (-1, 1) for k in range(6)],
+    common_bits(c, [((0, 0, 0.5 + Z0), 3.0, 0.27, 0.5, 3, rgb(30, 30, 30), G, dict(point=0.75, root_c=0.24, tip_c=0.17))],
+                exh=exh, panels=[(4.02 + Z0, 0.58, 0.27)],
                 guns=[((gx, cowl_top(G0, gx) - 0.004, G0 - 0.07 + Z0), (gx, cowl_top(G1 - 0.2, gx) - 0.004, G1 - 0.2 + Z0), r)
                       for (gx, r, tw) in guns],
                 masts=[((0, 0.52, 3.15 + Z0), (0, 1.25, 3.25 + Z0))], mast_col=G)
@@ -238,15 +299,14 @@ def pe3():
     out = [(3.2, 3.28, 6.2), (4.0, 3.45, 6.07), (5.0, 3.62, 5.88), (6.0, 3.78, 5.72), (7.0, 3.97, 5.55), (7.8, 4.12, 5.38),
            (8.2, 4.23, 5.26), (8.45, 4.33, 5.08), (8.58, 4.5, 4.85)]
     yb = -0.05
+    NAC = [(1.38, 0.34, 0.06, -0.5, 2.0), (1.7, 0.47, 0.11, -0.74, 2.1), (2.2, 0.55, 0.1, -1.0, 2.2), (3.0, 0.58, 0.06, -1.12, 2.4),
+           (4.0, 0.55, 0.0, -1.12, 2.6), (4.8, 0.5, -0.06, -1.0, 2.6), (5.6, 0.38, -0.12, -0.86, 2.4), (6.3, 0.18, -0.2, -0.55, 2.2)]
     lw, rw = [], []
     for sd, L in ((-1, lw), (1, rw)):
         L.append(K.planform(f"Wc{sd}", c, _pf(Z0, cen), yb, sd, 0, (0.16, 0.15)))
         L.append(K.planform(f"Wo{sd}", c, _pf(Z0, out), yb, sd, 5, (0.15, 0.1)))
         cx = sd * 2.3
-        L.append(K.loft(f"Nac{sd}", _fus(Z0, [(1.38, 0.34, 0.06, -0.5, 2.0), (1.7, 0.47, 0.11, -0.74, 2.1), (2.2, 0.55, 0.1, -1.0, 2.2),
-                                              (3.0, 0.58, 0.06, -1.12, 2.4), (4.0, 0.55, 0.0, -1.12, 2.6), (4.8, 0.5, -0.06, -1.0, 2.6),
-                                              (5.6, 0.38, -0.12, -0.86, 2.4), (6.3, 0.18, -0.2, -0.55, 2.2)]),
-                        c, 28, back=(cx, -0.34, 6.75 + Z0), cx=cx))
+        L.append(K.loft(f"Nac{sd}", _fus(Z0, NAC), c, 28, back=(cx, -0.34, 6.75 + Z0), cx=cx))
     tp = [(0.25, 10.2, 12.15), (1.0, 10.3, 12.15), (1.5, 10.45, 12.09), (2.0, 10.5, 12.02), (2.5, 10.6, 11.97)]
     tl = []
     for sd in (-1, 1):
@@ -255,11 +315,13 @@ def pe3():
     pit = cockpit(c, Z0, [(1.45, 0.56, 0.02, 0.4), (1.75, 0.56, 0.36, 0.44), (2.1, 0.56, 0.45, 0.45), (2.45, 0.56, 0.46, 0.45),
                           (2.8, 0.56, 0.46, 0.45), (3.05, 0.56, 0.44, 0.44), (3.3, 0.56, 0.16, 0.42)], [1, 2, 3, 4, 5, 6], [2, 3, 4], G, n=8, sq=0.55)
     tur = cockpit(c, Z0, [(3.3, 0.68, 0.02, 0.3), (3.5, 0.68, 0.17, 0.32), (3.85, 0.68, 0.04, 0.26)], [1], [4], G, name="Turret", n=8)
-    regions(c, [fus], lw, rw, tl, col, pits=[pit], inner=rgb(96, 102, 94))
+    exh = [((s * 2.3 + d * (side_x(NAC, dd, -0.08) - 0.02), -0.08, dd + Z0), (d * 0.4, -0.1, 1.0), 0.12, 0.05, 0.08)
+           for s in (-1, 1) for d in (-1, 1) for dd in [1.9 + k * 0.19 for k in range(6)]]
+    banks = [(s * 2.3, d, -0.2, 0.04, 1.92 + Z0, 3.0 + Z0, 4.4 + Z0) for s in (-1, 1) for d in (-1, 1)]
+    regions(c, [fus], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit], inner=rgb(96, 102, 94))
     K.crew("Crew", c, [(0, 0.88, 2.05 + Z0, -1), (0.12, 0.86, 2.95 + Z0, 1)], suit=rgb(70, 62, 46))
     common_bits(c, [((s * 2.3, -0.22, 1.35 + Z0), 3.0, 0.2, 0.4, 3, rgb(30, 30, 30), G) for s in (-1, 1)],
-                exh=[((s * 2.3 + d * 0.5, -0.05, 1.95 + k * 0.22 + Z0), (s * 2.3 + d * 0.57, -0.08, 2.02 + k * 0.22 + Z0), 0.04)
-                     for s in (-1, 1) for d in (-1, 1) for k in range(6)],
+                exh=exh, panels=[(1.62 + Z0, 0.62, 0.3)],
                 guns=[((x, y, 0.55 + Z0), (x, y, 0.1 + Z0), r) for (x, y, r) in ((-0.1, 0.02, 0.035), (0.1, 0.02, 0.035), (0, -0.1, 0.025))],
                 masts=[((0, 0.98, 2.95 + Z0), (0, 1.5, 3.0 + Z0))], mast_col=G)
     return c
@@ -327,11 +389,13 @@ def beaufighter():
     tl.append(K.planform("Fin", c, _pf(Z0, fin), vertical=True, t=(0.1, 0.08)))
     # the pilot's hood: a flat bullet-proof windscreen between two side panels, a low framed hood behind it
     pit = cockpit(c, Z0, [(1.95, 0.9, 0.02, 0.36), (2.3, 0.92, 0.33, 0.33), (2.75, 0.95, 0.43, 0.3), (3.25, 0.97, 0.41, 0.28),
-                          (3.6, 1.0, 0.28, 0.27)], [1, 2, 4], [2, 4], DE, sq=0.35, col_span=(0, 1), r=0.016)
+                          (3.6, 1.0, 0.28, 0.27)], [1, 2, 3, 4], [2, 4], DE, sq=0.35, r=0.016)
     # the observer's clear dome, framed only at its base
     dome = cockpit(c, Z0, [(5.9, 1.17, 0.02, 0.3), (6.15, 1.17, 0.22, 0.38), (6.4, 1.17, 0.29, 0.4), (6.65, 1.17, 0.25, 0.38),
                           (6.9, 1.17, 0.04, 0.3)], [], [], DE, name="Dome", n=10, sq=0.8, r=0.016)
-    regions(c, [fus], lw, rw, tl, col, pits=[pit, dome], inner=rgb(92, 98, 84))
+    exh = [((s * (2.72 + 0.6), -0.3, 1.75 + Z0), (s * 0.06, -0.03, 1.0), 1.15, 0.13, 0.12, 1.12) for s in (-1, 1)]
+    banks = [(s * 2.72, s, -0.42, -0.18, 2.8 + Z0, 3.1 + Z0, 4.8 + Z0) for s in (-1, 1)]
+    regions(c, [fus], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit, dome], inner=rgb(92, 98, 84))
     K.crew("Crew", c, [(0, 1.24, 2.95 + Z0, -1), (0, 1.32, 6.4 + Z0, 1)], suit=rgb(64, 58, 44), plate=rgb(60, 62, 56))
     common_bits(c, [((s * 2.72, 0.0, 0.36 + Z0), 3.89, 0.14, 0.33, 3, rgb(26, 26, 26), rgb(26, 26, 26),
                       dict(root_c=0.3, tip_c=0.26, tip=rgb(222, 184, 40))) for s in (-1, 1)],
@@ -340,7 +404,7 @@ def beaufighter():
                 guns=[((x, -0.63, 2.45 + Z0), (x, -0.63, 2.2 + Z0), 0.045) for x in (-0.36, -0.14, 0.14, 0.36)]
                 + [((x, wy(abs(x)) - 0.02, 2.75 + Z0), (x, wy(abs(x)) - 0.02, 2.45 + Z0), 0.025) for x in (4.2, 4.5, 4.8, 5.1, -4.4, -4.7)],
                 masts=[((0, 1.26, 4.6 + Z0), (0, 2.0, 4.75 + Z0))], mast_col=DE,
-                radials=[((s * 2.72, 0.0, 0.7 + Z0), 0.62, 7, 2) for s in (-1, 1)])
+                radials=[((s * 2.72, 0.0, 0.7 + Z0), 0.62, 7, 2) for s in (-1, 1)], exh=exh, panels=[(2.3 + Z0, 1.0, 0.27)])
     return c
 
 
@@ -393,12 +457,14 @@ def potez63():
     pit = cockpit(c, Z0, [(1.45, 0.55, 0.02, 0.36), (1.9, 0.55, 0.3, 0.38), (2.25, 0.55, 0.4, 0.38), (2.7, 0.55, 0.4, 0.38),
                           (3.15, 0.55, 0.4, 0.38), (3.6, 0.55, 0.4, 0.38), (4.05, 0.55, 0.39, 0.37), (4.4, 0.55, 0.3, 0.34),
                           (4.65, 0.56, 0.05, 0.25)], [1, 2, 3, 4, 5, 6, 7], [2, 4], KH, n=6, sq=0.5)
-    regions(c, [fus, gon], lw, rw, tl, col, pits=[pit], inner=rgb(98, 104, 100))
+    exh = [((s * (1.88 + 0.26), -0.78, 1.6 + Z0), (s * 0.18, -0.12, 1.0), 0.32, 0.09, 0.09, 1.1) for s in (-1, 1)]
+    banks = [(s * 1.88, s, -0.92, -0.6, 1.85 + Z0, 2.1 + Z0, 3.4 + Z0) for s in (-1, 1)]
+    regions(c, [fus, gon], lw, rw, tl, (col[0], soot(col[1], banks)), pits=[pit], inner=rgb(98, 104, 100))
     K.crew("Crew", c, [(0, 0.82, 2.2 + Z0, -1), (0, 0.82, 3.3 + Z0, -1), (0, 0.8, 4.15 + Z0, 1)], suit=rgb(64, 60, 50))
     common_bits(c, [((s * 1.88, -0.35, 0.8 + Z0), 2.8, 0.18, 0.35, 3, rgb(30, 30, 30), DARKMETAL) for s in (-1, 1)],
                 faces=[((s * 1.88, -0.35, 0.95 + Z0), 0.3) for s in (-1, 1)],
                 guns=[((x, -0.6, 2.6 + Z0), (x, -0.6, 2.0 + Z0), 0.05) for x in (-0.12, 0.12)],
-                masts=[((0, 0.94, 3.7 + Z0), (0, 1.6, 3.8 + Z0))], mast_col=KH)
+                masts=[((0, 0.94, 3.7 + Z0), (0, 1.6, 3.8 + Z0))], mast_col=KH, exh=exh, panels=[(1.72 + Z0, 0.6, 0.3)])
     return c
 
 
@@ -452,11 +518,14 @@ def ki44():
     # three-piece windscreen, a sliding hood with two hoops, then the fixed rear glazing tapering into the spine
     pit = cockpit(c, Z0, [(2.75, 0.72, 0.02, 0.27), (3.05, 0.72, 0.25, 0.3), (3.4, 0.72, 0.28, 0.3), (3.95, 0.72, 0.27, 0.29),
                           (4.4, 0.71, 0.15, 0.22), (4.85, 0.68, 0.02, 0.1)], [1, 2, 3, 4], [2, 3, 4], G, col_span=(0, 1))
-    regions(c, [fus, oil], lw, rw, tl, col, pits=[pit], inner=rgb(104, 110, 84))
+    exh = [((s * (side_x(st, 1.58, y) - 0.02), y, 1.58 + Z0), (s * 0.32, -0.06, 1.0), 0.12, 0.055, 0.075) for s in (-1, 1)
+           for y in (-0.33, -0.12, 0.09, 0.3)]
+    banks = [(0, s, -0.44, 0.42, 1.62 + Z0, 1.85 + Z0, 3.3 + Z0) for s in (-1, 1)]
+    regions(c, [fus, oil], lw, rw, tl, (soot(col[0], banks), col[1]), pits=[pit], inner=rgb(104, 110, 84))
     K.crew("Crew", c, [(0, 0.88, 3.65 + Z0, -1)], suit=rgb(84, 74, 52), plate=rgb(64, 66, 56))
     common_bits(c, [((0, 0, 0.52 + Z0), 3.0, 0.26, 0.52, 3, rgb(112, 84, 52), rgb(112, 84, 52), dict(point=0.5))],
                 faces=[((0, 0, 0.62 + Z0), 0.5)],
-                exh=[((s * 0.6, y, 1.55 + Z0), (s * 0.66, y - 0.02, 1.72 + Z0), 0.045) for s in (-1, 1) for y in (-0.3, -0.1, 0.1, 0.3)],
+                exh=exh, panels=[(3.0 + Z0, 0.76, 0.26)],
                 guns=[((x, 0.58, 1.1 + Z0), (x, 0.58, 0.85 + Z0), 0.025) for x in (-0.12, 0.12)]
                 + [((x, wy(1.8) - 0.02, 1.95 + Z0), (x, wy(1.8) - 0.02, 1.65 + Z0), 0.03) for x in (-1.8, 1.8)],
                 masts=[((0, 0.72, 2.25 + Z0), (0, 1.32, 2.35 + Z0))], mast_col=G)

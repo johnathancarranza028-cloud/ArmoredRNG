@@ -8,6 +8,11 @@ Every change to the game, newest first. One bullet per change: what changed, and
 
 
 ## 2026-12-04
+- **Saved v1536. Aircraft details: exhausts, cockpits, propellers** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, rebuilt from `tools/blender`; the part-built backups in `ServerStorage.ModelSources` are untouched).
+  - **Exhausts** (`aircraft_kit.stack`): flattened ejector stubs that flare at the mouth, swept back, with a dark bore, and soot staining painted on the skin behind them (`aircraft_planes.soot`). MiG-3 6 a side (AM-35A); Pe-3 6 a side on each nacelle (M-105R); Ki-44 4 a side behind the cowling (Ha-109); Beaufighter a long collector pipe down each nacelle's outboard side (Hercules); Potez 631 a short tailpipe under each nacelle.
+  - **Cockpits:** an instrument panel under a padded coaming with the reflector sight on top behind every pilot's windscreen; flying goggles on every crew helmet; the Beaufighter's hood framed in three hoops and two full-length stringers.
+  - **Propellers** (`aircraft_kit.blades`): real blade shape - a round shank out of the hub, flaring to the widest chord at about 60% of the radius, an elliptical tip, thick at the root and thin at the tip, twisted. MiG-3 blades widened to the VISh-22's.
+  - Each plane is now 17-29 MeshParts and 5,000-8,500 polygons.
 - **Saved v1535. The five new aircraft are now Blender-built meshes, traced from scale three-views and checked against War Thunder's models.**
   - **Models** (`Squads.Aircraft.MiG3` / `Pe3` / `Beaufighter` / `Potez63` / `Ki44`, replaced; the part-built ones kept as `ServerStorage.ModelSources.<id>_Parts`). Each is 14-21 MeshParts, 4,400-7,800 polygons, with a painted camouflage texture on the body, wings and tail. Built by `tools/blender/aircraft_kit.py` and `aircraft_planes.py` (repo), imported with the 3D Importer, then turned nose to -Z, scaled to 1.55 studs per metre, with a `Core` PrimaryPart, `Skin` / `LWing_Skin` / `RWing_Skin` / `Tail_Skin` region names, and `Spin` / `SpinHub` on the blades and spinners plus a `PropBlur` disc.
   - **Shapes:** every outline traced in metres from a scale three-view (Wikimedia Commons, the-blueprints.com), then re-checked against War Thunder's and other Sketchfab models (used only as visual references; nothing downloaded) until they matched within a few centimetres.
