@@ -36,9 +36,29 @@ local function load(id)
 	return true
 end
 -- switch this session to another area (AreaServer calls this); everything listening to Changed re-binds
+-- (M.Gen counts the arrivals: AreaServer's start-up goTo is the first, every move after it the next)
+M.Gen = 0
 function M.Load(id)
-	if load(id) then changed:Fire(M.Area) return true end
+	if load(id) then M.Gen += 1; changed:Fire(M.Area) return true end
 	return false
+end
+-- run fn once for every arrival (the session's start and each move after it), however the module that asks
+-- raced AreaServer's first Load: one required before it waits for it, one required after it runs at once.
+-- (Before this, modules ran once at load AND again on Changed, so the start-up deploy could happen twice.)
+function M.OnArrive(fn)
+	local done = 0
+	local function run()
+		local g = M.Gen
+		if g == done then return end
+		done = g
+		fn()
+	end
+	changed.Event:Connect(function() task.spawn(run) end)
+	if M.Gen > 0 then task.spawn(run)
+	else
+		-- (AreaServer never got to its first Load - an area that isn't built: set up on what's loaded anyway)
+		task.delay(20, function() if M.Gen == 0 and done == 0 and Kit.Alive() then done = -1; fn() end end)
+	end
 end
 function M.ZoneAt(pos)
 	local D = M.Data

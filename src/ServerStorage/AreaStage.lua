@@ -35,13 +35,43 @@ for _, a in Areas:GetChildren() do lift(a) end
 for _, a in Store:GetChildren() do lift(a) end
 Areas.ChildAdded:Connect(function(a) task.defer(lift, a) end)
 local function suffix(player) return "_" .. player.UserId end
--- remove a player's copy wherever it is
-function S.Drop(player)
+-- (PerfLoad, 17 Dec 2026) a front's private copy is big: Normandy's is about 22,000 instances (Buildings alone
+-- 18,000). Cloning and parenting a whole folder, destroying the last front's copy and storing the unused fronts
+-- away each took one server frame (0.1-0.4 s each, everyone frozen). On an arrival they now go a piece at a time,
+-- waiting a frame after about 8 ms of work (BUDGET). Same copy, same order, same names; the copy is complete before
+-- Enter returns, as before. Studio switch: workspace PerfLoadOff = true, the old one-frame steps.
+local BUDGET = 0.008
+local function spreadOn() return not workspace:GetAttribute("PerfLoadOff") end
+local function regroup(c, grp)
+	for _, p in c:GetDescendants() do
+		if p:IsA("BasePart") then
+			if p.CollisionGroup == "Small" then p:SetAttribute("Small", true); p.CollisionGroup = grp
+			elseif p.CollisionGroup == "Default" then p.CollisionGroup = grp end
+		end
+	end
+	if c:IsA("BasePart") then
+		if c.CollisionGroup == "Small" then c:SetAttribute("Small", true); c.CollisionGroup = grp
+		elseif c.CollisionGroup == "Default" then c.CollisionGroup = grp end
+	end
+end
+-- remove a player's copy wherever it is (spread: a piece at a time, for an arrival)
+function S.Drop(player, spread)
 	local sfx = suffix(player)
+	local t0 = os.clock()
 	for _, holder in { Areas, Store } do
 		for _, a in holder:GetChildren() do
 			for _, c in a:GetChildren() do
-				if c.Name:sub(-#sfx) == sfx then c:Destroy() end
+				if c.Name:sub(-#sfx) == sfx then
+					if spread and holder == Areas and c:IsA("Folder") then
+						for _, ch in c:GetChildren() do
+							ch:Destroy()
+							if os.clock() - t0 > BUDGET then
+								task.wait(); t0 = os.clock()
+							end
+						end
+					end
+					c:Destroy()
+				end
 			end
 		end
 	end
@@ -53,27 +83,57 @@ function S.Build(player, id)
 	local slot = player:GetAttribute("BattleSlot")
 	if not a or not t or not slot then return end
 	local grp = "R" .. slot
+	local spread = spreadOn()
 	for _, src in t:GetChildren() do
-		local c = src:Clone()
-		c.Name = src.Name .. suffix(player)
-		c:SetAttribute("Owner", player.UserId)
-		for _, p in c:GetDescendants() do
-			if p:IsA("BasePart") then
-				if p.CollisionGroup == "Small" then p:SetAttribute("Small", true); p.CollisionGroup = grp
-				elseif p.CollisionGroup == "Default" then p.CollisionGroup = grp end
+		local s0 = os.clock()
+		if spread and src:IsA("Folder") then
+			-- (the folder first, empty and named, then its contents a piece at a time)
+			local c = Instance.new("Folder")
+			c.Name = src.Name .. suffix(player)
+			for k, v in src:GetAttributes() do c:SetAttribute(k, v) end
+			for _, tag in src:GetTags() do c:AddTag(tag) end
+			c:SetAttribute("Owner", player.UserId)
+			c.Parent = a
+			for _, ch in src:GetChildren() do
+				local cc = ch:Clone()
+				if cc then
+					regroup(cc, grp)
+					cc.Parent = c
+				end
+				if os.clock() - s0 > BUDGET then
+					task.wait(); s0 = os.clock()
+				end
 			end
+		else
+			local c = src:Clone()
+			c.Name = src.Name .. suffix(player)
+			c:SetAttribute("Owner", player.UserId)
+			regroup(c, grp)
+			c.Parent = a
 		end
-		if c:IsA("BasePart") and c.CollisionGroup == "Default" then c.CollisionGroup = grp end
-		c.Parent = a
 		task.wait()      -- one folder per frame: no hitch while a big map is copied
 	end
 end
 function S.Model(id) id = mapOf(id); return id and (Areas:FindFirstChild(id) or Store:FindFirstChild(id)) end
-function S.Tidy()
+local function inUse()
 	local used = {}
 	for p, id in where do if p.Parent then used[id] = true else where[p] = nil end end
+	return used
+end
+-- the areas nobody is fighting in go back into the store (spread: one area a frame, each looked at again first,
+-- in case someone has come into it meanwhile)
+function S.Tidy(spread)
+	local used = inUse()
+	local t0 = os.clock()
 	for _, a in Areas:GetChildren() do
-		if not used[a.Name] and next(used) ~= nil then a.Parent = Store end
+		if not used[a.Name] and next(used) ~= nil then
+			if spread and os.clock() - t0 > BUDGET then
+				task.wait(); t0 = os.clock()
+				used = inUse()
+				if used[a.Name] or next(used) == nil or a.Parent ~= Areas then continue end
+			end
+			a.Parent = Store
+		end
 	end
 end
 function S.Enter(player, id)
@@ -82,12 +142,16 @@ function S.Enter(player, id)
 	if a then a.Parent = Areas end
 	-- already holding a copy of this area (e.g. the session start, then the campaign's first goTo): keep it
 	local have = Areas:FindFirstChild(id) and Areas[id]:FindFirstChild("Buildings" .. suffix(player))
+	local spread = spreadOn()
 	if not (where[player] == id and have) then
-		S.Drop(player)
+		-- (spread: the area is claimed before the copy is built, so a Tidy of someone else's running meanwhile
+		--  can't store it away under the copy)
+		if spread then where[player] = id end
+		S.Drop(player, spread)
 		S.Build(player, id)
 	end
 	where[player] = id
-	S.Tidy()
+	S.Tidy(spread)
 end
 -- a party member fighting in someone else's battle: he's on that area, but uses the leader's map copy (no copy
 -- of his own)

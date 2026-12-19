@@ -144,8 +144,8 @@ Zones = {
 	{ id = "Rocherath", name = "Rocherath", x = 5528.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "MalmedyRoad", name = "Malmedy Road", x = 5400.0, y = 4.10, z = -168.0, home = false, troops = 4 },
 	{ id = "ElsenbornRidge", name = "Elsenborn Ridge", x = 5194.0, y = 4.10, z = 36.0, home = false, troops = 3 },
-	{ id = "Lanzerath", name = "Wirtzfeld", x = 5606.0, y = 4.10, z = 36.0, home = false, troops = 3 },
-	{ id = "LosheimGap", name = "Bütgenbach", x = 5194.0, y = 4.10, z = -128.0, home = false, troops = 4 },
+	{ id = "Wirtzfeld", name = "Wirtzfeld", x = 5606.0, y = 4.10, z = 36.0, home = false, troops = 3 },
+	{ id = "Butgenbach", name = "Bütgenbach", x = 5194.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "Stavelot", name = "Stavelot", x = 5606.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "TroisPonts", name = "Trois-Ponts", x = 5288.0, y = 4.10, z = -254.0, home = false, troops = 4 },
 	{ id = "Cheneux", name = "Cheneux", x = 5512.0, y = 4.10, z = -254.0, home = false, troops = 4 }

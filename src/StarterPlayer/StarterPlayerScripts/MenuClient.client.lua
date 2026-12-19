@@ -1,7 +1,10 @@
 --[[
 	MenuClient — the HQ menu (replaces the old Garage window; the ScreenGui keeps the name "Garage" and its
 	Open / Tab / AtBase attributes so the tutorial and other UI keep working).
-	  Left dock:  STORE [G] · INVENTORY [T] · INDEX [N] · UPGRADES [U] · SETTINGS [P]
+	  Left edge:  one HQ button [C] / RB (5 Dec 2026) opening the field-file panel (module HQPanel):
+	              SUPPLY Crates [G], Missions [L] · PLATOON Inventory [T], Upgrades [U], Mastery [J] ·
+	              THE WAR Campaigns [O], Index [N], Rebirth · COMMAND Party [Y], Settings [P]. Every letter still works.
+	  STORE is the button under the Supplies counter (top right).
 	  STORE      Supply Crates (any nation). Tanks you have never found show as a black silhouette with "?".
 	  INVENTORY  Your platoon slots for a nation + your tanks. Slots you haven't bought are chained shut;
 	             buy the next one right there (or in UPGRADES > MAIN > Platoon Size).
@@ -138,8 +141,8 @@ local supLbl = label(hud, "Supplies 0", UDim2.new(1, -46, 1, 0), UDim2.fromOffse
 supLbl.TextXAlignment = Enum.TextXAlignment.Left
 local platLbl = label(hud, "", UDim2.fromOffset(110, 40), UDim2.new(1, -118, 0, 0), 12, COL.Dim, Enum.Font.Gotham)
 platLbl.TextXAlignment = Enum.TextXAlignment.Right
-local saveDot = label(hud, "", UDim2.fromOffset(240, 14), UDim2.new(0, -248, 1, -16), 11, COL.Dim, Enum.Font.Gotham)
-saveDot.TextXAlignment = Enum.TextXAlignment.Right; saveDot.TextStrokeTransparency = 0.6
+-- (the banners and the "progress not saving" line: HudNotices)
+local Notices = require(script:WaitForChild("HudNotices")); Notices.Init(gui, hud, COL)
 -- MANPOWER (the battle resource support is called in with): a bar under the Supplies counter
 -- (to the left of the Supplies counter, the same height)
 local mpBox = frame(gui, UDim2.fromOffset(150, 40), UDim2.new(1, -420, 0, 58), COL.Panel, 0.15); corner(mpBox, 8)
@@ -160,9 +163,8 @@ refreshMP()
 local function refreshHud()
 	supLbl.Text = "Supplies  " .. (player:GetAttribute("Supplies") or 0)
 	platLbl.Text = "Platoon " .. (player:GetAttribute("Unlocked") or 1) .. " / 6"
-	if player:GetAttribute("ProfileLoaded") and not player:GetAttribute("Saving") then saveDot.Text = "progress not saving (DataStore offline)" else saveDot.Text = "" end
 end
-for _, a in { "Supplies", "Saving", "ProfileLoaded", "Unlocked" } do player:GetAttributeChangedSignal(a):Connect(refreshHud) end
+for _, a in { "Supplies", "Unlocked" } do player:GetAttributeChangedSignal(a):Connect(refreshHud) end
 refreshHud()
 local function atBase()
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -175,11 +177,11 @@ end
 local safeBadge = label(gui, "SAFE ZONE · BASE CAMP", UDim2.fromOffset(250, 22), UDim2.new(1, -262, 0, 32), 13, Color3.fromRGB(150, 235, 140))
 safeBadge.BackgroundColor3 = Color3.fromRGB(28, 44, 28); safeBadge.BackgroundTransparency = 0.2; corner(safeBadge, 6)
 safeBadge.Visible = false
+local SafeBadge = require(script:WaitForChild("SafeBadge"))   -- (follows the driven tank / the platoon, not the character)
 task.spawn(function()
 	while true do
 		local b = atBase()
-		safeBadge.Visible = b
-		do local sm = player.PlayerGui:FindFirstChild("SquadMap"); local mp = sm and sm:FindFirstChild("MapPanel", true); saveDot.Visible = not (mp and mp.Visible) end
+		safeBadge.Visible = SafeBadge.Show(b)
 		gui:SetAttribute("AtBase", b)
 		task.wait(0.4)
 	end
@@ -206,19 +208,8 @@ local function airLine(text)
 end
 Feed.OnClientEvent:Connect(function(amount, reason)
 	if amount == 0 and reason and (reason:find("SHOT DOWN") or reason:find("shot down") or reason:find("mid%-air")) then airLine(reason) return end
-	if amount == 0 then
-		-- (with a window or the theatre map open it would sit on the window's tabs: it goes above the bottom bar instead)
-		local sm = player.PlayerGui:FindFirstChild("SquadMap"); local mp = sm and sm:FindFirstChild("MapPanel", true)
-		local covered = gui:GetAttribute("Open") or gui:GetAttribute("InFactory") or (mp and mp.Visible)
-		local banner = label(gui, reason or "", UDim2.fromOffset(560, 48), covered and UDim2.new(0.5, -280, 1, -150) or UDim2.new(0.5, -280, 0, 150), 22, COL.Gold, Enum.Font.GothamBlack)
-		banner.BackgroundColor3 = COL.Panel; banner.BackgroundTransparency = 0.2; corner(banner, 8); banner.ZIndex = 20
-		banner.TextScaled = true
-		do local c = Instance.new("UITextSizeConstraint"); c.MaxTextSize = 22; c.MinTextSize = 12; c.Parent = banner end
-		do local p = Instance.new("UIPadding"); p.PaddingLeft = UDim.new(0, 10); p.PaddingRight = UDim.new(0, 10); p.PaddingTop = UDim.new(0, 3); p.PaddingBottom = UDim.new(0, 3); p.Parent = banner end
-		task.delay(5, function() TweenService:Create(banner, TweenInfo.new(1), { TextTransparency = 1, BackgroundTransparency = 1 }):Play(); task.wait(1.1); banner:Destroy() end)
-		return
-	end
-	local l = label(gui, "+" .. amount .. "  " .. (reason or ""), UDim2.fromOffset(420, 20), UDim2.new(1, -432, 0, 140 + feedY), 14, COL.Gold)
+	if amount == 0 then Notices.Banner(reason or "") return end   -- (stacked, never on top of each other: HudNotices)
+	local l = label(gui, "+" .. amount .. "  " .. (reason or ""), UDim2.fromOffset(420, 20), UDim2.new(1, -432, 0, (gui:GetAttribute("FeedY") or 140) + feedY), 14, COL.Gold)
 	l.TextXAlignment = Enum.TextXAlignment.Right; l.TextStrokeTransparency = 0.5; l.TextWrapped = false
 	l.TextScaled = true; do local c = Instance.new("UITextSizeConstraint"); c.MaxTextSize = 14; c.MinTextSize = 9; c.Parent = l end
 	feedY = (feedY + 20) % 100
@@ -226,123 +217,64 @@ Feed.OnClientEvent:Connect(function(amount, reason)
 	task.delay(2.5, function() l:Destroy() end)
 end)
 
--- ---------------- left dock ----------------
--- compact: icon + key only; hovering the dock slides the names out
--- (compact: slim buttons, no STORE here - it has its own button under the Supplies counter)
-local DOCK_BH, DOCK_OPEN = 28, 128
-local DOCK_N = 10
-local dock = frame(gui, UDim2.fromOffset(56, DOCK_N * (DOCK_BH + 3) + 20), UDim2.new(0, 10, 0.5, 62), COL.Panel, 0.2)
-dock.AnchorPoint = Vector2.new(0, 0.5); corner(dock, 8); dock.ClipsDescendants = true
-local dockList = Instance.new("UIListLayout"); dockList.Padding = UDim.new(0, 3); dockList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-dockList.VerticalAlignment = Enum.VerticalAlignment.Center; dockList.SortOrder = Enum.SortOrder.LayoutOrder; dockList.Parent = dock
+-- ---------------- the HQ button and its field-file panel (left edge) ----------------
+-- (owner, 5 Dec 2026: Option A, labelled HQ - one button that opens the options, instead of the ten-button dock.
+--  The panel itself is the HQPanel module: this script is at Roblox's size limit. [[Menu Rework Proposal]])
+-- id, name, key, colour, group, the line under the name (PC). Order = the panel's order (and the window's LB / RB).
 local DOCK = {
-	{ "Crates", "CRATES", "G", Color3.fromRGB(150, 110, 40) },
-	{ "Missions", "MISSIONS", "L", Color3.fromRGB(150, 70, 44) },
-	{ "Platoon", "INVENTORY", "T", Color3.fromRGB(70, 90, 60) },
-	{ "Mastery", "MASTERY", "J", Color3.fromRGB(128, 104, 40) },
-	{ "Index", "INDEX", "N", Color3.fromRGB(60, 78, 96) },
-	{ "Upgrades", "UPGRADES", "U", Color3.fromRGB(120, 70, 46) },
-	{ "Rebirth", "REBIRTH", nil, Color3.fromRGB(104, 44, 98) },
-	{ "Campaigns", "CAMPAIGNS", "O", Color3.fromRGB(46, 70, 110) },
-	{ "Settings", "SETTINGS", "P", Color3.fromRGB(64, 64, 60) },
+	{ "Crates", "CRATES", "G", Color3.fromRGB(150, 110, 40), "SUPPLY", "Open supply crates" },
+	{ "Missions", "MISSIONS", "L", Color3.fromRGB(150, 70, 44), "SUPPLY", "Daily and weekly orders" },
+	{ "Platoon", "INVENTORY", "T", Color3.fromRGB(70, 90, 60), "PLATOON", "Your tanks and platoon slots" },
+	{ "Upgrades", "UPGRADES", "U", Color3.fromRGB(120, 70, 46), "PLATOON", "The factory" },
+	{ "Mastery", "MASTERY", "J", Color3.fromRGB(128, 104, 40), "PLATOON", "Master each tank" },
+	{ "Campaigns", "CAMPAIGNS", "O", Color3.fromRGB(46, 70, 110), "THE WAR", "Choose your front" },
+	{ "Index", "INDEX", "N", Color3.fromRGB(60, 78, 96), "THE WAR", "Every vehicle of the war" },
+	{ "Rebirth", "REBIRTH", nil, Color3.fromRGB(104, 44, 98), "THE WAR", "Begin the war again" },
 	-- (co-op: PartyClient's orders sheet, not a tab of this window)
-	{ "Party", "PARTY", "Y", Color3.fromRGB(52, 92, 104) },
+	{ "Party", "PARTY", "Y", Color3.fromRGB(52, 92, 104), "COMMAND", "Co-op with friends" },
+	{ "Settings", "SETTINGS", "P", Color3.fromRGB(64, 64, 60), "COMMAND", "Sound, graphics, hints" },
 }
 -- toggle the party sheet (PartyClient listens for PlayerGui.PartyUI's Toggle attribute)
 local function toggleParty()
 	local pu = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("PartyUI")
 	if pu then pu:SetAttribute("Toggle", (pu:GetAttribute("Toggle") or 0) + 1) end
 end
--- on a controller: one line at the top says how to get in (RB) and around (LB / RB) instead of key letters
-local dockHead = label(dock, "", UDim2.new(1, -6, 0, 12), nil, 10, COL.Gold, Enum.Font.GothamBlack); dockHead.LayoutOrder = 0
-dockHead.TextWrapped = false; dockHead.TextTruncate = Enum.TextTruncate.AtEnd
-local dockBtns = {}
--- one 1024x512 sheet, 4x2 cells of 256: crate, tank, medal, book, wrench, rebirth, bag, gear
-local DOCK_ICONS = "rbxassetid://114881326296212"     -- (1024 square sheet, 4 per row: ... gear, clipboard, calendar. Row 3 only showed once the sheet was square)
+-- one 1024 square sheet, 4 per row: crate, tank, medal, book, wrench, rebirth, bag, gear, clipboard, calendar
+local DOCK_ICONS = "rbxassetid://114881326296212"
 local DOCK_CELL = { Crates = 0, Platoon = 1, Mastery = 2, Index = 3, Upgrades = 4, Rebirth = 5, Store = 6, Settings = 7, Missions = 8 }
-local dockMarks, dockNames, dockKeys = {}, {}, {}
-for k, d in DOCK do
-	local b = button(dock, "", UDim2.new(1, -8, 0, DOCK_BH), nil, d[4]); b:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
-	b.Name = d[1]; b.LayoutOrder = k; b.ClipsDescendants = true
-	-- name slides out on hover (faded + clipped while the dock is narrow); key hint is always there
-	local nm = label(b, d[2], UDim2.new(1, -52, 1, 0), UDim2.fromOffset(28, 0), 10, COL.Text, Enum.Font.GothamBold)
-	nm.TextXAlignment = Enum.TextXAlignment.Left; nm.TextWrapped = false; nm.TextTransparency = 1
-	nm.TextStrokeTransparency = 0.8; dockNames[d[1]] = nm
-	local ky = label(b, "", UDim2.fromOffset(22, DOCK_BH), UDim2.new(1, -23, 0, 0), 10, COL.Gold, Enum.Font.GothamBlack)
-	ky.TextWrapped = false; dockKeys[d[1]] = { L = ky, K = d[3] }
-	local cell = DOCK_CELL[d[1]]
-	if cell then
-		-- icon well: a darker rounded square so the glyph reads on every button colour
-		local well = frame(b, UDim2.fromOffset(20, 20), UDim2.new(0, 4, 0.5, -10), Color3.new(0, 0, 0), 0.72); corner(well, 5)
-		local ic = Instance.new("ImageLabel"); ic.BackgroundTransparency = 1; ic.Size = UDim2.fromOffset(16, 16)
-		ic.Position = UDim2.fromOffset(2, 2); ic.Image = DOCK_ICONS
-		ic.ImageRectSize = Vector2.new(256, 256); ic.ImageRectOffset = Vector2.new((cell % 4) * 256, math.floor(cell / 4) * 256)
-		ic.Parent = well
-	elseif d[1] == "Campaigns" then
-		-- a little map with a front line: a flag on a pole
-		local well = frame(b, UDim2.fromOffset(20, 20), UDim2.new(0, 4, 0.5, -10), Color3.new(0, 0, 0), 0.72); corner(well, 5)
-		local W = Color3.fromRGB(236, 236, 230)
-		frame(well, UDim2.fromOffset(2, 14), UDim2.fromOffset(5, 3), W, 0)
-		frame(well, UDim2.fromOffset(9, 6), UDim2.fromOffset(7, 3), Color3.fromRGB(220, 70, 60), 0)
-		frame(well, UDim2.fromOffset(12, 2), UDim2.fromOffset(3, 16), W, 0.3)
-	elseif d[1] == "Party" then
-		-- three commanders shoulder to shoulder: heads and shoulders, the middle one in front
-		local well = frame(b, UDim2.fromOffset(20, 20), UDim2.new(0, 4, 0.5, -10), Color3.new(0, 0, 0), 0.72); corner(well, 5)
-		local W = Color3.fromRGB(236, 236, 230)
-		for _, s in { { -5, 0.35 }, { 5, 0.35 }, { 0, 0 } } do
-			local x, t = s[1], s[2]
-			local head = frame(well, UDim2.fromOffset(6, 6), UDim2.fromOffset(7 + x, x == 0 and 3 or 4), W, t); corner(head, 3)
-			local body = frame(well, UDim2.fromOffset(10, 6), UDim2.fromOffset(5 + x, x == 0 and 10 or 11), W, t); corner(body, 3)
-			if x == 0 then head.ZIndex += 1; body.ZIndex += 1 end
+local hqOnButton      -- (set once the window exists: the button closes an open window first)
+local HQ = require(script:WaitForChild("HQPanel")).new(gui, {
+	Items = DOCK, Icons = DOCK_ICONS, Cells = DOCK_CELL, Input = Input,
+	OnButton = function() if hqOnButton then hqOnButton() end end,
+	-- the button hides (and the panel shuts) while driving, in the factory, with the map open, and in a crate
+	-- scene or a film
+	Blocked = function()
+		if player:GetAttribute("Driving") or gui:GetAttribute("InFactory") or player:GetAttribute("InCutscene") == true then return true end
+		local pg = player:FindFirstChild("PlayerGui")
+		if not pg then return false end
+		if pg:FindFirstChild("CrateCinematic") or pg:FindFirstChild("CutscenePreview") then return true end
+		local sm = pg:FindFirstChild("SquadMap"); local mp = sm and sm:FindFirstChild("MapPanel", true)
+		return mp ~= nil and mp.Visible
+	end,
+	-- (the tutorial's step box, top-left: the panel's top stays below it)
+	TutorialBottom = function()
+		local tu = player.PlayerGui:FindFirstChild("Tutorial")
+		if not tu then return 0 end
+		local y = 0
+		for _, c in tu:GetChildren() do
+			if c:IsA("Frame") and c.Visible and c.AbsoluteSize.X >= 200 and c.AbsolutePosition.X < 120 then y = math.max(y, c.AbsolutePosition.Y + c.AbsoluteSize.Y) end
 		end
-	end
-	-- gold bar on the left edge while this button's tab is the one open
-	local mark = frame(b, UDim2.new(0, 3, 1, -10), UDim2.fromOffset(0, 5), COL.Gold); corner(mark, 2); mark.Visible = false
-	dockMarks[d[1]] = mark
-	dockBtns[d[1]] = b
-end
--- slide in / out
-local dockWide, dockClosedW = false, 56
-local DOCK_TI = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local dockPad
-local function dockSet(wide)
-	if wide == dockWide then return end
-	dockWide = wide
-	TweenService:Create(dock, DOCK_TI, { Size = UDim2.fromOffset(wide and DOCK_OPEN or dockClosedW, dock.Size.Y.Offset) }):Play()
-	for _, nm in dockNames do TweenService:Create(nm, DOCK_TI, { TextTransparency = wide and 0 or 1, TextStrokeTransparency = wide and 0.8 or 1 }):Play() end
-	if dockPad then dockPad() end
-end
-RunService.RenderStepped:Connect(function()
-	if not dock.Visible then if dockWide then dockSet(false) end return end
-	local m = UIS:GetMouseLocation()
-	local p, s = dock.AbsolutePosition, dock.AbsoluteSize
-	local margin = dockWide and 10 or 0
-	dockSet(UIS.MouseEnabled and m.X >= p.X - margin and m.X <= p.X + s.X + margin and m.Y >= p.Y - margin and m.Y <= p.Y + s.Y + margin)
-end)
+		return y
+	end,
+})
+-- (the rows keep the old dock's names and roles: the click handler, the badges, the tutorial and PartyClient)
+local dockBtns = HQ.Rows
+local dockMarks = HQ.Marks
 local function dockMark()
 	local open, t = gui:GetAttribute("Open") == true, gui:GetAttribute("Tab")
 	for id, m in dockMarks do m.Visible = open and t == id end
 end
 gui:GetAttributeChangedSignal("Open"):Connect(dockMark); gui:GetAttributeChangedSignal("Tab"):Connect(dockMark)
-dockPad = function()
-	local pad = Input.Gamepad()
-	if pad then
-		dockHead.Text = dockWide and ("MENU [" .. Input.Pad("RB") .. "]  ·  TABS [" .. Input.Pad("LB") .. "/" .. Input.Pad("RB") .. "]") or Input.Pad("RB")
-	else
-		dockHead.Text = "HQ"
-	end
-	dockHead.TextSize = (pad and dockWide) and 8 or 10
-	-- key hints follow the device: [G] on PC; none per button on a pad (RB / LB cover them) or a phone
-	local any = false
-	for _, e in dockKeys do
-		local h = e.K and Input.Hint(e.K, nil) or ""
-		if pad then h = "" end
-		e.L.Text = h; any = any or h ~= ""
-	end
-	dockClosedW = any and 56 or 36
-	if not dockWide then dock.Size = UDim2.fromOffset(dockClosedW, dock.Size.Y.Offset) end
-end
-Input.Changed:Connect(dockPad); task.defer(dockPad)
 
 -- ---------------- right side: DEFENSIVE (shield) / OFFENSIVE (bullets) ----------------
 local side = frame(gui, UDim2.fromOffset(84, 2 * 92 + 28), UDim2.new(1, -12, 0.5, 20), COL.Panel, 0.2)
@@ -363,53 +295,27 @@ local function iconButton(id, caption, key, col, order)
 	game:GetService("CollectionService"):AddTag(cap, "KeyHint")
 	return b, icon
 end
--- a heater shield: rounded top, sides running down to a point, a raised boss and a cross
+-- the two button pictures (Art Director, owner picked C + C, 5 Dec 2026; art/hud/support_*_128x112.png):
+-- DEFENSIVE a riveted steel shield, OFFENSIVE three artillery rounds
+local function iconArt(holder, img)
+	local im = Instance.new("ImageLabel"); im.Name = "Art"; im.BackgroundTransparency = 1
+	im.Size = UDim2.fromScale(1, 1); im.ScaleType = Enum.ScaleType.Fit; im.Image = img; im.Parent = holder
+	return im
+end
 local defBtn, shieldIcon = iconButton("Defensive", "DEFENSIVE", "B", Color3.fromRGB(56, 86, 112), 1)
-do
-	local metal, rim = Color3.fromRGB(196, 204, 212), Color3.fromRGB(70, 78, 88)
-	local back = frame(shieldIcon, UDim2.fromOffset(38, 28), UDim2.fromOffset(13, 6), rim); corner(back, 7)
-	local pt = frame(shieldIcon, UDim2.fromOffset(27, 27), UDim2.fromOffset(32, 33), rim); pt.AnchorPoint = Vector2.new(0.5, 0.5); pt.Rotation = 45; corner(pt, 4)
-	local face = frame(shieldIcon, UDim2.fromOffset(32, 24), UDim2.fromOffset(16, 9), metal); corner(face, 6)
-	local fpt = frame(shieldIcon, UDim2.fromOffset(22, 22), UDim2.fromOffset(32, 32), metal); fpt.AnchorPoint = Vector2.new(0.5, 0.5); fpt.Rotation = 45; corner(fpt, 3)
-	frame(shieldIcon, UDim2.fromOffset(4, 34), UDim2.fromOffset(30, 11), Color3.fromRGB(56, 86, 112))
-	frame(shieldIcon, UDim2.fromOffset(26, 4), UDim2.fromOffset(19, 21), Color3.fromRGB(56, 86, 112))
-end
--- three cartridges standing side by side: brass cases, copper bullets, a dark rim
+iconArt(shieldIcon, "rbxassetid://139015602134851")
 local offBtn, ammoIcon = iconButton("Offensive", "OFFENSIVE", "V", Color3.fromRGB(128, 52, 42), 2)
-do
-	for k = -1, 1 do
-		local x = 32 + k * 13
-		local tip = frame(ammoIcon, UDim2.fromOffset(10, 16), UDim2.fromOffset(x - 5, 6), Color3.fromRGB(196, 116, 64)); corner(tip, 5)
-		local case = frame(ammoIcon, UDim2.fromOffset(10, 26), UDim2.fromOffset(x - 5, 18), Color3.fromRGB(226, 182, 82))
-		frame(case, UDim2.fromOffset(3, 22), UDim2.fromOffset(2, 2), Color3.fromRGB(250, 220, 140))
-		frame(ammoIcon, UDim2.fromOffset(12, 4), UDim2.fromOffset(x - 6, 44), Color3.fromRGB(150, 116, 52))
-	end
-end
+iconArt(ammoIcon, "rbxassetid://108921032490513")
 gui:GetAttributeChangedSignal("InFactory"):Connect(function() side.Visible = not gui:GetAttribute("InFactory") end)
 
 -- ---------------- window ----------------
 local win = frame(gui, UDim2.fromOffset(820, 556), UDim2.fromScale(0.5, 0.5), COL.Panel, 0.04)
 win.AnchorPoint = Vector2.new(0.5, 0.5); win.Visible = false; corner(win, 10); stroke(win, Color3.fromRGB(90, 90, 70), 2)
 local sizer = Instance.new("UIScale"); sizer.Parent = win
-local function fit()
-	-- (the room below Roblox's top bar, not the whole screen: on a phone the window used to slide under it)
-	local vp = workspace.CurrentCamera.ViewportSize
-	local inset = game:GetService("GuiService"):GetGuiInset().Y
-	local H = vp.Y - inset
-	if H < 500 then
-		-- a phone: the window takes the whole (wide, short) screen at a readable size instead of being
-		-- shrunk whole - laid out wider and shorter, the tall columns stretched to the new height
-		-- (smaller on a phone than it was: more of the shop fits and it isn't all giant buttons)
-		local s = math.clamp((H - 10) / 520, 0.58, 0.75)
-		win.Size = UDim2.fromOffset(math.floor((vp.X - 12) / s), math.floor((H - 10) / s))
-		sizer.Scale = s
-		win:SetAttribute("Phone", true)
-	else
-		win.Size = UDim2.fromOffset(820, 556)
-		sizer.Scale = math.min(1, (vp.X - 16) / 820, (H - 12) / 556)
-		win:SetAttribute("Phone", false)
-	end
-end
+-- (the safe area below Roblox's top bar, clear of a notch; a phone gets the whole short screen and a thumb-sized
+--  close button: module WindowFit, play-test v1570)
+local WinFit = require(script:WaitForChild("WindowFit"))
+local function fit() WinFit.Fit(win, sizer, HQ.catcher) end
 -- (phone: the pages' fixed-height columns - laid out for the 556-tall window - follow the window's height)
 task.spawn(function()
 	while true do
@@ -456,20 +362,36 @@ local function bondIcon(parent, size, pos)
 end
 local winBonds = label(win, "", UDim2.fromOffset(90, 40), UDim2.new(1, -366, 0, 6), 16, BOND_COL)
 winBonds.TextXAlignment = Enum.TextXAlignment.Right
-bondIcon(win, 24, UDim2.new(1, -272, 0, 17))
-local function setBondText() winBonds.Text = tostring(player:GetAttribute("Bonds") or 0) end
-setBondText(); player:GetAttributeChangedSignal("Bonds"):Connect(setBondText)
+local bondImg = bondIcon(win, 24, UDim2.new(1, -272, 0, 17))
+-- (the DEFENSIVE / OFFENSIVE tabs show the MANPOWER support is paid in here instead: the bare green Bonds
+--  number read as Manpower there - "25" against the HUD's 164)
+local headMP = false
+local function setBondText()
+	bondImg.Visible = not headMP
+	if headMP then
+		winBonds.Text = "MANPOWER " .. math.floor(player:GetAttribute("Manpower") or 0) .. "/" .. (player:GetAttribute("ManpowerMax") or 300)
+		winBonds.Size = UDim2.fromOffset(210, 40); winBonds.Position = UDim2.new(1, -456, 0, 6); winBonds.TextColor3 = Color3.fromRGB(190, 230, 150)
+	else
+		winBonds.Text = tostring(player:GetAttribute("Bonds") or 0)
+		winBonds.Size = UDim2.fromOffset(90, 40); winBonds.Position = UDim2.new(1, -366, 0, 6); winBonds.TextColor3 = BOND_COL
+	end
+end
+setBondText()
+for _, a in { "Bonds", "Manpower", "ManpowerMax" } do player:GetAttributeChangedSignal(a):Connect(function() if a == "Bonds" or headMP then setBondText() end end) end
 local winSup = label(win, "", UDim2.fromOffset(150, 40), UDim2.new(1, -242, 0, 6), 16, COL.Gold)
 winSup.TextXAlignment = Enum.TextXAlignment.Right
 SupplyIcon.Make(win, 26, UDim2.new(1, -86, 0, 13))
 local closeBtn = button(win, "X", UDim2.fromOffset(36, 32), UDim2.new(1, -46, 0, 10), Color3.fromRGB(120, 50, 40))
 -- the tab bar: every part of the HQ is one click (or one LB / RB) from any other
-local TABS = { { "Crates", "CRATES" }, { "Missions", "MISSIONS" }, { "Platoon", "INVENTORY" }, { "Mastery", "MASTERY" }, { "Index", "INDEX" },
-	{ "Upgrades", "UPGRADES" }, { "Rebirth", "REBIRTH" }, { "Store", "STORE" } }
+-- (in the HQ panel's order)
+local TABS = { { "Crates", "CRATES" }, { "Missions", "MISSIONS" }, { "Platoon", "INVENTORY" }, { "Upgrades", "UPGRADES" }, { "Mastery", "MASTERY" },
+	{ "Index", "INDEX" }, { "Rebirth", "REBIRTH" }, { "Store", "STORE" } }
 -- (Settings is a window of its own: no tab bar - more room - and nothing to switch to from it)
 local tabBar = frame(win, UDim2.new(1, -24, 0, 34), UDim2.fromOffset(12, 50), Color3.fromRGB(20, 21, 18), 0.1); corner(tabBar, 8)
 local tbl = Instance.new("UIListLayout"); tbl.FillDirection = Enum.FillDirection.Horizontal; tbl.Padding = UDim.new(0, 4)
 tbl.HorizontalAlignment = Enum.HorizontalAlignment.Center; tbl.VerticalAlignment = Enum.VerticalAlignment.Center; tbl.SortOrder = Enum.SortOrder.LayoutOrder; tbl.Parent = tabBar
+WinFit.Parts(win, closeBtn, tabBar)
+HQ.CoverWin = win      -- (the HQ button steps aside wherever it would sit on the open window)
 local padL = label(tabBar, "", UDim2.fromOffset(34, 26), nil, 12, COL.Gold, Enum.Font.GothamBlack); padL.LayoutOrder = 0
 local padR = label(tabBar, "", UDim2.fromOffset(34, 26), nil, 12, COL.Gold, Enum.Font.GothamBlack); padR.LayoutOrder = 99
 local tabBtns, tabLines = {}, {}
@@ -557,7 +479,7 @@ local function frontFaction() return (state and state.Front) or (ZoneMap.Def and
 local showCrates
 -- ---------- crate artwork: a stencilled wooden supply crate, painted for its front, with the nation's mark ----------
 local CRATE_PAINT = {
-	Pacific = Color3.fromRGB(86, 98, 58), JSaipan = Color3.fromRGB(96, 118, 58), JGuadalcanal = Color3.fromRGB(86, 98, 58), JShuri = Color3.fromRGB(92, 130, 70), Leningrad = Color3.fromRGB(196, 200, 196), Paris = Color3.fromRGB(104, 108, 110),
+	Pacific = Color3.fromRGB(86, 98, 58), JSaipan = Color3.fromRGB(96, 118, 58), JGuadalcanal = Color3.fromRGB(86, 98, 58), JShuri = Color3.fromRGB(92, 130, 70), Leningrad = Color3.fromRGB(86, 98, 56), Paris = Color3.fromRGB(104, 108, 110),
 	Moscow = Color3.fromRGB(206, 210, 208), Stalingrad = Color3.fromRGB(150, 116, 74), Tunisia = Color3.fromRGB(196, 170, 118),
 	Kursk = Color3.fromRGB(96, 104, 60), DDay = Color3.fromRGB(92, 98, 64), Normandy = Color3.fromRGB(84, 96, 58),
 	Bastogne = Color3.fromRGB(214, 216, 212), Bulge = Color3.fromRGB(214, 216, 212), Vienna = Color3.fromRGB(120, 108, 78), Berlin = Color3.fromRGB(132, 118, 102), Okinawa = Color3.fromRGB(92, 130, 70), NewGuinea = Color3.fromRGB(70, 104, 56),
@@ -1336,14 +1258,19 @@ local SETTINGS = {
 	{ "Hints", "Tutorial hints", { true, false }, { "Shown", "Hidden" } },
 	-- at night the picture goes to an image intensifier (green, brighter); off = the plain dark
 	{ "NightVision", "Night vision (at night)", { true, false }, { "On", "Off" } },
+	-- hides the sun disc, sun rays and glare (AreaLighting); the light, shadows and colour stay
+	{ "HideSun", "Sun in the sky", { false, true }, { "Shown", "Hidden" } },
 	-- the Legendary+ tank films inside a crate opening: always, only the first time you pull that tank, or never
 	{ "Cutscenes", "Legendary+ cutscenes", { "All", "New", "Off" }, { "Always", "New tanks only", "Skip" } },
 	-- other players' platoons (and their support vehicles / emplacements) on your screen
 	{ "OtherTanks", "Other players' tanks", { true, false }, { "Shown", "Hidden" } },
 	-- the names floating over the capture points you still have to take (FlagClient)
 	{ "ZoneNames", "Zone names", { true, false }, { "Shown", "Hidden" } },
+	-- the selected tanks' planned routes on the ground and the map (RouteLineClient). Off unless turned on (owner, 13 Dec):
+	-- a new key, so a profile saved while it defaulted On (key RouteLine) still starts Off
+	{ "RouteLineOn", "Route line", { true, false }, { "On", "Off" } },
 }
-local settings = { FPS = true, Shadows = true, Detail = "High", Potato = false, Volume = 1, Hints = true, Cutscenes = "All", NightVision = true, OtherTanks = true, ZoneNames = true,
+local settings = { FPS = true, Shadows = true, Detail = "High", Potato = false, Volume = 1, Hints = true, Cutscenes = "All", NightVision = true, HideSun = false, OtherTanks = true, ZoneNames = true, RouteLineOn = false,
 	Vol_Engines = 1, Vol_Aircraft = 1, Vol_Cannon = 1, Vol_Bullets = 1, Vol_Explosions = 1, Vol_Radio = 1, Vol_Voices = 1 }
 -- what a sound in the world is turned to: the master slider x its kind's (untagged sounds: the master alone)
 local function mixOf(s)
@@ -1351,6 +1278,28 @@ local function mixOf(s)
 	return (settings.Volume or 1) * ((cat and settings["Vol_" .. cat]) or 1)
 end
 local hidden = {}
+-- Low / Potato hide only dressing that can never stop a shot. These kinds have CanQuery off on every
+-- part on every map (checked 6 Dec 2026), so the server's shell, sight and aim rays pass through them anyway.
+-- Everything else (wrecks, sandbags, shrubs, craters...) stays drawn: hiding solid dressing left invisible
+-- walls that ate shots (owner, 6 Dec 2026: the Lake Velence T-34 wreck). A new kind stays visible unless it
+-- is added here on purpose - and only if none of its parts is CanQuery.
+local DECOR = { RoadDetail = true, TrackMark = true, Debris = true, Scorch = true, Reeds = true, Wire = true,
+	PricklyPear = true, BareTree_Locust = true, SleepingSoldier = true }
+local function blocksShots(m)
+	return not DECOR[m.Name]
+end
+-- with streaming on, dressing keeps arriving after the hide pass: each Dressing folder is watched once
+local lowDetail, watchedDressing = false, {}
+local function watchDressing(d)
+	if watchedDressing[d] then return end
+	watchedDressing[d] = true
+	d.ChildAdded:Connect(function(m)
+		if lowDetail and not hidden[m] and not blocksShots(m) then
+			task.defer(function() if m.Parent == d then hidden[m] = d; m.Parent = nil end end)
+		end
+	end)
+	d.Destroying:Connect(function() watchedDressing[d] = nil end)
+end
 -- (what Potato mode switched off, so turning it off puts back exactly that)
 local potatoOff = {}
 local function potatoEffect(e, on)
@@ -1375,10 +1324,19 @@ local function applySettings()
 		elseif not potato and potatoOff[clouds] then clouds.Enabled = true; potatoOff[clouds] = nil end
 	end
 	local areas = workspace:FindFirstChild("Areas")
-	if settings.Detail == "Low" or potato then
-		if areas then for _, a in areas:GetChildren() do local d = a:FindFirstChild("Dressing"); if d then hidden[d] = a; d.Parent = nil end end end
+	lowDetail = settings.Detail == "Low" or potato
+	if lowDetail then
+		-- only dressing that can't stop a shot is hidden: anything the server's shell and sight rays can hit
+		-- (CanQuery), and every wreck (its collision box sits in Barricades), stays drawn - hiding it left
+		-- invisible walls that ate shots on Low/Potato (owner, 6 Dec 2026: the Lake Velence T-34 wreck)
+		if areas then for _, a in areas:GetChildren() do local d = a:FindFirstChild("Dressing"); if d then
+			watchDressing(d)
+			for _, m in d:GetChildren() do
+				if not hidden[m] and not blocksShots(m) then hidden[m] = d; m.Parent = nil end
+			end
+		end end end
 	else
-		for d, a in hidden do if a.Parent then d.Parent = a end end
+		for m, d in hidden do if d.Parent then m.Parent = d end end
 		table.clear(hidden)
 	end
 	gui:SetAttribute("Volume", settings.Volume)
@@ -1387,8 +1345,10 @@ local function applySettings()
 	for k, v in settings do if k:sub(1, 4) == "Vol_" then gui:SetAttribute(k, v) end end
 	gui:SetAttribute("Cutscenes", settings.Cutscenes)
 	gui:SetAttribute("NightVision", settings.NightVision)
+	gui:SetAttribute("HideSun", settings.HideSun == true)
 	gui:SetAttribute("OtherTanks", settings.OtherTanks ~= false)
 	gui:SetAttribute("ZoneNames", settings.ZoneNames ~= false)
+	gui:SetAttribute("RouteLine", settings.RouteLineOn == true)
 	for _, d in workspace:GetDescendants() do
 		if d:IsA("Sound") and d:GetAttribute("BaseVol") and not d:GetAttribute("SndSelf") then d.Volume = d:GetAttribute("BaseVol") * mixOf(d) end
 	end
@@ -1533,7 +1493,7 @@ local function showSupport(which)
 	supportToken += 1
 	local token = supportToken
 	local intro = label(body, which == "Defensive"
-		and "Emplacements fight on their own once placed. Put them down in ground you hold (or the base camp); the enemy can knock them out."
+		and "Emplacements fight on their own in ground you hold, where the enemy can knock them out. In the base camp they're safe but hold fire (AA still fires at planes)."
 		or "Call in support with MANPOWER - it comes back over time and with every kill and capture. Units FOLLOW your tanks or DEFEND the point you pick.",
 		UDim2.new(1, -8, 0, 34), UDim2.fromOffset(4, 0), 13, COL.Dim, Enum.Font.Gotham)
 	intro.TextXAlignment = Enum.TextXAlignment.Left
@@ -1608,11 +1568,13 @@ local function showSupport(which)
 				fb:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
 				fb.TextSize = 12
 				fb.Activated:Connect(function()
+					if require(script.UnitCard).Follow(d) then return end   -- (some out: an order to them, UnitCard)
 					if b:GetAttribute("Blocked") then return end
 					warnFirst(function() SupportCmd:FireServer("Use", d.Id) end)
 				end)
 			end
 			b.Activated:Connect(function()
+				if unit and require(script.UnitCard).Defend(d, closeWin) then return end
 				if b:GetAttribute("Blocked") then
 					-- say why instead of silently doing nothing: wiggle the button, light up the reason
 					st.TextColor3 = Color3.fromRGB(255, 90, 70); st.TextSize = 13
@@ -1654,10 +1616,13 @@ local function showSupport(which)
 				if sup < full then blocked = true; txt = "Needs a FULL Manpower bar: " .. (full - sup) .. " more" elseif not blocked then txt = "Ready - takes ALL your Manpower" end
 			end
 			if Support.Available and not Support.Available(d, ZoneMap.Def and ZoneMap.Def.Player) then blocked = true; txt = "Not in service with your nation" end
+			local gw = require(SQ:WaitForChild("FrontLight")).GroundedCall(d.Id, player:GetAttribute("Area"), player:GetAttribute("Campaign")); if gw then blocked = true; txt = "GROUNDED · " .. gw end
 			-- (a challenge-locked strike, Support.Locks: what's still to do, and how far along it is)
 			if Support.Locks and Support.Locks[d.Id] and not Support.LockOpen(d.Id, function(k) return player:GetAttribute(k) end) then
 				blocked = true; txt = Support.LockText(d.Id, function(k) return player:GetAttribute(k) end)
 			end
+			if d.Id == "DigIn" then txt, blocked = require(script:WaitForChild("DigInCard")).Row(r, txt, blocked) end   -- (dig-in: its own counts and teams)
+			if d.Kind == "Unit" then txt, blocked = require(script:WaitForChild("UnitCard")).Row(r, txt, blocked) end   -- (units out: orders)
 			r.Status.Text = txt
 			r.Status.TextColor3 = blocked and COL.Red or Color3.fromRGB(150, 225, 130)
 			r.Button:SetAttribute("Blocked", blocked)
@@ -2692,7 +2657,9 @@ local function render()
 	tabBar.Visible = not solo
 	body.Position = solo and UDim2.fromOffset(12, 50) or UDim2.fromOffset(12, 92)
 	body.Size = solo and UDim2.new(1, -24, 1, -58) or UDim2.new(1, -24, 1, -100)
+	WinFit.Body(win, body, solo)
 	title.Text = NAMES[tab] or tab
+	headMP = tab == "Defensive" or tab == "Offensive"; setBondText()
 	local cell = DOCK_CELL[tab]
 	titleIcon.Visible = cell ~= nil
 	if cell then titleIcon.ImageRectOffset = Vector2.new((cell % 4) * 256, math.floor(cell / 4) * 256) end
@@ -2706,6 +2673,7 @@ local function render()
 end
 local function open(which)
 	if win.Visible and tab == "Settings" and which and which ~= "Settings" then return end
+	HQ:Open(false)
 	if which == "Upgrades" then
 		win.Visible = false; gui:SetAttribute("Open", false)
 		openUpgrades:Fire()
@@ -2723,12 +2691,29 @@ local function close() if not opening then win.Visible = false; body:ClearAllChi
 closeWin = close
 jumpTo = function(which) if not opening then open(which) end end
 for id, b in tabBtns do b.Activated:Connect(function() if not opening then open(id) end end) end
-for id, b in dockBtns do
-	b.Activated:Connect(function()
-		if id == "Party" then if win.Visible and tab == "Settings" then return end; if win.Visible then close() end; toggleParty() return end
-		if win.Visible and tab == id then close() else open(id) end
-	end)
+-- an option picked in the HQ panel (click, tap, A on the focused row, Enter): the panel shuts while the window opens
+-- (one pick per press: a pad's A can arrive both as Roblox's own button press and as our input)
+local lastPick = 0
+local function pick(id)
+	if os.clock() - lastPick < 0.3 then return end
+	lastPick = os.clock()
+	HQ:Open(false)
+	-- (driving: no menus - the button is hidden then anyway; this closes the old click-while-driving gap)
+	if player:GetAttribute("Driving") then return end
+	if id == "Party" then if win.Visible and tab == "Settings" then return end; if win.Visible then close() end; toggleParty() return end
+	if win.Visible and tab == id then close() else open(id) end
 end
+for id, b in dockBtns do b.Activated:Connect(function() pick(id) end) end
+-- the HQ button: with a window open (Settings too) it shuts the window and brings the panel out
+local function toggleHQ()
+	if player:GetAttribute("Driving") then return end
+	if not HQ:IsOpen() and win.Visible then
+		if opening then return end
+		win.Visible = false; body:ClearAllChildren(); gui:SetAttribute("Open", false)
+	end
+	HQ:Toggle()
+end
+hqOnButton = toggleHQ
 closeBtn.Activated:Connect(close)
 for _, b in { defBtn, offBtn } do
 	b.Activated:Connect(function() if win.Visible and tab == b.Name then close() else open(b.Name) end end)
@@ -2737,9 +2722,25 @@ local KEYS = { [Enum.KeyCode.O] = "Campaigns", [Enum.KeyCode.L] = "Missions", [E
 	[Enum.KeyCode.B] = "Defensive", [Enum.KeyCode.V] = "Offensive" }
 -- controller: RB opens the menu and steps forward through its tabs, LB steps back (with the menu shut, LB
 -- opens support: Offensive ↔ Defensive), B closes
-local PAD_TABS = { "Crates", "Missions", "Platoon", "Mastery", "Index", "Rebirth", "Campaigns", "Store" }
+-- (the window's LB / RB order follows the HQ panel; Upgrades is the factory, not a tab)
+local PAD_TABS = { "Crates", "Missions", "Platoon", "Mastery", "Campaigns", "Index", "Rebirth", "Store" }
 UIS.InputBegan:Connect(function(input, gp)
 	local kc = input.KeyCode
+	-- the HQ panel: while it's out it owns the controller and the arrow keys (one button, one action, 5 Dec 2026);
+	-- its ContextActionService bind sinks them, so these arrive game-processed - read before the gp test
+	if HQ:IsOpen() then
+		if kc == Enum.KeyCode.ButtonB or kc == Enum.KeyCode.ButtonR1 or kc == Enum.KeyCode.Escape or (kc == Enum.KeyCode.C and not gp) then HQ:Open(false) return end
+		if kc == Enum.KeyCode.DPadUp or kc == Enum.KeyCode.Up then HQ:Move(0, -1) return end
+		if kc == Enum.KeyCode.DPadDown or kc == Enum.KeyCode.Down then HQ:Move(0, 1) return end
+		if kc == Enum.KeyCode.DPadLeft then HQ:Move(-1, 0) return end
+		if kc == Enum.KeyCode.DPadRight then HQ:Move(1, 0) return end
+		if kc == Enum.KeyCode.ButtonA or kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter then
+			local id = HQ:Focused()
+			if id then task.defer(pick, id) end
+			return
+		end
+		if Input.IsPad(input) then return end
+	end
 	if kc == Enum.KeyCode.ButtonB and win.Visible then close() return end
 	-- (driving a tank yourself: these keys and buttons are the tank's - no menus pop up mid-fight)
 	if player:GetAttribute("Driving") then
@@ -2750,7 +2751,8 @@ UIS.InputBegan:Connect(function(input, gp)
 	if player:GetAttribute("Targeting") and (kc == Enum.KeyCode.ButtonR1 or kc == Enum.KeyCode.ButtonL1) then return end
 	if (kc == Enum.KeyCode.ButtonR1 or kc == Enum.KeyCode.ButtonL1) and win.Visible and tab == "Settings" then return end
 	if kc == Enum.KeyCode.ButtonR1 then
-		if not win.Visible then open(table.find(PAD_TABS, tab) and tab or "Crates")
+		-- (RB: the HQ panel with no window open; inside the window, the next tab as before)
+		if not win.Visible then toggleHQ()
 		elseif not opening then
 			local k = table.find(PAD_TABS, tab)
 			if k then open(PAD_TABS[k % #PAD_TABS + 1]) else open("Crates") end
@@ -2766,6 +2768,8 @@ UIS.InputBegan:Connect(function(input, gp)
 	-- (Escape arrives game-processed - Roblox's own menu listens for it too - so it's checked before that test)
 	if input.KeyCode == Enum.KeyCode.Escape and win.Visible then close() return end
 	if gp then return end
+	-- C: the HQ panel (not while placing an emplacement)
+	if kc == Enum.KeyCode.C then if not player:GetAttribute("Targeting") then toggleHQ() end return end
 	if input.KeyCode == Enum.KeyCode.Y then if win.Visible and tab == "Settings" then return end; if win.Visible then close() end; toggleParty() return end
 	local which = KEYS[input.KeyCode]
 	if which then if win.Visible and tab == which then close() else open(which) end end
@@ -2779,7 +2783,6 @@ openEv.Event:Connect(function(which, spin)
 	open(which)
 	if spin and which == "Crates" and doOpen then task.spawn(doOpen) end
 end)
-gui:GetAttributeChangedSignal("InFactory"):Connect(function() dock.Visible = not gui:GetAttribute("InFactory") end)
 
 -- ---------------- STORE button under the Supplies counter, so the packs are easy to find ----------------
 do
@@ -2822,7 +2825,8 @@ do
 		table.insert(badges, { B = b, Btn = btn, Sz = sz })
 		return b
 	end
-	local b1 = dockBtns.Missions and badge(dockBtns.Missions, 15)
+	-- (one badge on the HQ button: the row inside the panel shows its own count)
+	local b1 = badge(HQ.Button, 20)
 	local b2 = tabBtns.Missions and badge(tabBtns.Missions, 18)
 	local function shown(o)
 		while o and o ~= gui do
@@ -2887,31 +2891,39 @@ do
 		end
 		local claim = button(card, "CLAIM  " .. MD.RewardText(r), UDim2.fromOffset(300, 46), UDim2.new(0.5, -150, 1, -62), Color3.fromRGB(40, 130, 70))
 		claim.TextSize = 15; claim.Font = Enum.Font.GothamBlack
+		-- (owner, 6 Dec 2026: it has an exit. LATER / X / Esc / a tap on the shade close it WITHOUT claiming - the
+		--  reward waits in HQ > Missions and the red HQ badge (MissionsReady) counts it. It used to claim on any
+		--  Esc / Return / Space / pad A or B and sink A/B/X/Y, so it popped up mid-battle and ate the squad keys.
+		--  A controller works it with the GamepadControls cursor (PadCursor).)
+		local later = button(card, "LATER", UDim2.fromOffset(110, 46), UDim2.new(1, -130, 1, -62), COL.Panel2)
+		later.TextSize = 14; later.Font = Enum.Font.GothamBlack; later.TextColor3 = COL.Dim
+		local xs = math.max(44, math.ceil(44 / math.max(fitS, 0.3)))      -- (a 44 px touch target at any scale)
+		local x = button(card, "X", UDim2.fromOffset(xs, xs), UDim2.new(1, -xs - 6, 0, 6), COL.Panel2)
+		x.Name = "Close"; x.TextSize = 18; x.Font = Enum.Font.GothamBlack; x.TextColor3 = COL.Dim
+		label(card, "Not now? Claim it any time from HQ > MISSIONS.", UDim2.new(1, -40, 0, 16), UDim2.fromOffset(20, 178), 12, COL.Dim, Enum.Font.Gotham)
 		TweenService:Create(sc, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = fitS }):Play()
 		local done = false
 		local conn
-		local function go()
+		local function shut(claimIt)
 			if done then return end
-			done = true; if conn then conn:Disconnect() end
-			claim.Text = "..."
-			pcall(function() Garage:InvokeServer("ClaimLogin") end)
+			done = true; if conn then conn:Disconnect(); conn = nil end
+			if claimIt then
+				claim.Text = "..."
+				pcall(function() Garage:InvokeServer("ClaimLogin") end)
+			end
 			TweenService:Create(sc, TweenInfo.new(0.25), { Scale = 0.01 }):Play()
 			task.wait(0.3); rg:Destroy()
 		end
-		claim.Activated:Connect(go)
-		-- (a controller claims with A; the reward is never lost - closing it any other way still claims)
-		conn = UIS.InputBegan:Connect(function(i) if i.KeyCode == Enum.KeyCode.ButtonA or i.KeyCode == Enum.KeyCode.ButtonB or i.KeyCode == Enum.KeyCode.Return or i.KeyCode == Enum.KeyCode.Escape or i.KeyCode == Enum.KeyCode.Space then go() end end)
-		-- (a click anywhere on the dark shade outside the card closes it too - and still claims)
+		claim.Activated:Connect(function() shut(true) end)
+		later.Activated:Connect(function() shut(false) end)
+		x.Activated:Connect(function() shut(false) end)
+		-- (Esc closes it while it's up - and only closes; no other key or pad button touches it. Not while a film
+		--  has it hidden (HudNotices): Esc there skips the film and closed the unseen card. Bug batch 2)
+		conn = UIS.InputBegan:Connect(function(i) if i.KeyCode == Enum.KeyCode.Escape and rg.Parent and rg.Enabled and player:GetAttribute("InCutscene") ~= true then task.spawn(shut, false) end end)
+		rg.Destroying:Connect(function() if conn then conn:Disconnect(); conn = nil end end)
+		-- (a click or tap on the dark shade outside the card closes it too - without claiming)
 		shade.Active = true
-		shade.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then go() end end)
-		-- (and above every other binding: the squad / support controls also listen for (A) and (B) and could
-		--  swallow the press before it got here on a console)
-		local CASv = game:GetService("ContextActionService")
-		CASv:BindActionAtPriority("DailyRewardClaim", function(_, state)
-			if state == Enum.UserInputState.Begin then task.spawn(go) end
-			return Enum.ContextActionResult.Sink
-		end, false, Enum.ContextActionPriority.High.Value + 50, Enum.KeyCode.ButtonA, Enum.KeyCode.ButtonB, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY)
-		rg.Destroying:Connect(function() CASv:UnbindAction("DailyRewardClaim") end)
+		shade.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then task.spawn(shut, false) end end)
 	end)
 end
 
@@ -2964,20 +2976,6 @@ end)
 
 -- ---------------- REBIRTH dock button: always there (the REBIRTH tab shows the progress); it glows once the war is won ----------------
 do
-	local rb = dockBtns.Rebirth
-	local glow = stroke(rb, Color3.fromRGB(240, 150, 230), 0)
-	local function refreshRebirth()
-		local can = player:GetAttribute("CanRebirth") == true
-		rb.BackgroundColor3 = can and Color3.fromRGB(150, 50, 140) or Color3.fromRGB(84, 44, 80)
-		glow.Thickness = can and 2.5 or 0
-	end
-	player:GetAttributeChangedSignal("CanRebirth"):Connect(refreshRebirth)
+	-- (the REBIRTH row's purple glow and READY pill are the HQ panel's own)
 	player:GetAttributeChangedSignal("Rebirths"):Connect(function() if win.Visible and tab == "Rebirth" then render() end end)
-	refreshRebirth()
-	task.spawn(function()
-		while true do
-			if player:GetAttribute("CanRebirth") then glow.Transparency = 0.5 + 0.5 * math.sin(os.clock() * 4) end
-			task.wait(0.05)
-		end
-	end)
 end

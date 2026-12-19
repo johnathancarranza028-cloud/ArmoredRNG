@@ -13,7 +13,8 @@
 	the least important man still standing climbs into it - that takes a few seconds, and his own seat is empty
 	meanwhile and after. So a crew running short loses its least important jobs first: a multi-turreted tank stops
 	manning its sub-turrets before it loses its driver or gunner. With fewer than two men left (or none) the
-	vehicle is knocked out. Allied tanks get a fresh crew back in base camp.
+	vehicle is knocked out - and once more than half the crew are down, the survivors bail out (5 men: 3 down;
+	4: 3; 6: 4). Allied tanks get a fresh crew back in base camp.
 	Model attributes (for the HUD and the hatch commander): Crew, CrewMax, CrewMiss ("Gunner, Loader"), CrewC.
 ]]
 local Crew = {}
@@ -89,10 +90,13 @@ function Crew.SecManned(u, i)
 	if not s then return true end
 	return Crew.Has(u, s)
 end
+-- the reload: the loader's seat (empty: the gunner loads for himself) and the breech (damaged: Modules)
+local Modules = require(script.Parent.Modules)
 function Crew.ReloadMul(u)
+	local k = Modules.ReloadMul(u)
 	local c = u.Crew
-	if not c or not seatOf(c, "L") then return 1 end
-	return Crew.Has(u, "L") and 1 or 1.6
+	if not c or not seatOf(c, "L") then return k end
+	return (Crew.Has(u, "L") and 1 or 1.6) * k
 end
 function Crew.Alive(u)
 	local c = u.Crew
@@ -137,14 +141,17 @@ local function plan(u, now)
 end
 
 local ZONES = { Turret = { G = true, C = true, L = true }, HullFront = { D = true, R = true }, Driver = { D = true } }
--- a penetration: knock out up to `n` men near where it went in. zone: "Turret" / "HullFront" / "Driver" / "Hull"
+-- a penetration: knock out up to `n` men near where it went in. zone: "Turret" / "HullFront" / "Driver" / "Hull",
+-- or a list of the seats (roles) the fragments reached (Combat.Interior) - those men exactly
 function Crew.Hit(u, zone, n, textAt, Battle)
 	local c = u.Crew
 	if not c or u.Destroyed or (u.Health or 1) <= 0 then return 0 end
 	local now = os.clock()
 	local pool = {}
+	local roles = type(zone) == "table" and {} or nil
+	if roles then for _, r in zone do roles[r] = true end end
 	for _, s in c.Seats do
-		local ok = zone == "Hull" or (ZONES[zone] and ZONES[zone][s.Role])
+		local ok = roles and roles[s.Role] or (not roles and (zone == "Hull" or (ZONES[zone] and ZONES[zone][s.Role])))
 		-- sub-turret gunners on a turret hit: the sub-turrets sit round the main one
 		if zone == "Turret" and s.Role:sub(1, 1) == "S" then ok = true end
 		if ok and s.Man then table.insert(pool, s) end
@@ -173,7 +180,8 @@ function Crew.Hit(u, zone, n, textAt, Battle)
 	if Battle and textAt then
 		Battle.Text(textAt, table.concat(names, ", ") .. " knocked out!  (crew " .. alive .. "/" .. c.N .. ")", Color3.fromRGB(255, 190, 110))
 	end
-	if alive == 0 or (c.N >= 3 and alive < 2) then
+	-- (with more than half of them down - a 5-man crew left with 2 - the survivors bail out: knocked out)
+	if alive == 0 or (c.N >= 3 and alive < math.max(2, math.ceil(c.N / 2))) then
 		u.CrewLost = true
 		if Battle and textAt then Battle.Text(textAt + Vector3.new(0, 1.2, 0), "CREW KNOCKED OUT", Color3.fromRGB(255, 90, 70)) end
 		Crew.Publish(u)

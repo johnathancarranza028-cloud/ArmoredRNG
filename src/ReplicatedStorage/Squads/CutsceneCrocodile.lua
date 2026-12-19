@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CHURCHILL CROCODILE - "The wood south of Crepon". Normandy, 7 June 1944, first light.
 	(141st Regiment RAC war diary, WO 171/877: at first light a battery hidden in a wood shelled C Squadron's harbour
@@ -245,10 +246,9 @@ return function(S, X)
 	-- the German battery's gun positions, hidden in the trees behind the bank
 	local GUNS = { O + Vector3.new(-34, 2.6, WOOD_Z - 7), O + Vector3.new(-6, 2.6, WOOD_Z - 8), O + Vector3.new(22, 2.6, WOOD_Z - 6) }
 	local function gunFlash(p)
-		S.flash(p, 7, Color3.fromRGB(255, 210, 150), 0.14)
-		S.fire(p, 12, 1.8, 26, 0.2, Vector3.new(0, 0.15, 1), 25)
-		S.smoke(p, 16, 2.6, Color3.fromRGB(176, 172, 166), 5, 5, Vector3.new(0, 0.3, 1), 40)
-		task.delay(0.3, function() S.sound(SND.Boom, p, 0.9, 0.85 + rng:NextNumber(-0.05, 0.05), false, 400) end)
+		-- (the battlefield's muzzle blast: a 75 mm in the trees, firing out over the bank)
+		S.gunBlast(p, Vector3.new(0, 0.15, 1).Unit, 1, { Cal = 75, Dust = false, Shake = false, Smoke = 0.8 })
+		SCN.delay(0.3, function() S.sound(SND.Boom, p, 0.9, 0.85 + rng:NextNumber(-0.05, 0.05), false, 400) end)
 	end
 	local DIRT, MUD = Color3.fromRGB(96, 82, 62), Color3.fromRGB(58, 48, 38)
 	local function shellLand(p, k)
@@ -383,16 +383,16 @@ return function(S, X)
 		if fires == 1 then K.embers(O + Vector3.new(p.X - O.X, 6, WOOD_Z), 22, 18) end
 		if not crackle then crackle = S.sound(SFX.Burn, O + Vector3.new(p.X - O.X, 3, WOOD_Z + 2), 0.1, 1, true, 70) end
 		crackle.Volume = math.min(1.0, 0.3 + fires * 0.04) * S.vol
-		task.delay(1.0, function() scorch(p) end)
+		SCN.delay(1.0, function() scorch(p) end)
 		-- soaked patches next to it catch
 		for _, o in cells do
 			if o.wet and not o.fire and (o.pos - p).Magnitude < 7 then
-				task.delay(rng:NextNumber(0.15, 0.6), function() burnCell(o) end)
+				SCN.delay(rng:NextNumber(0.15, 0.6), function() burnCell(o) end)
 			end
 		end
 		-- and it runs along the hedge
 		if fires < 34 then
-			task.delay(rng:NextNumber(1.2, 2.6), function()
+			SCN.delay(rng:NextNumber(1.2, 2.6), function()
 				if not S.folder.Parent or rng:NextNumber() > 0.85 then return end
 				local dx = (rng:NextNumber() < 0.5 and -1 or 1) * rng:NextNumber(3, 4.5)
 				local np = Vector3.new(p.X + dx, O.Y + rng:NextNumber(0.8, 4.2), O.Z + WOOD_Z + 2.4)
@@ -487,7 +487,7 @@ return function(S, X)
 				g.CFrame = CFrame.new(np)
 				splash(np, lit)
 				e.Enabled = false; if sm then sm.Rate = 0 end
-				task.delay(0.12, function() if beam then beam.Enabled = false end end)
+				SCN.delay(0.12, function() if beam then beam.Enabled = false end end)
 				Debris:AddItem(g, 0.35)
 				return
 			end
@@ -562,7 +562,7 @@ return function(S, X)
 
 	-- the white flags, held up out of the bottom of the hedge and the smoke
 	local function flag(x, delay)
-		task.delay(delay, function()
+		SCN.delay(delay, function()
 			if not S.folder.Parent then return end
 			-- (pushed out through the foot of the hedge, leaning out over the field: whoever holds it stays in cover)
 			local base = O + Vector3.new(x, 0.4, WOOD_Z + rng:NextNumber(2.6, 3.4))
@@ -639,32 +639,32 @@ return function(S, X)
 	local c0 = CFrame.lookAt(STOVE + Vector3.new(-3.2, 0.75, 2.4), STOVE + Vector3.new(0.4, 0.55, -1.2))
 	local c1 = CFrame.lookAt(STOVE + Vector3.new(-1.6, 0.85, 2.7), STOVE + Vector3.new(1.6, 0.8, -2.2))
 	S.camCF = c0
-	task.spawn(function() S.camMove(c0, c1, 4.6, "linear") end)
+	SCN.spawn(function() S.camMove(c0, c1, 3.6, "linear") end)
 	S.unblack(1.0)
-	K.card({ "SOUTH OF CRÉPON, NORMANDY", "7 June 1944 - first light" }, 3.8)
-	task.spawn(function()
-		S.wait(2.0)
+	K.card({ "SOUTH OF CRÉPON, NORMANDY", "7 June 1944 - first light" }, 3.2)
+	SCN.spawn(function()
+		S.wait(1.5)
 		local t = 0
 		while t < 1.6 do local dt = RunService.RenderStepped:Wait() * S.speed(); t += dt; local k = math.min(1, t / 1.6); S.focus(4.5 + 8.5 * k, 2.2 + 4 * k) end
 	end)
-	S.wait(4.5)
+	S.wait(3.4)
 
 	-- 2. (4.5-8) the salvo: flashes in the wood, the birds stop, shells walk through the harbour - the brew goes up
 	S.fov(56)
 	S.focus(30, 40)
 	local w0 = CFrame.lookAt(O + Vector3.new(-11, 2.6, 24), O + Vector3.new(3, 1.6, -20))
 	S.camCF = w0
-	task.spawn(function() S.camMove(w0, CFrame.lookAt(O + Vector3.new(-10.3, 2.5, 23.6), O + Vector3.new(4, 1.7, -20)), 4, "linear") end)
-	for i, g in GUNS do task.delay((i - 1) * 0.3, function() gunFlash(g) end) end
-	task.delay(0.3, function() crows(14) end)
+	SCN.spawn(function() S.camMove(w0, CFrame.lookAt(O + Vector3.new(-10.3, 2.5, 23.6), O + Vector3.new(4, 1.7, -20)), 4, "linear") end)
+	for i, g in GUNS do SCN.delay((i - 1) * 0.3, function() gunFlash(g) end) end
+	SCN.delay(0.3, function() crows(14) end)
 	S.wait(0.7)
-	task.spawn(function() local v0 = birds.Volume; for k = 1, 10 do birds.Volume = v0 * (1 - k / 10); S.wait(0.04) end; birds:Stop() end)
-	task.spawn(shellLand, O + Vector3.new(4, 0, 1), 1.1)
+	SCN.spawn(function() local v0 = birds.Volume; for k = 1, 10 do birds.Volume = v0 * (1 - k / 10); S.wait(0.04) end; birds:Stop() end)
+	SCN.spawn(shellLand, O + Vector3.new(4, 0, 1), 1.1)
 	S.wait(0.35)
-	task.spawn(shellLand, O + Vector3.new(-20, 0, 3), 1)
+	SCN.spawn(shellLand, O + Vector3.new(-20, 0, 3), 1)
 	S.wait(0.35)
 	-- one right by the brew: the dixie goes flying, the mugs after it - and the lid, last, clangs down on the hull
-	task.spawn(function()
+	SCN.spawn(function()
 		shellLand(STOVE + Vector3.new(3, 0, -4.2), 0.85)
 		local p, v, sp = dixie.Position, Vector3.new(-5, 11, 4), Vector3.new(7, 3, 5)
 		local lp, lv = lid.Position, Vector3.new(-2, 13, 5)
@@ -699,7 +699,7 @@ return function(S, X)
 	end)
 	S.wait(0.6)
 	say("mount")
-	S.wait(1.5)
+	S.wait(1.1)
 
 	-- 3. (8-12) start-up: exhaust coughs black, the sheet collapses, it swings out and the trailer follows round
 	local ENG = K.engineId(A)
@@ -723,9 +723,9 @@ return function(S, X)
 		local drvB = K.drive(B, pathB, 0)
 		drvB.want = 5; drvB.acc = 2
 		K.engine(B, ENG, drvB, 0.5)
-		task.spawn(function() while drvB.s < 46 do S.wait(0.1) end; drvB.want = 0; drvB.acc = 3 end)
+		SCN.spawn(function() while drvB.s < 46 do S.wait(0.1) end; drvB.want = 0; drvB.acc = 3 end)
 	end
-	task.spawn(function()
+	SCN.spawn(function()
 		S.wait(0.4)
 		local t = 0
 		while t < 0.6 do
@@ -735,10 +735,10 @@ return function(S, X)
 		end
 		S.smoke(tarpPivot + Vector3.new(0, 0.3, -2), 10, 1.2, Color3.fromRGB(150, 146, 130), 2, 2, Vector3.yAxis, 80)
 	end)
-	task.delay(0.7, function() exhaust(A, 0.8) end)
+	SCN.delay(0.7, function() exhaust(A, 0.8) end)
 	local camP = r0.Position
 	local fst = S.track(function() return camP end, function() return (A.Base * CFrame.new(0, 1.2, 4.6)).Position end)
-	S.wait(4)
+	S.wait(2.8)
 	fst()
 
 	-- 4. (12-15) across the wheat under fire: a round bursts on the front plate - it doesn't even slow
@@ -757,9 +757,9 @@ return function(S, X)
 		A.Shake = 0.8
 		pcall(K.dent, hit, -A.Base.LookVector, A.Model:FindFirstChild("HullDetail6") or A.Model:FindFirstChild("Hull"), A.Base.LookVector, 1.2)
 	end
-	S.wait(1.0)
+	S.wait(0.8)
 	say("light")
-	S.wait(1.4)
+	S.wait(1.0)
 	side()
 
 	-- 5. (15-24) FLAME. It halts in the wheat; the projector lights - three shots, three angles
@@ -773,42 +773,42 @@ return function(S, X)
 	S.focus(14, 60)
 	S.camCF = CFrame.lookAt(ws, wl)
 	S.wait(0.5)
-	task.spawn(jet, A, FR, TGT, 2.2, true)
+	SCN.spawn(jet, A, FR, TGT, 2.2, true)
 	lerpLook({ ExposureCompensation = 0.4 }, { Contrast = 0.2, Saturation = -0.1, Tint = Color3.fromRGB(255, 234, 210) }, 1.5)
-	task.spawn(function() S.camMove(CFrame.lookAt(ws, wl), CFrame.lookAt(ws + A.Base.LookVector * 2.5 + Vector3.new(0, 0.6, 0), wl), 3.0, "out") end)
-	S.wait(3.0)
+	SCN.spawn(function() S.camMove(CFrame.lookAt(ws, wl), CFrame.lookAt(ws + A.Base.LookVector * 2.5 + Vector3.new(0, 0.6, 0), wl), 2.4, "out") end)
+	S.wait(2.4)
 	local fp = (A.Base * CFrame.new(-15, 5.5, -9)).Position
 	local bh = CFrame.lookAt(fp, (A.Base * CFrame.new(-2, 3.5, -20)).Position)
 	S.camCF = bh
 	S.fov(50)
 	S.focus(20, 20)
-	task.spawn(jet, A, FR, TGT + Vector3.new(-9, 0, 0), 1.8, true)
-	task.spawn(function() S.camMove(bh, CFrame.lookAt(fp + A.Base.LookVector * 2.5, (A.Base * CFrame.new(-2.5, 4, -30)).Position), 2.6, nil) end)
-	S.wait(2.6)
+	SCN.spawn(jet, A, FR, TGT + Vector3.new(-9, 0, 0), 1.8, true)
+	SCN.spawn(function() S.camMove(bh, CFrame.lookAt(fp + A.Base.LookVector * 2.5, (A.Base * CFrame.new(-2.5, 4, -30)).Position), 2.1, nil) end)
+	S.wait(2.1)
 	local nearT = O + Vector3.new(40, 2.6, WOOD_Z + 30)
 	local n0 = CFrame.lookAt(nearT, O + Vector3.new(14, 5, WOOD_Z + 6))
 	S.camCF = n0
 	S.fov(50)
 	S.focus(30, 30)
-	task.spawn(function()
+	SCN.spawn(function()
 		-- (eight in all: these three, four more down the hedge, and one from the other Crocodile)
 		jet(A, FR, TGT + Vector3.new(10, 0, 0), 1.4, true)
 		for _, dx in { -18, 20, -2, 14 } do S.wait(0.25); jet(A, FR, TGT + Vector3.new(dx, 0, 0), 0.7, true) end
 	end)
 	if B then
-		task.spawn(function()
+		SCN.spawn(function()
 			S.wait(0.6)
 			local fb = flameRig(B)
 			if fb then K.traverse(B, O + Vector3.new(-30, 3.4, WOOD_Z + 1.5), 3, fb); S.wait(0.3); jet(B, fb, O + Vector3.new(-30, 3.4, WOOD_Z + 1.5), 1.2, true) end
 		end)
 	end
-	task.spawn(function() S.camMove(n0, CFrame.lookAt(nearT + Vector3.new(-2, 0.3, 0), O + Vector3.new(10, 5, WOOD_Z + 4)), 3.2, nil) end)
-	S.wait(3.2)
+	SCN.spawn(function() S.camMove(n0, CFrame.lookAt(nearT + Vector3.new(-2, 0.3, 0), O + Vector3.new(10, 5, WOOD_Z + 4)), 2.4, nil) end)
+	S.wait(2.4)
 
 	-- 6. (24-29) silence - and the white flags come out of the burning hedge
 	nozzleSmoulder(A, FR)
 	lerpLook({ ExposureCompensation = 0.6 }, nil, 1.5)
-	task.spawn(function()
+	SCN.spawn(function()
 		for k = 1, 40 do for _, e in fireEms do if e.Parent then e.Rate = math.max(8, e.Rate * 0.975) end end; S.wait(0.2) end
 	end)
 	local d0 = CFrame.lookAt(O + Vector3.new(-34, 3.2, WOOD_Z + 42), O + Vector3.new(-18, 3.4, WOOD_Z))
@@ -816,15 +816,15 @@ return function(S, X)
 	S.camCF = d0
 	S.fov(38)
 	S.focus(44, 30)
-	task.spawn(function() S.camMove(d0, d1, 5.5, "linear") end)
-	S.wait(0.8)
+	SCN.spawn(function() S.camMove(d0, d1, 4.5, "linear") end)
+	S.wait(0.6)
 	flag(-16, 0)
-	S.wait(0.9)
+	S.wait(0.7)
 	for i, x in { -26, -6, 4, 14 } do flag(x, i * 0.25) end
 	S.wait(0.8)
 	say("flags")
-	for _ = 1, 26 do flag(rng:NextNumber(-60, 60), rng:NextNumber(0, 1.8)) end
-	S.wait(2.8)
+	for _ = 1, 26 do flag(rng:NextNumber(-60, 60), rng:NextNumber(0, 1.6)) end
+	S.wait(2.0)
 
 	-- 7. (29-35) the Crocodile in the wheat, the nozzle smouldering, the sun breaking through the smoke
 	local tip = A.muzzle(FR)
@@ -835,15 +835,15 @@ return function(S, X)
 	S.camCF = CFrame.lookAt(h0, look0)
 	S.fov(42)
 	S.focus((tip - h0).Magnitude, 6)
-	task.spawn(function() S.camMove(CFrame.lookAt(h0, look0), CFrame.lookAt(h1, look1), 6, "linear") end)
+	SCN.spawn(function() S.camMove(CFrame.lookAt(h0, look0), CFrame.lookAt(h1, look1), 5, "linear") end)
 	lerpLook({ ClockTime = 6.4, Brightness = 2.1, ExposureCompensation = 0.35, Ambient = Color3.fromRGB(132, 126, 118), OutdoorAmbient = Color3.fromRGB(170, 164, 152) }, { Contrast = 0.2, Saturation = -0.08, Tint = Color3.fromRGB(255, 240, 222) }, 4)
-	if rays then task.spawn(function() for k = 1, 40 do rays.Intensity = 0.02 + 0.1 * k / 40; S.wait(0.08) end end) end
+	if rays then SCN.spawn(function() for k = 1, 40 do rays.Intensity = 0.02 + 0.1 * k / 40; S.wait(0.08) end end) end
 	for _, m in mists do m.Rate *= 0.4 end
-	task.delay(1.5, function() if S.folder.Parent then S.sound(SFX.Birds, O + Vector3.new(0, 6, 30), 0.12, 1, true, 200) end end)
-	S.wait(1.4)
-	K.card({ "About 150 prisoners.", "Eight shots of flame." }, 3.6)
-	S.wait(4.0)
-	S.black(1.0)
+	SCN.delay(1.5, function() if S.folder.Parent then S.sound(SFX.Birds, O + Vector3.new(0, 6, 30), 0.12, 1, true, 200) end end)
+	S.wait(0.8)
+	K.card({ "About 150 prisoners.", "Eight shots of flame." }, 3.0)
+	S.wait(3.1)
+	S.black(0.8)
 	K.silence()
-	S.wait(0.3)
+	S.wait(0.2)
 end

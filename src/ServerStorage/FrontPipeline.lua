@@ -2,11 +2,27 @@
 	FrontPipeline — builds one of the fronts that has a map of its own (AreaDefs front(): Origin, no Map field)
 	from nothing, with the same tools and in the same order as Saipan. Every phase requires a FRESH copy of
 	ServerStorage.Tools (ToolsRun), because Studio keeps required modules cached after their source is edited.
-	  P.Phase(id, 1)  terrain cleared, Blockouts, AreaExpand, AreaExpand2
-	  P.Phase(id, 2)  AreaApproach, Topography, Border box, BorderMountains, CampBuilder
+	  P.Phase(id, 1)  terrain cleared, Blockouts, AreaExpand, AreaExpand2, EdgeFill
+	  P.Phase(id, 2)  AreaApproach, Topography, Border box, BorderMountains, CampBuilder, EdgeFill
+	  (EdgeFill: Tools.EdgeFill re-lays the map-edge ground the terrain clear removes - 11 Dec 2026)
 	  P.Phase(id, 3)  Restyle, Facade, BuildingPolish, MakeEnterable, WindowDetail, Furnish, DoorFix
 	  P.Phase(id, 4)  TreeDetail, AreaDressing, BushDetail, RoadWorks, RoadLinks, TreeMesh, per-front post pass
 	Each returns a summary string. Run them in order (separate calls keep Studio responsive).
+
+	GUARD (bug batch 1, 10 Dec 2026). Phase 1 clears the terrain round the front's Origin and AreaBuilder.Begin
+	destroys workspace.Areas.<id>; phases 2-4 restyle, dress and re-bake whatever area is there. So every phase
+	REFUSES (errors before touching anything):
+	  * a front that borrows another map (AreaDefs `Map` set: UKArnhem and the other UK / Japanese sub-fronts share
+	    their host's Origin - Phase("UKArnhem", 1) would have wiped the Leningrad map). No force overrides this.
+	  * an existing map that the pipeline did not build, unless forced: P.Phase(id, n, { force = true }). "Existing"
+	    means workspace.Areas.<id> OR its baked data ReplicatedStorage.Squads.Maps.<id> (phase 1 re-bakes that and
+	    drops every hand-placed hold spot - and a map whose parts went missing still has its data); "built by the
+	    pipeline" means attribute BuiltBy = "FrontPipeline" on either. Leningrad, Paris, Vienna and every
+	    hand-finished map carry no mark.
+	  * phases 2-4 when the area is missing (run phase 1 first).
+	P.Check(id, n, opts) returns the refusal reason (or nil) without doing anything: use it to test the guard.
+	Phase 1 marks the new area BuiltBy = "FrontPipeline"; areas built before 10 Dec carry no mark, so re-running
+	the pipeline on one of those (JSaipan, the Japan fronts) needs force.
 ]]
 local P = {}
 local function tools(fresh)
@@ -113,9 +129,33 @@ P.POST.JPeleliu = function(A, O, T)
 	return "runway cleared of " .. n .. " road-detail parts, " .. dmg .. " damage pieces"
 end
 
-function P.Phase(id, n)
+-- why a phase would be refused (nil = it may run). Does nothing else.
+function P.Check(id, n, opts)
+	local force = type(opts) == "table" and opts.force == true
+	if type(id) ~= "string" or id == "" then return "no front id" end
+	if n ~= 1 and n ~= 2 and n ~= 3 and n ~= 4 then return "phase must be 1-4" end
 	local Defs = require(game.ReplicatedStorage.Squads.AreaDefs)
-	local def = Defs.Get(id); assert(def and def.Origin, id .. ": not a front with its own map")
+	local def = Defs.Get(id)
+	if not def or not def.Origin then return id .. ": not a front with its own map" end
+	if def.Map then return id .. " borrows the " .. tostring(def.Map) .. " map (AreaDefs Map): the pipeline would build on top of " .. tostring(def.Map) end
+	local A = workspace:FindFirstChild("Areas") and workspace.Areas:FindFirstChild(id)
+	local M = game.ReplicatedStorage.Squads:FindFirstChild("Maps") and game.ReplicatedStorage.Squads.Maps:FindFirstChild(id)
+	local mine = (A and A:GetAttribute("BuiltBy") == "FrontPipeline") or (M and M:GetAttribute("BuiltBy") == "FrontPipeline")
+	if (A or M) and not mine and not force then
+		return (A and ("Areas." .. id) or ("Maps." .. id .. " (the map's data; its parts are missing)")) .. " exists and wasn't built by FrontPipeline (hand-built map): pass { force = true } to replace it"
+	end
+	if n > 1 and not A then return "Areas." .. id .. " doesn't exist: run phase 1 first" end
+	return nil
+end
+
+function P.Phase(id, n, opts)
+	local why = P.Check(id, n, opts)
+	if why then
+		warn("[FrontPipeline] refused " .. tostring(id) .. " phase " .. tostring(n) .. ": " .. why)
+		error("FrontPipeline refused: " .. why, 2)
+	end
+	local Defs = require(game.ReplicatedStorage.Squads.AreaDefs)
+	local def = Defs.Get(id)
 	local O = def.Origin
 	local out = {}
 	if n == 1 then
@@ -123,9 +163,20 @@ function P.Phase(id, n)
 		-- the old terrain of this front: everything between the neighbours' borders (each front is 600 apart)
 		local reg = Region3.new(O + Vector3.new(-344, -24, -480), O + Vector3.new(344, 160, 700)):ExpandToGrid(4)
 		workspace.Terrain:FillRegion(reg, 4, Enum.Material.Air)
-		step(out, "Blockouts", function() local B = require(T.AreaBuilder); require(T.Blockouts).Build(B, id); return "built" end)
+		step(out, "Blockouts", function()
+			-- (this run's own copy of the tools; P.Check has passed, so AreaBuilder.Begin may replace the area)
+			local B = require(T.AreaBuilder); B.Force = true
+			require(T.Blockouts).Build(B, id)
+			return "built"
+		end)
 		step(out, "AreaExpand", function() return require(T.AreaExpand).Expand(id) end)
 		step(out, "AreaExpand2", function() return require(T.AreaExpand2).Expand(id) end)
+		-- the ground behind the map-edge berms out to the Border (Tools.EdgeFill): the clear above removed it.
+		-- Idempotent (only raises voxels to the fill's own level), so phase 2 runs it again after AreaApproach.
+		step(out, "EdgeFill", function() return require(T.EdgeFill).Apply(id) end)
+		-- (marked as the pipeline's own: phases 2-4 and a later rebuild may run on it without force)
+		local A = workspace.Areas:FindFirstChild(id); if A then A:SetAttribute("BuiltBy", "FrontPipeline") end
+		local M = game.ReplicatedStorage.Squads.Maps:FindFirstChild(id); if M then M:SetAttribute("BuiltBy", "FrontPipeline") end
 	elseif n == 2 then
 		local T = tools(false)
 		step(out, "AreaApproach", function() return require(T.AreaApproach).Build(id, 360) end)
@@ -136,12 +187,15 @@ function P.Phase(id, n)
 			for _, p in A.Boundary:GetChildren() do if p.Name == "Silhouette" then p:Destroy() end end
 			local old = A:FindFirstChild("Border"); if old then old:Destroy() end
 			local b = workspace.Areas.JSaipan.Border:Clone()
-			for _, p in b:GetChildren() do p.Position += O - Vector3.new(9000, 0, 0) end
+			-- (MapBorder: holds tanks, avatars and infantry in, lets shells, bullets and sight lines through - batch 5)
+			for _, p in b:GetChildren() do p.Position += O - Vector3.new(9000, 0, 0); if p:IsA("BasePart") then p.CollisionGroup = "MapBorder" end end
 			b.Parent = A
 			return "ok"
 		end)
 		step(out, "BorderMountains", function() return require(T.BorderMountains).Run(id) end)
 		step(out, "CampBuilder", function() return require(T.CampBuilder).Build(id) end)
+		-- (again: AreaApproach sculpts terrain and builds the berms; a second pass on filled ground changes nothing)
+		step(out, "EdgeFill", function() return require(T.EdgeFill).Apply(id) end)
 	elseif n == 3 then
 		local T = tools(false)
 		step(out, "Restyle", function() return require(T.Restyle).Run(id) end)
@@ -163,6 +217,10 @@ function P.Phase(id, n)
 		step(out, "TreeMesh", function() return require(T.TreeMesh).Run(id) end)
 		step(out, "Craters", function() return require(T.GroundDetail).Craters(id) end)
 		step(out, "Shrubs", function() return require(T.GroundDetail).Shrubs(id, { Dry = id == "JIwoJima" }) end)
+		-- the bocage field network (Normandy, DDay): after the trees, shrubs and craters, which it clears off its banks
+		if T:FindFirstChild("BocagePlan") and require(T.BocagePlan).Has(id) then
+			step(out, "BocageNetwork", function() return require(T.BocagePlan).Build(id) end)
+		end
 		if P.POST[id] then step(out, "Post", function() return P.POST[id](workspace.Areas[id], O, T) end) end
 		local tr = game.ServerStorage:FindFirstChild("ToolsRun"); if tr then tr:Destroy() end
 	end

@@ -1,8 +1,9 @@
 --[[
 	TreeMesh — swaps the part-built trees (TreeDetail's, tagged TBase / TH) for real mesh trees from
 	ServerStorage.TreeLibrary (Leaf: oaks · Pine: ponderosa / spruce · Palm · Bare: dead shell-blasted tree),
-	standing on the same spot at about the same height. The old trunk stays as an invisible collider, so cover,
-	line of sight, tank blocking and the path-finder's map are unchanged.
+	standing on the same spot at about the same height. The old trunk stays as the invisible "Trunk" every map tree
+	has: CanQuery (shells and sight lines hit it, TreeFell finds the tree by it) but NOT CanCollide - trees never
+	block anyone; a tank that drives into one knocks it flat (SessionKit.TreeFell, a distance check, no physics).
 	T.Run(areaId) -> summary. Idempotent: done trees carry "Meshed".
 ]]
 local T = {}
@@ -54,7 +55,9 @@ function T.Run(id)
 		for _, q in m:GetChildren() do
 			if q:IsA("BasePart") then
 				before += 1
-				if q.CanCollide then q.Transparency = 1; q.CastShadow = false else q:Destroy() end
+				if q.Name == "Trunk" or q.CanCollide then
+					q.Transparency = 1; q.CastShadow = false; q.CanCollide = false; q.CanQuery = true; q.CanTouch = false
+				else q:Destroy() end
 			end
 		end
 		t.Name = "Mesh"

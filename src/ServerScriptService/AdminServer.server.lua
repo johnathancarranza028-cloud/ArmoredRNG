@@ -155,7 +155,7 @@ function handle(p, t, cmd, a, b)
 	elseif cmd == "Info" then
 		local S = session(t)
 		local info = { Name = t.Name, Supplies = t:GetAttribute("Supplies"), Slots = t:GetAttribute("Unlocked"), Area = t:GetAttribute("Area"),
-			Clock = workspace:GetAttribute("ClockOverride") }
+			Clock = workspace:GetAttribute("ClockOverride"), Weather = workspace:GetAttribute("WeatherOverride") }
 		info.Logs = {}
 		for n in LOGS do info.Logs[n] = workspace:GetAttribute(n) == true end
 		if S and S.ZoneMap and S.Battle then
@@ -200,6 +200,22 @@ function handle(p, t, cmd, a, b)
 		local h = tonumber(a)
 		workspace:SetAttribute("ClockOverride", h and math.clamp(h, 0, 23.99) or nil)
 		return { Ok = h and string.format("Time pinned at %02d:%02d for everyone", math.floor(h), math.floor((h % 1) * 60)) or "Day/night cycle running again" }
+	elseif cmd == "Weather" then
+		-- (weather events, owner 10 Dec 2026) a = a weather class (FOG, SANDSTORM, STORM, SNOWSTORM, RAIN, CLEAR) or nil =
+		-- back to each front's own weather. b = true: arrives in 107 s with the full warning card and countdown, as a
+		-- real change does; otherwise at once. Whole server, like the clock.
+		local FL = require(game.ReplicatedStorage.Squads.FrontLight)
+		if a == nil then
+			workspace:SetAttribute("WeatherOverride", nil)
+			return { Ok = "Weather back to each front's own" }
+		end
+		if typeof(a) ~= "string" or not FL.Classes[a] then return { Error = "No such weather" } end
+		if b == true then
+			workspace:SetAttribute("WeatherOverride", string.format("%s@%d", a, math.floor(workspace:GetServerTimeNow() + 107)))
+			return { Ok = a .. " coming in under 2 minutes (warning card first)" }
+		end
+		workspace:SetAttribute("WeatherOverride", a)
+		return { Ok = "Weather pinned: " .. a }
 	elseif cmd == "Log" then
 		if not LOGS[a] then return { Error = "No such log" } end
 		workspace:SetAttribute(a, b and true or nil)
@@ -298,14 +314,42 @@ function handle(p, t, cmd, a, b)
 			if not hrp then return { Error = "No character to spawn it near" } end
 			local look = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
 			look = look.Magnitude > 0.1 and look.Unit or Vector3.new(0, 0, -1)
-			local at = hrp.Position + look * 45
-			local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Exclude
-			rp.FilterDescendantsInstances = { workspace:FindFirstChild("Squads"), t.Character }
-			local h = workspace:Raycast(at + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), rp)
-			local g = h and h.Position or at
+			-- (17 Dec 2026: set down on the ground itself - terrain and the map's Ground slabs and roads only; a ray that
+			--  hit anything put a Tiger E on a tree canopy 20 studs up - and on a clear spot: wrecks and live vehicles are
+			--  in workspace.Squads, which the old ray skipped, so a ZiS-3 came down inside a wreck)
+			local A = S.Battle.Area and S.Battle.Area()
+			local gp = RaycastParams.new(); gp.FilterType = Enum.RaycastFilterType.Include
+			gp.FilterDescendantsInstances = { workspace.Terrain, A and A:FindFirstChild("Ground") or nil }
+			local ex = { workspace.Terrain, t.Character }
+			for _, n in { "Ground", "Zones", "Boundary", "Border" } do local f = A and A:FindFirstChild(n); if f then table.insert(ex, f) end end
+			local op = OverlapParams.new(); op.FilterType = Enum.RaycastFilterType.Exclude; op.FilterDescendantsInstances = ex
+			local tpl = game.ServerStorage:FindFirstChild("TankTemplates") and game.ServerStorage.TankTemplates:FindFirstChild(C.Tanks[id].Template or "")
+			local hs = (tpl and tpl:GetAttribute("HullSize")) or Vector3.new(4, 3, 8)
+			local squads = workspace:FindFirstChild("Squads")
+			local function spot(at)
+				local h = workspace:Raycast(Vector3.new(at.X, hrp.Position.Y + 120, at.Z), Vector3.new(0, -400, 0), gp)
+				if not h then return nil end
+				local g = h.Position
+				local box = CFrame.lookAt(g, g - look) + Vector3.new(0, hs.Y / 2 + 0.5, 0)
+				for _, q in workspace:GetPartBoundsInBox(box, hs + Vector3.new(2, 0, 2), op) do
+					-- (a vehicle or wreck, or anything solid you can see: a house, a wall, a tree trunk)
+					if (squads and q:IsDescendantOf(squads)) or (q.CanCollide and q.Transparency < 0.9) then return nil end
+				end
+				return g
+			end
+			local side = Vector3.new(-look.Z, 0, look.X)
+			local g, dist
+			for _, d in { 45, 38, 55, 30, 65 } do
+				for _, s in { 0, 10, -10, 20, -20 } do
+					g = spot(hrp.Position + look * d + side * s)
+					if g then dist = d break end
+				end
+				if g then break end
+			end
+			if not g then return { Error = "No clear ground ahead to put it on" } end
 			local u = S.EnemyArmor.Spawn(id, CFrame.lookAt(g, g - look), { Zone = S.ZoneMap.ZoneAt(g), Threat = -look })
 			if not u then return { Error = "Couldn't spawn " .. id } end
-			return ok(C.Tanks[id].Name .. " spawned 45 studs ahead")
+			return ok(C.Tanks[id].Name .. " spawned " .. dist .. " studs ahead")
 		elseif cmd == "Event" then
 			if not EVENTS[a] then return { Error = "No such event" } end
 			if not S.Events then return { Error = "Events aren't running" } end

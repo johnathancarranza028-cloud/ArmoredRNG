@@ -107,15 +107,13 @@ function W.Tram(parent, base, rng)
 	return m
 end
 
+-- (11 Dec 2026) no hedgehogs from here any more. These were ghosts (no collision: tanks drove through them),
+-- lined up ALONG the road in 2-4s, and not a real shape (two bars at 45 deg and a floating third). Street
+-- belts are laid by hand in Barricades with Squads.Hedgehog (solid, across the street, a lane left open).
+-- It still draws the same random number, so the rest of the dressing lands where it always did.
 function W.Hedgehog(parent, base, rng)
-	local m = Instance.new("Model"); m.Name = "Hedgehog"
-	local c = base * CFrame.new(0, 0.82, 0) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
-	local col = Color3.fromRGB(70, 62, 56)
-	P(m, Vector3.new(0.14, 0.14, 2.3), c * CFrame.Angles(math.rad(45), 0, 0), col)
-	P(m, Vector3.new(2.3, 0.14, 0.14), c * CFrame.new(0, 0, 0.15) * CFrame.Angles(0, 0, math.rad(45)), col)
-	P(m, Vector3.new(0.14, 2.3, 0.14), c * CFrame.new(0.15, 0, 0) * CFrame.Angles(math.rad(45), 0, math.rad(90)), col)
-	m.Parent = parent
-	return m
+	rng:NextNumber(0, 6.28)
+	return nil
 end
 
 function W.Pole(parent, base, rng)
@@ -316,7 +314,7 @@ function W.Run(areaName, opts)
 			for k = 0, rng:NextInteger(1, 3) do
 				local q = p + r.CFrame.LookVector * (k * 2.6)
 				local hit = rayDown(q + Vector3.new(0, 10, 0), ground, 30)
-				if hit then W.Hedgehog(root, CFrame.new(hit.Position), rng); counts.hedgehogs += 1 end
+				if hit then W.Hedgehog(root, CFrame.new(hit.Position), rng) end
 			end
 			table.insert(taken, { p, 6 })
 		end

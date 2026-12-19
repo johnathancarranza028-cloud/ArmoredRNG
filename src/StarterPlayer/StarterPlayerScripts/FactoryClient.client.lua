@@ -249,8 +249,10 @@ local function build()
 		for _, c in { { -7, -8 }, { 7, -8 }, { -7, 8 }, { 7, 8 } } do P(f, "NetPole", Vector3.new(0.25, 6, 0.25), at(x + c[1], 10, 11 + c[2]), Color3.fromRGB(90, 70, 48), Enum.Material.Wood) end
 	end
 	-- the target range down in the valley
+	local rangeMarks = {}
 	for k = 1, 6 do
 		local tx, tz = RX - 70 + k * 22 + math.random(-6, 6), -110 - math.random(0, 70)
+		table.insert(rangeMarks, Vector2.new(tx + 2, tz))
 		if k % 2 == 0 then
 			P(f, "Hulk", Vector3.new(6, 3, 9), at(tx, 0.6, tz, math.random(0, 360)), Color3.fromRGB(58, 54, 48), Enum.Material.CorrodedMetal)
 			P(f, "HulkTurret", Vector3.new(3.6, 1.6, 3.6), at(tx, 2.9, tz, math.random(0, 360)), Color3.fromRGB(52, 48, 44), Enum.Material.CorrodedMetal)
@@ -263,9 +265,47 @@ local function build()
 		P(f, "RangeFlag", Vector3.new(0.2, 4, 0.2), at(tx + 5, 1.5, tz), Color3.fromRGB(200, 200, 200), Enum.Material.Metal)
 		P(f, "RangeFlagCloth", Vector3.new(1.6, 1, 0.05), at(tx + 5.8, 3.1, tz), Color3.fromRGB(220, 60, 40), Enum.Material.Fabric)
 	end
-	for k = 1, 22 do
-		local tr = P(f, "Tree", Vector3.new(1, 9, 1), at(RX - 110 + math.random(0, 220), 3.5, -60 - math.random(0, 200)), Color3.fromRGB(86, 66, 46), Enum.Material.Wood)
-		P(f, "Crown", Vector3.new(7, 6, 7), tr.CFrame * CFrame.new(0, 6, 0), Color3.fromRGB(58 + math.random(0, 30), 84 + math.random(0, 30), 42), Enum.Material.Grass, Enum.PartType.Ball)
+	-- the valley's trees: real birches and oaks (ReplicatedStorage.Squads.CutsceneProps), never ball-topped ones
+	-- (house rule: foliage is real tree models; 11 Dec 2026, batch 7). Same scatter and size as the old ball trees
+	-- (22 over the valley floor, 12-16 studs tall before LAYOUT_K), each on an invisible trunk, with its crown kept
+	-- clear of the other trees and the targets so nothing overlaps. (WorkshopExtras "rangesGreen" used to swap the
+	-- old ball trees for meshes once the works were built; there are none left for it to swap, it adds its copses.)
+	local CP = SQ:FindFirstChild("CutsceneProps")
+	local VALLEY_TOP = -0.9
+	local placed = {}
+	local function clearOf(x, z, r)
+		for _, q in placed do if (q.X - x) ^ 2 + (q.Y - z) ^ 2 < (r + q.Z) ^ 2 then return false end end
+		for _, q in rangeMarks do if (q.X - x) ^ 2 + (q.Y - z) ^ 2 < (r + 7) ^ 2 then return false end end
+		return true
+	end
+	for _ = 1, 22 do
+		local src = CP and CP:FindFirstChild(math.random() < 0.6 and ("Birch" .. math.random(1, 6)) or ("Oak" .. math.random(1, 3)))
+		if not src then continue end
+		local _, s0 = src:GetBoundingBox()
+		local hgt = math.random(120, 160) / 10
+		local k = hgt / s0.Y
+		local r = math.max(s0.X, s0.Z) * k / 2
+		local x, z
+		for _ = 1, 16 do
+			local cx, cz = RX - 110 + math.random(0, 220), -60 - math.random(0, 200)
+			if clearOf(cx, cz, r) then x, z = cx, cz; break end
+		end
+		if not x then continue end
+		table.insert(placed, Vector3.new(x, z, r))
+		local m = src:Clone(); m.Name = "RangeTree"
+		m:ScaleTo(m:GetScale() * k)
+		for _, d in m:GetDescendants() do
+			if d:IsA("JointInstance") or d:IsA("WeldConstraint") then d:Destroy()
+			elseif d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false; d.CanQuery = false; d.CanTouch = false end
+		end
+		-- upright, turned at random, its foot just into the valley floor, the trunk on the spot
+		local pv = m:GetPivot()
+		m:PivotTo(CFrame.new(pv.Position) * CFrame.Angles(0, math.rad(math.random(0, 359)), 0) * pv.Rotation)
+		local bcf, bs = m:GetBoundingBox()
+		m:PivotTo(m:GetPivot() + (O + Vector3.new(x, VALLEY_TOP - 0.15, z) - Vector3.new(bcf.X, bcf.Y - bs.Y / 2, bcf.Z)))
+		local tr = P(m, "Trunk", Vector3.new(1, hgt * 0.45, 1), at(x, VALLEY_TOP + hgt * 0.225, z), Color3.fromRGB(86, 66, 46), Enum.Material.Wood)
+		tr.Transparency = 1; tr.CastShadow = false
+		m.Parent = f
 	end
 	f:SetAttribute("SPGCount", #guns)
 	for k, g in guns do g.Name = "FiringGun_" .. k end
@@ -864,10 +904,13 @@ player:GetAttributeChangedSignal("Upgrades"):Connect(function() if open then app
 UIS.InputBegan:Connect(function(input, gp)
 	if not open then return end
 	if input.KeyCode == Enum.KeyCode.ButtonB then leave() return end   -- (controller B, even with the cursor up)
+	-- (Escape comes in game-processed - Roblox's own menu takes it too - so it's checked before that test)
+	if input.KeyCode == Enum.KeyCode.Escape then leave() return end
 	if gp then return end
-	if input.KeyCode == Enum.KeyCode.Escape then leave() end
 end)
 player.CharacterAdded:Connect(function() if open then leave() end end)
+-- climbing into a tank (F) while the hall is open: leave it, or its menu stayed on screen over the gunsight
+player:GetAttributeChangedSignal("Driving"):Connect(function() if open and player:GetAttribute("Driving") then leave() end end)
 task.spawn(function()
 	local garage = player:WaitForChild("PlayerGui"):WaitForChild("Garage", 30)
 	local ev = garage and garage:WaitForChild("OpenUpgrades", 10)

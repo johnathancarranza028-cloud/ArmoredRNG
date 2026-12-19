@@ -9,6 +9,7 @@ local Kit = require(script.Parent.Kit)
 	R.Rig(model) -> root, alignPos, alignOri, secondaries {{Kind, Motor, C0, Base, Muzzle (base-local), Spec}}
 ]]
 local C = require(game.ReplicatedStorage.Squads.TankCatalog)
+local RP = require(game.ReplicatedStorage.Squads.RigPivot)   -- (one casemate pivot rule for battle, films and damage)
 local R = {}
 
 -- ---------- crewmen: Robloxians (ServerStorage.CrewTemplates: Gunner = hands on the gun, Passenger) ----------
@@ -183,12 +184,12 @@ function R.Rig(m: Model)
 	-- trunnion bearing - not about a ring centre behind it: pivoting from back there carried the mantlet
 	-- sideways out of its opening and the barrel through the plate. The pivot: the point on the bore
 	-- level with the trunnion marker (Gun.Mantlet).
-	local cspec = C.Tanks[m:GetAttribute("TankId") or ""]
-	if cspec and cspec.Casemate and cspec.Casemate <= 30 then
-		local s = barrel.Size
-		local d = (s.X >= s.Y and s.X >= s.Z) and barrel.CFrame.RightVector or (s.Y >= s.Z and barrel.CFrame.UpVector or barrel.CFrame.LookVector)
-		local on = barrel.Position + d * (mantlet.Position - barrel.Position):Dot(d)
-		ring = rot + Vector3.new(on.X, mantlet.Position.Y, on.Z)
+	-- (60: the real arcs since 16 Dec reach 32.5 on the PaK 38/40 and 45 on the 57 mm M1; the Flak 88's 180 is a turret)
+	-- (17 Dec: the rule lives in Squads.RigPivot, shared with the films and Combat.Interior; a Barrel that isn't
+	--  elongated - a box mantlet, a breech block - takes the bore line from the gun tube instead)
+	if RP.IsCasemate(m:GetAttribute("TankId")) then
+		local on = RP.Trunnion(m.Turret.Gun)
+		if on then ring = rot + on end
 	end
 	local tm = Instance.new("Motor6D"); tm.Name = "TurretMotor"; tm.Part0 = root; tm.Part1 = tb
 	tm.C0 = root.CFrame:ToObjectSpace(ring); tm.C1 = tb.CFrame:ToObjectSpace(ring); tm.Parent = root
@@ -305,6 +306,89 @@ function R.Rig(m: Model)
 	end
 	local secBaseSet = {}
 	for _, s in secs do secBaseSet[s.Base] = true end
+
+	-- a launcher rack that tilts with the gun (the Calliope's T34 rack was linked to the 75 mm's barrel): `Turret.Rack`,
+	-- a model with attribute Pivot (root-local) and optional Follow (rack degrees per gun degree, default 1). Its
+	-- biggest part rides on Motor6D "RackMotor" from the turret base, the rest weld to it; the client (SquadClient)
+	-- pitches it with GP and TankCombat launches the rockets from where the tilted rack holds them. A part in the
+	-- rack with LinkGun and LinkRack (root-local ends) is a link arm between gun and rack: Motor6D "RackLink", swung
+	-- by the client so its ends stay on both.
+	local rack = m.Turret:FindFirstChild("Rack")
+	if rack and typeof(rack:GetAttribute("Pivot")) == "Vector3" then
+		local pcf = rot + root.CFrame:PointToWorldSpace(rack:GetAttribute("Pivot"))
+		local links, rackBase, bv = {}, nil, 0
+		for _, q in rack:GetDescendants() do
+			if q:IsA("BasePart") then
+				if typeof(q:GetAttribute("LinkGun")) == "Vector3" and typeof(q:GetAttribute("LinkRack")) == "Vector3" then table.insert(links, q)
+				elseif q.Size.X * q.Size.Y * q.Size.Z > bv then rackBase, bv = q, q.Size.X * q.Size.Y * q.Size.Z end
+			end
+		end
+		if rackBase then
+			local rm = Instance.new("Motor6D"); rm.Name = "RackMotor"; rm.Part0 = tb; rm.Part1 = rackBase
+			rm.C0 = tb.CFrame:ToObjectSpace(pcf); rm.C1 = rackBase.CFrame:ToObjectSpace(pcf)
+			rm:SetAttribute("Follow", tonumber(rack:GetAttribute("Follow")) or 1)
+			rm.Parent = tb
+			secBaseSet[rackBase] = true
+			for _, q in rack:GetDescendants() do
+				if q:IsA("BasePart") and q ~= rackBase and not table.find(links, q) then secBase[q] = rackBase end
+			end
+			for _, q in links do
+				local lm = Instance.new("Motor6D"); lm.Name = "RackLink"; lm.Part0 = tb; lm.Part1 = q
+				lm.C0 = rm.C0; lm.C1 = q.CFrame:ToObjectSpace(pcf)
+				-- (its two ends and the gun's trunnion in the rack joint's own frame: the client works there)
+				lm:SetAttribute("RackEnd", pcf:PointToObjectSpace(root.CFrame:PointToWorldSpace(q:GetAttribute("LinkRack"))))
+				lm:SetAttribute("GunEnd", pcf:PointToObjectSpace(root.CFrame:PointToWorldSpace(q:GetAttribute("LinkGun"))))
+				lm:SetAttribute("GunPivot", pcf:PointToObjectSpace(trun.Position))
+				lm.Parent = tb
+				secBaseSet[q] = true
+			end
+		end
+	end
+
+	-- a towed trailer (the Crocodile's fuel trailer, a `Trailer` model with a `TrailerBody`): its own piece hung on
+	-- the tow hitch - Motor6D "TrailerHitch" from the Root to the body at the template's `Hitch` point (Root space) -
+	-- with each tyre on a Motor6D "TrailerAxle" to the body and its rim, hub, bolts and lugs welded to the tyre, so
+	-- the whole wheel turns as one. The server keeps it straight behind; each client (TrailerFX) swings and pitches
+	-- it after the hitch so its wheels stay on the ground, and rolls the wheels. (Before Dec 2026 it was welded
+	-- rigid to the hull: on a slope its wheels sank into the ground or hung in the air. The fix of 10 Dec went into
+	-- ServerStorage.Combat.TankRig, the older copy the test tools use; battles rig with this one - Perf3 port.)
+	local trailer = m:FindFirstChild("Trailer")
+	local tBody = trailer and trailer:FindFirstChild("TrailerBody")
+	local hitch = m:GetAttribute("Hitch")
+	if tBody and typeof(hitch) == "Vector3" then
+		local hcf = rot + root.CFrame:PointToWorldSpace(hitch)
+		local hm = Instance.new("Motor6D"); hm.Name = "TrailerHitch"; hm.Part0 = root; hm.Part1 = tBody
+		hm.C0 = root.CFrame:ToObjectSpace(hcf); hm.C1 = tBody.CFrame:ToObjectSpace(hcf); hm.Parent = root
+		-- (tagged, so TrailerFX finds it by its tag instead of hearing about every instance added to the workspace)
+		hm:AddTag("TrailerHitch")
+		secBaseSet[tBody] = true
+		local tyres = {}
+		for _, q in trailer:GetDescendants() do
+			if q:IsA("BasePart") and q.Name == "TrailerWheel" then
+				local wcf = rot + q.Position
+				local am = Instance.new("Motor6D"); am.Name = "TrailerAxle"; am.Part0 = tBody; am.Part1 = q
+				am.C0 = tBody.CFrame:ToObjectSpace(wcf); am.C1 = q.CFrame:ToObjectSpace(wcf); am.Parent = tBody
+				am:SetAttribute("R", q.Size.Y / 2)
+				secBaseSet[q] = true
+				table.insert(tyres, q)
+			end
+		end
+		local ON_TYRE = { TrailerWheelRim = true, TrailerWheelHub = true, WheelBolt = true, TyreLug = true }
+		for _, q in trailer:GetDescendants() do
+			if q:IsA("BasePart") and not secBaseSet[q] then
+				local to = tBody
+				if ON_TYRE[q.Name] then
+					local best, bd = nil, math.huge
+					for _, t in tyres do
+						local d = (q.Position - t.Position).Magnitude
+						if d < bd then best, bd = t, d end
+					end
+					if best and bd < best.Size.Y * 0.75 then to = best end
+				end
+				secBase[q] = to
+			end
+		end
+	end
 
 	for _, q in m:GetDescendants() do
 		if q:IsA("BasePart") then

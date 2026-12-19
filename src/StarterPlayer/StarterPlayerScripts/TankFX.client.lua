@@ -14,6 +14,21 @@
 --               sprocket, the idler and the return rollers, all turning with the track; the baked piece is hidden
 --               while ours are out (near the camera), and shown again when they're packed away
 local RunService = game:GetService("RunService")
+-- (the platform: a PC always gets the full track detail - owner, 10 Dec 2026: no automatic lowering on PC;
+--  consoles and phones keep their frame-time tiers below)
+local IS_PC = true
+do
+	local console = false
+	pcall(function() console = game:GetService("GuiService"):IsTenFootInterface() end)
+	if workspace:GetAttribute("ForceConsolePerf") then console = true end
+	local UIS = game:GetService("UserInputService")
+	local mobile = (UIS.TouchEnabled and not UIS.KeyboardEnabled and not console) or workspace:GetAttribute("ForceMobile") == true
+	IS_PC = not console and not mobile
+end
+-- TEST SWITCHES (workspace attributes, for before / after measuring in one Play session; unset = the new way):
+--   FidOff_TankTiers  the PC gets the old frame-time tiers back
+--   FidOff_Parked     parked tanks cast their suspension rays and write their wheel joints every frame again
+--   FidOff_TrackTex   the plain link plates under modelled links keep their (invisible-plate) tread Textures
 local GearKit = require(game.ReplicatedStorage:WaitForChild("Squads"):WaitForChild("GearKit"))
 local squads = workspace:WaitForChild("Squads")
 local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
@@ -149,9 +164,10 @@ end
 
 -- the ground a road wheel rests on: felt under the front, middle and back of its tyre (a bump meets the edge of the
 -- tyre first) - the highest, as the tyre's curve would meet it
+local GROUND_F = { -0.6, 0, 0.6 }
 local function wheelGround(rc, w, floor, down, rp)
 	local best
-	for _, f in { -0.6, 0, 0.6 } do
+	for _, f in GROUND_F do
 		local dz = f * w.R
 		local top = rc:PointToWorldSpace(Vector3.new(w.X, w.Y + 1.2, w.Z + dz))
 		local hit = workspace:Raycast(top, rc.UpVector * -(1.2 + (w.Y - floor) + down + 0.4), rp)
@@ -411,7 +427,7 @@ local function trackBoxes(m, root)
 	return b
 end
 local function collectWheels(st)
-	st.Wheels = {}
+	local list = {}
 	local root = st.Root
 	for _, mo in st.Model:GetDescendants() do
 		if mo:IsA("Motor6D") and mo.Name == "WheelMotor" then
@@ -425,15 +441,16 @@ local function collectWheels(st)
 			-- (Side 0: a whole axle in one piece - both wheels of a lorry's axle - turning about the middle; Steer: a
 			--  front wheel / axle of a wheeled vehicle, turned with the steering)
 			local sideOf = mo:GetAttribute("Axle") and 0 or (c.X < 0 and -1 or 1)
-			table.insert(st.Wheels, { M = mo, C0 = c0, R = mo:GetAttribute("R") or 0.5, Z = c.Z, Y = c.Y, X = c.X, Side = sideOf, Steer = mo:GetAttribute("Steer") == true, Off = 0, Vel = 0 })
+			table.insert(list, { M = mo, C0 = c0, R = mo:GetAttribute("R") or 0.5, Z = c.Z, Y = c.Y, X = c.X, Side = sideOf, Steer = mo:GetAttribute("Steer") == true, Off = 0, Vel = 0 })
 		end
 	end
 	-- road wheels (the ones that carry the weight): bottoms down at the lowest wheel bottom on their side
 	for _, sx in { -1, 1 } do
 		local low = math.huge
-		for _, w in st.Wheels do if w.Side == sx then low = math.min(low, w.Y - w.R) end end
-		for _, w in st.Wheels do if w.Side == sx then w.Road = (w.Y - w.R) < low + 0.18 end end
+		for _, w in list do if w.Side == sx then low = math.min(low, w.Y - w.R) end end
+		for _, w in list do if w.Side == sx then w.Road = (w.Y - w.R) < low + 0.18 end end
 	end
+	return list
 end
 local function setup(m: Model)
 	if tanks[m] then return end
@@ -465,13 +482,25 @@ local function setup(m: Model)
 			table.insert(st.Exhaust, e)
 		end
 	end
-	collectWheels(st)
+	st.Wheels = collectWheels(st)
 	-- (the wheels are looked for again once the server has rigged them all; a chain already built round the
 	--  first list would keep following those old entries - which no longer move - so it is rebuilt)
+	-- (only when the rig really changed: the same motors at the same rest keep the list and the chain already
+	--  built round it. Rebuilding anyway built every new tank's tracks twice - Perf3, 10 Dec 2026: the second
+	--  build was a second 10-25 ms hitch 1.5 s after each respawn)
 	task.delay(1.5, function()
 		if tanks[m] == st then
-			collectWheels(st)
-			st.Rebuild = true
+			local list = collectWheels(st)
+			local same = #list == #st.Wheels
+			if same then
+				local had = {}
+				for _, w in st.Wheels do had[w.M] = w.C0 end
+				for _, w in list do if had[w.M] ~= w.C0 then same = false; break end end
+			end
+			if not same then
+				st.Wheels = list
+				st.Rebuild = true
+			end
 		end
 	end)
 	-- the suspension's kind, and where flat ground sits under the tracks at rest (Root frame): a road wheel rides
@@ -528,10 +557,112 @@ local function setup(m: Model)
 	tanks[m] = st
 end
 
+-- ---------------- pools ----------------
+-- (Perf3, 10 Dec 2026) a chain is ~200 link plates a tank, and close up ~200 modelled links. Putting a part into the
+-- world is what costs (15-25 us each in Studio, every DescendantAdded listener on the client firing for it); moving
+-- one that's already in the world from one model to another is about five times cheaper. So the plates and
+-- modelled links of a chain that goes are kept in the world - in TrackFX.Spare, invisible and still - and handed to
+-- the next chain, instead of being destroyed and made again each time a tank comes near, drives off or respawns
+-- (that rebuild was the worst frame of a battle). Each is set up in full as it's handed out, so it looks exactly as
+-- a new one; a stock of plates is made ahead, a few dozen a frame, before the first battle.
+local LINK_POOL_MAX, DET_POOL_MAX = IS_PC and 2600 or 1300, IS_PC and 1400 or 600
+local linkPool = { [true] = {}, [false] = {} }      -- textured? -> { Part }
+local detPool = {}                                   -- modelled link's mesh name -> { MeshPart }
+local texOf = setmetatable({}, { __mode = "k" })     -- plate -> its two tread Textures
+local NOTEX = {}
+local LINK_FACES = { Enum.NormalId.Top, Enum.NormalId.Bottom }
+local spare = Instance.new("Folder"); spare.Name = "Spare"; spare.Parent = fx
+local function setTex(l, vis)
+	local v = vis and 0 or 1
+	for _, t in texOf[l] or NOTEX do if t.Transparency ~= v then t.Transparency = v end end
+end
+local function newLink(textured)
+	local l = Instance.new("Part"); l.Name = "Link"; l.Anchored = true; l.CanCollide = false; l.CanQuery = false; l.CanTouch = false
+	l.CastShadow = false; l.Material = Enum.Material.SmoothPlastic
+	l.TopSurface = Enum.SurfaceType.Smooth; l.BottomSurface = Enum.SurfaceType.Smooth
+	if textured then
+		local ts = {}
+		for _, face in LINK_FACES do
+			local t = Instance.new("Texture"); t.Face = face
+			-- (the tread texture tinted down to the link's own dark steel, not washed out pale)
+			t.Color3 = Color3.new(0.45, 0.43, 0.41); t.Parent = l
+			table.insert(ts, t)
+		end
+		texOf[l] = ts
+	end
+	return l
+end
+local function takeLink(textured)
+	return table.remove(linkPool[textured]) or newLink(textured)
+end
+local function giveLink(l, textured)
+	local pool = linkPool[textured]
+	if #pool >= LINK_POOL_MAX then l:Destroy() return end
+	-- (it went with its tank - the server took the model away - and can't be kept)
+	if not pcall(function() l.Parent = spare end) then return end
+	l.Transparency = 1; l.LocalTransparencyModifier = 0; setTex(l, false)
+	if l:GetAttribute("FullSize") then l:SetAttribute("FullSize", nil) end
+	table.insert(pool, l)
+end
+local function takeDet(name, src)
+	local pool = detPool[name]
+	local q = pool and table.remove(pool)
+	if q then return q end
+	q = src:Clone(); q.Name = "LinkDetail"
+	-- (bare worn steel: a metal finish)
+	q.Material = Enum.Material.Metal
+	return q
+end
+local function giveDet(name, q)
+	detPool[name] = detPool[name] or {}
+	if #detPool[name] >= DET_POOL_MAX then q:Destroy() return end
+	if not pcall(function() q.Parent = spare end) then return end
+	q.Transparency = 1; q.LocalTransparencyModifier = 0
+	table.insert(detPool[name], q)
+end
+-- (the stock made ahead: on PC enough plates for about six chains)
+task.spawn(function()
+	task.wait(3)
+	local want = IS_PC and 1200 or 500
+	while #linkPool[true] < want do
+		for _ = 1, 40 do
+			local l = newLink(true)
+			l.Transparency = 1; setTex(l, false)
+			l.Parent = spare
+			table.insert(linkPool[true], l)
+		end
+		task.wait()
+	end
+end)
+-- the plain plates stand aside while modelled links are out in their place: a plate there is invisible
+-- (Transparency 1), but its tread Textures still drew, a flat printed skin over the modelled link's own faces and
+-- two more draws a link (fidelity pass, 10 Dec: they were taken off), and every plate was still placed every
+-- frame - half of all the parts TankFX moved (Perf3, 10 Dec 2026). Now they wait in TrackFX.Spare with their
+-- Textures hidden, not moved, until the modelled links go again. (FidOff_TrackTex keeps them in the chain,
+-- Textures showing on the invisible plate: the old way.)
+local function linksOut(sd)
+	if sd.LinksOut then return end
+	sd.LinksOut = true
+	for _, l in sd.Links do setTex(l, false); pcall(function() l.Parent = spare end) end
+end
+local function linksIn(sd, holder)
+	if not sd.LinksOut then return end
+	sd.LinksOut = nil
+	if holder then for _, l in sd.Links do pcall(function() l.Parent = holder end) end end
+	-- (laid round the wheels again at once, even on a parked tank - they were left where they stood aside - and
+	--  only shown in the frame they're laid: see Reveal)
+	sd.Need = true
+	sd.Reveal = true
+end
+
 -- ---------------- chains ----------------
 local function dropChain(st)
 	if not st.Chain then return end
-	for _, side in st.Chain.Sides do for _, l in side.Links do l:Destroy() end end
+	for _, side in st.Chain.Sides do
+		for _, d in (side.Det or {}) do if d.Src then giveDet(d.Src, d.P) else d.P:Destroy() end end
+		side.Det = nil
+		for _, l in side.Links do giveLink(l, side.Style ~= "Butterfly") end
+	end
 	local holder = st.Model and st.Model:FindFirstChild("TrackLinks"); if holder then holder:Destroy() end
 	for _, p in st.Chain.Hidden do if p.Parent then p.LocalTransparencyModifier = 0 end end
 	st.Chain = nil
@@ -555,8 +686,16 @@ local function buildChain(st)
 	end
 	local wheelPart = {}
 	for _, w in st.Wheels do wheelPart[w.M.Part1] = true end
-	local ch = { Sides = {}, Hidden = {} }
+	-- (one side a call - a frame: a side is ~200 plates and perhaps its own running gear, so a tank's tracks arrive
+	--  over two frames instead of in one long hitch (Perf3, 10 Dec 2026). Until both are out the chain is Partial:
+	--  the side still to come keeps the model's own track, and no modelled links are built)
+	local ch = st.Chain or { Sides = {}, Hidden = {}, Tried = {} }
+	local did = false
 	for sx, box in boxes do
+		if ch.Tried[sx] then continue end
+		if did then break end
+		did = true
+		ch.Tried[sx] = true
 		local list = {}
 		for _, w in st.Wheels do
 			if w.Side == sx and math.abs(w.Z - box.C.Z) <= box.S.Z / 2 + 0.3 then table.insert(list, w) end
@@ -610,7 +749,9 @@ local function buildChain(st)
 					if room > 0.1 and g.R > room then g.R = room end
 				end
 				local kind = g.Kind == "R" and "R" or (g.Kind == "O" and "O" or (g.Kind == drive and "S" or "I"))
-				local ww = width * (g.DX and 0.42 or (kind == "R" and 0.62 or (kind == "O" and 0.5 or 0.66)))
+				-- (GearWS / GearWI / GearWO / GearWR on the Track box: that kind of wheel's own width, where the default would
+				--  stick out of the hull - the Char B1's sprocket sits in a shallow recess behind its skirt)
+				local ww = box.Part:GetAttribute("GearW" .. kind) or width * (g.DX and 0.42 or (kind == "R" and 0.62 or (kind == "O" and 0.5 or 0.66)))
 				local rpS, rcS, gin = box.Part:GetAttribute("GearRP"), box.Part:GetAttribute("GearRC"), box.Part:GetAttribute("GearIn")
 				-- (a family with modelled wheels - WheelSet on the template - uses those instead of the measured rings)
 				local wset = GearKit.HasSet and GearKit.HasSet(m:GetAttribute("WheelSet")) and m:GetAttribute("WheelSet") or nil
@@ -639,10 +780,15 @@ local function buildChain(st)
 					local q = pc.Mesh and pc.Mesh:Clone() or Instance.new("Part"); q.Name = "Gear"; q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false
 					q.CastShadow = false; if pc.Shape then q.Shape = pc.Shape end; q.Size = pc.Size; q.Color = pc.Color; q.Material = pc.Material
 					q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth
-					q.Parent = holder
+					-- (made on the tank, inside its hull, until the first update puts it on its wheel station: a new part
+					--  sits at the world origin otherwise)
+					q.CFrame = rc; q.Parent = holder
 					table.insert(parts, { P = q, Off = pc.Off })
 				end
-				local w = { Pseudo = true, Z = g.Z, Y = g.Y, R = g.R, X = prof and (sx * gin) or (gx + sx * (g.DX or 0)), Side = sx, Road = kind == "R", Off = 0, Vel = 0, Ang = 0, Parts = parts }
+				local w = { Pseudo = true, Z = g.Z, Y = g.Y, R = g.R, X = prof and (sx * gin) or (gx + sx * (g.DX or 0)), Side = sx, Road = kind == "R", Off = 0, Vel = 0, Ang = 0, Parts = parts,
+					-- (GearSpinS / GearSpinI on the Track box: the radius the links wrap that wheel at, where it's drawn smaller
+					--  than the bend - it turns at the track's speed there, not faster)
+					SpinR = box.Part:GetAttribute("GearSpin" .. kind) }
 				table.insert(st.Gear, w)
 				table.insert(list, w)
 			end
@@ -670,7 +816,7 @@ local function buildChain(st)
 					local q = Instance.new("Part"); q.Name = "Gear"; q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false
 					q.CastShadow = false; q.Size = size; q.Color = col; q.Material = Enum.Material.SmoothPlastic
 					if shape then q.Shape = shape end
-					q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth; q.Parent = holder
+					q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth; q.CFrame = rc; q.Parent = holder
 					return q
 				end
 				local groups = {}
@@ -693,7 +839,7 @@ local function buildChain(st)
 							local sc = R * 1.2 / hm:GetAttribute("SY")
 							local q = hm:Clone(); q.Name = "Gear"; q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false
 							q.CastShadow = false; q.Color = col; q.Material = Enum.Material.SmoothPlastic
-							q.Size = Vector3.new(hm:GetAttribute("SX"), hm:GetAttribute("SY"), hm:GetAttribute("SZ")) * sc; q.Parent = holder
+							q.Size = Vector3.new(hm:GetAttribute("SX"), hm:GetAttribute("SY"), hm:GetAttribute("SZ")) * sc; q.CFrame = rc; q.Parent = holder
 							bg.Housing = q; bg.HousingMesh = true
 						else
 							bg.Housing = mk(Vector3.new(0.12, R * 1.1, R * 0.7))
@@ -799,27 +945,30 @@ local function buildChain(st)
 			if style == "Rubber" then linkCol = RUBBER_BLOCK end
 			-- (the B1's cast shoes: dark, weathered steel with a rust-brown cast)
 			if style == "Butterfly" then linkCol = Color3.fromRGB(66, 60, 52) end
+			-- (the B1's shoes carry their pattern as real relief: no tread texture over them)
+			local textured = style ~= "Butterfly"
+			local lsize = Vector3.new(width, thk, pitch * (style == "Butterfly" and 0.99 or 0.93))
 			for k = 1, n do
-				local l = Instance.new("Part"); l.Name = "Link"; l.Anchored = true; l.CanCollide = false; l.CanQuery = false; l.CanTouch = false
-				l.CastShadow = false; l.Material = Enum.Material.SmoothPlastic; l.Color = linkCol
-				l.TopSurface = Enum.SurfaceType.Smooth; l.BottomSurface = Enum.SurfaceType.Smooth
-				l.Size = Vector3.new(width, thk, pitch * (style == "Butterfly" and 0.99 or 0.93))
-				-- (the B1's shoes carry their pattern as real relief: no tread texture over them)
-				for _, face in (style == "Butterfly" and {} or { Enum.NormalId.Top, Enum.NormalId.Bottom }) do
-					local t = Instance.new("Texture"); t.Texture = tex; t.Face = face
-					t.StudsPerTileU = width; t.StudsPerTileV = pitch * 4; t.OffsetStudsV = ((k - 1) % 4) * pitch
-					-- (the tread texture tinted down to the link's own dark steel, not washed out pale)
-					t.Color3 = Color3.new(0.45, 0.43, 0.41); t.Parent = l
+				local l = takeLink(textured)
+				l.Color = linkCol; l.Size = lsize; l.Transparency = 0; l.LocalTransparencyModifier = 0
+				if textured then
+					local ov = ((k - 1) % 4) * pitch
+					for _, t in texOf[l] or NOTEX do t.Texture = tex; t.StudsPerTileU = width; t.StudsPerTileV = pitch * 4; t.OffsetStudsV = ov; t.Transparency = 0 end
 				end
-				l.Parent = holder
+				l.CFrame = rc; l.Parent = holder
 				links[k] = l
 			end
 			ch.Sides[sx] = { Links = links, N = n, X = cx, Thk = thk, Width = width, Wheels = list, Ends = ends, Zlo = zlo, Zhi = zhi, Path = path, Prof = pr, Dirty = true,
 				Style = style, LinkCol = linkCol }
 		end
 	end
+	local all = true
+	for sx in boxes do if not ch.Tried[sx] then all = false end end
+	ch.Partial = (not all) or nil
 	st.Chain = ch
 	st.HideCheck = os.clock()
+	-- (a parked tank wakes for it: the new side's running gear is placed with the rest)
+	st.Parked = false
 end
 -- the detail on one side's links (built for the nearest tanks only, dropped again further out)
 local function buildDetail(st)
@@ -850,19 +999,30 @@ local function buildDetail(st)
 			local k3 = math.min(sd.Thk / 0.16, P * 2.2)
 			-- (the B1's shoes stand deep off the track: nearly as deep as they are long)
 			if sd.Style == "Butterfly" then k3 = P * 0.9 end
+			-- (bare worn steel, a shade lighter than the plain links since metal reads darker)
+			local dcol = Color3.new(math.min(1, c.R * 1.3), math.min(1, c.G * 1.25), math.min(1, c.B * 1.2))
+			local keepTex = workspace:GetAttribute("FidOff_TrackTex")
+			local byName = {}
 			for k, l in sd.Links do
-				local src = LinkMeshes:FindFirstChild(set[(k - 1) % #set + 1])
-				local q = src:Clone()
-				q.Name = "LinkDetail"
-				q.Size = Vector3.new(sd.Width * src:GetAttribute("NX"), k3 * src:GetAttribute("NY"), P * src:GetAttribute("NZ"))
-				-- (bare worn steel: a metal finish, a shade lighter than the plain links since metal reads darker)
-				q.Material = Enum.Material.Metal
-				q.Color = Color3.new(math.min(1, c.R * 1.3), math.min(1, c.G * 1.25), math.min(1, c.B * 1.2))
+				local name = set[(k - 1) % #set + 1]
+				local ms = byName[name]
+				if not ms then
+					local src = LinkMeshes:FindFirstChild(name)
+					ms = { Src = src, Size = Vector3.new(sd.Width * src:GetAttribute("NX"), k3 * src:GetAttribute("NY"), P * src:GetAttribute("NZ")), Off = CFrame.new(0, k3 * src:GetAttribute("CY"), 0) }
+					byName[name] = ms
+				end
+				local q = takeDet(name, ms.Src)
+				q.Size = ms.Size
+				q.Color = dcol
+				q.Transparency = 0
 				q.LocalTransparencyModifier = l.LocalTransparencyModifier
 				q.Parent = holder
 				l.Transparency = 1
-				table.insert(sd.Det, { P = q, K = k, Off = CFrame.new(0, k3 * src:GetAttribute("CY"), 0) })
+				table.insert(sd.Det, { P = q, K = k, Off = ms.Off, Src = name })
 			end
+			-- (the plates, invisible now, stand aside: see linksOut)
+			if not keepTex then linksOut(sd) end
+			sd.MeshDet = true
 			sd.Need = true
 			continue
 		end
@@ -898,10 +1058,14 @@ local function dropDetail(st)
 	local ch = st.Chain
 	if not (ch and (ch.Detail or ch.DetailPart)) then return end
 	ch.Detail = nil; ch.DetailPart = nil
+	local holder = st.Model and st.Model:FindFirstChild("TrackLinks")
 	for _, sd in ch.Sides do
-		for _, d in (sd.Det or {}) do d.P:Destroy() end
+		for _, d in (sd.Det or {}) do if d.Src then giveDet(d.Src, d.P) else d.P:Destroy() end end
 		sd.Det = nil
-		for _, l in sd.Links do local fs = l:GetAttribute("FullSize"); if fs then l.Size = fs end; l.Transparency = 0 end
+		sd.MeshDet = nil
+		for _, l in sd.Links do local fs = l:GetAttribute("FullSize"); if fs then l.Size = fs end; if not sd.LinksOut then l.Transparency = 0 end end
+		linksIn(sd, holder)
+		sd.Need = true
 	end
 end
 local function along(path, s)
@@ -937,9 +1101,27 @@ local function scan(folder)
 end
 for _, f in squads:GetChildren() do scan(f) end
 squads.ChildAdded:Connect(scan)
+-- (the test switch, flipped mid-session: every modelled side's plate Textures come back, or go again)
+workspace:GetAttributeChangedSignal("FidOff_TrackTex"):Connect(function()
+	local keep = workspace:GetAttribute("FidOff_TrackTex")
+	for _, st in tanks do
+		local ch = st.Chain
+		if ch then
+			local holder = st.Model:FindFirstChild("TrackLinks")
+			for _, sd in ch.Sides do
+				if sd.MeshDet then
+					if keep then linksIn(sd, holder) else linksOut(sd) end
+				end
+			end
+		end
+	end
+end)
 
 -- ---------------- every frame ----------------
 local lastExhaust, lastRank = 0, 0
+local EMPTY = table.freeze({})
+-- (the frame's moves, gathered for one BulkMoveTo: kept and cleared each frame, not made anew)
+local moveList, moveCF = {}, {}
 local allowed = {}
 local chainBudget = 1
 -- ADAPTIVE QUALITY: the frame time is watched; on a device that's struggling (under ~40 fps for a few seconds)
@@ -949,6 +1131,18 @@ local TIERS = { { 12, 6 }, { 7, 3 }, { 4, 1 } }
 local tier, emaFT, tierT = 1, 1 / 60, 0
 local function adapt(dt, now)
 	emaFT += (dt - emaFT) * 0.05
+	-- (a PC: always the full counts - only the player's own Potato setting picks the simplest tracks)
+	if IS_PC and not workspace:GetAttribute("FidOff_TankTiers") then
+		local lp = game:GetService("Players").LocalPlayer
+		local g = lp and lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("Garage")
+		local want = (g and g:GetAttribute("Potato")) and 3 or 1
+		if want ~= tier then
+			tier = want; tierT = now
+			MAX_CHAINS, DETAIL_MAX = TIERS[tier][1], TIERS[tier][2]
+			lastRank = 0
+		end
+		return
+	end
 	if now - tierT < 4 then return end
 	local want = tier
 	if emaFT > 1 / 25 then want = math.min(3, tier + 1)
@@ -992,7 +1186,7 @@ RunService.RenderStepped:Connect(function(dt)
 		local nd = 0
 		for i = 1, #list do
 			local st, d = list[i][1], list[i][2]
-			if d < DETAIL_NEAR and nd < DETAIL_MAX and st.Chain then nd += 1; want[st] = true end
+			if d < DETAIL_NEAR and nd < DETAIL_MAX and st.Chain and not st.Chain.Partial then nd += 1; want[st] = true end
 		end
 		-- (one detailed set built per pass - each costs a few ms - and the ranking comes round again soon after
 		--  if more are waiting, so a crowd of tanks arriving at once never makes one long hitch)
@@ -1005,8 +1199,9 @@ RunService.RenderStepped:Connect(function(dt)
 			elseif st.Chain and (st.Chain.Detail or st.Chain.DetailPart) then dropDetail(st) end
 		end
 	end
-	local moveList, moveCF = {}, {}
+	table.clear(moveList); table.clear(moveCF)
 	chainBudget = 1
+	local parkOK = not workspace:GetAttribute("FidOff_Parked")
 	local bgX
 	for m, st in tanks do
 		-- (gone, or taken out of this player's world by SessionView - another player's battle: its chain goes too,
@@ -1078,14 +1273,21 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		if st.Rebuild then st.Rebuild = nil; if st.Chain then dropChain(st) end end
 		-- (at most one new chain a frame, nearest first as the ranking found them)
-		if allowed[st] and not st.Chain and not st.NoChain then
+		if allowed[st] and (not st.Chain or st.Chain.Partial) and not st.NoChain then
 			if chainBudget > 0 then chainBudget -= 1; buildChain(st) end
 		elseif st.Chain and not allowed[st] then dropChain(st) end
 		if dist > WHEEL_NEAR then continue end
 		local moving = math.abs(dF) > 1e-4 or math.abs(dYaw) > 1e-5
+		-- PARKED: a hull that hasn't moved (to 1e-4 studs - any drive, pitch, recoil rock or hit shove on the server's
+		-- HullRide moves it) with every spring settled on its ground has nothing to work out: its rays would find the
+		-- same ground and its joints would be written with the same values. So that work is skipped until the hull
+		-- moves, its chain or gear is built or dropped, it dies - or every ~half second, a check in case the ground
+		-- under it changed (a crater, debris). Waking carries on from where each wheel sits: nothing snaps.
+		local parkSkip = parkOK and st.Parked and not changed and st.ParkChain == st.Chain and st.ParkDead == (dead or false) and now < (st.ParkCheck or 0)
+		local settled = parkOK and not changed
 		-- suspension: each road wheel finds the ground under it (only when there's anything to see)
 		local susp = st.Chain ~= nil and not dead
-		for _, w in st.Wheels do
+		for _, w in (parkSkip and EMPTY or st.Wheels) do
 			if w.M.Parent then
 				local side = w.Side
 				w.Ang = (w.Ang or 0) - ds[side] / w.R
@@ -1121,8 +1323,10 @@ RunService.RenderStepped:Connect(function(dt)
 					off = math.clamp(off, -down - 0.03, up)
 					-- (the ground / track is hard: the wheel is never left sunk in it while its spring catches up)
 					if off < want - 0.02 then off = want - 0.02; if w.Vel < 0 then w.Vel = 0 end end
+					if settled and (math.abs(w.Vel) > 1e-3 or math.abs(off - want) > 5e-4) then settled = false end
 				else
 					off += (0 - off) * math.min(1, dt * 8)
+					if settled and math.abs(off) > 5e-4 then settled = false end
 				end
 				if math.abs(off - w.Off) > 0.003 and st.Chain and st.Chain.Sides[side] then st.Chain.Sides[side].Dirty = true end
 				w.Off = off
@@ -1134,9 +1338,9 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 		-- our own running gear (GearKit): sprung, turning with its track, placed with the links
-		if st.Gear and st.Chain then
+		if st.Gear and st.Chain and not parkSkip then
 			for _, w in st.Gear do
-				w.Ang = (w.Ang or 0) - ds[w.Side] / w.R
+				w.Ang = (w.Ang or 0) - ds[w.Side] / (w.SpinR or w.R)
 				local off = w.Off
 				if not dead and w.Road then
 					local sp = st.Susp
@@ -1158,6 +1362,7 @@ RunService.RenderStepped:Connect(function(dt)
 					w.Vel += ((want - off) * sp.K - w.Vel * sp.C) * dt
 					off = math.clamp(off + w.Vel * dt, -down - 0.03, up)
 					if off < want - 0.02 then off = want - 0.02; if w.Vel < 0 then w.Vel = 0 end end
+					if settled and (math.abs(w.Vel) > 1e-3 or math.abs(off - want) > 5e-4) then settled = false end
 				end
 				local moved = math.abs(off - w.Off) > 0.003
 				if moved and st.Chain.Sides[w.Side] then st.Chain.Sides[w.Side].Dirty = true end
@@ -1170,6 +1375,11 @@ RunService.RenderStepped:Connect(function(dt)
 					end
 				end
 			end
+		end
+		if not parkSkip then
+			st.Parked = settled
+			st.ParkChain = st.Chain; st.ParkDead = dead or false
+			st.ParkCheck = now + 0.4 + math.random() * 0.2
 		end
 		-- the knock (one at a time, louder for a harder hit; within earshot only)
 		if st.Hit then
@@ -1187,8 +1397,10 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			st.Hit = nil
 		end
-		if st.Bogies and st.Chain and ((moving or changed or not st.BogiesPlaced)) then
-			st.BogiesPlaced = true
+		-- (each bogie remembers its own first placing: one flag for the whole tank left every bogie built after it -
+		--  the second side of a two-frame chain, or a chain rebuilt after a drop - at the world origin until the tank
+		--  moved, since dropChain never cleared it. 18 Dec 2026)
+		if st.Bogies and st.Chain then
 			local function put(p, cf) if p and p.Parent then table.insert(moveList, p); table.insert(moveCF, cf) end end
 			-- a bar from point a to point b (in the Root's side plane, at x)
 			local function bar(p, x, za, ya, zb, yb)
@@ -1200,6 +1412,8 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			local function at(z, y) return rc * CFrame.new(bgX, y, z) end
 			for _, bg in st.Bogies do
+				if not (moving or changed or not bg.Placed) then continue end
+				bg.Placed = true
 				bgX = bg.X
 				local R = bg.R
 				local hubs = {}
@@ -1239,8 +1453,10 @@ RunService.RenderStepped:Connect(function(dt)
 				st.HideCheck = now
 				for _, p in ch.Hidden do if p.Parent then p.LocalTransparencyModifier = 1 end end
 			end
-			local broken = m:GetAttribute("Mod_Track") ~= nil and not dead
-			local brokenSide = broken and ((m:GetAttribute("TrackSide") == "R") and 1 or -1) or 0
+			-- (the side DamageFX has thrown, while its thrown track is showing - a wreck keeps it - else the server's)
+			local thrown = m:GetAttribute("TrackThrownSide")
+			local broken = thrown ~= nil or (m:GetAttribute("Mod_Track") ~= nil and not dead)
+			local brokenSide = thrown or (broken and ((m:GetAttribute("TrackSide") == "R") and 1 or -1) or 0)
 			for sx, sd in ch.Sides do
 				local hide = sx == brokenSide
 				if hide ~= (sd.Hidden or false) then
@@ -1301,22 +1517,59 @@ RunService.RenderStepped:Connect(function(dt)
 					local half = sd.N * 0.25
 					local base = st.TrackOff[sx] + (want - pitch) * half
 					local det = sd.Det
-					local cfs = det and {} or nil
-					for k, l in sd.Links do
-						if not l.Parent then continue end -- (streamed out with its tank)
-						-- each link is a rigid plate between two pins, and both pins ride on the path: the link lies along
-						-- the chord between them (so where the path bends, the links bridge the bend like a real track -
-						-- they never fold over each other at a corner, which they did when each took the line's own direction)
-						local s0 = (k - 1) * pitch + base
-						local pa = along(path, s0)
-						local pb = along(path, s0 + pitch)
+					local cfs
+					if det then cfs = sd.CfBuf or {}; sd.CfBuf = cfs end
+					-- each link is a rigid plate between two pins, and both pins ride on the path: the link lies along
+					-- the chord between them (so where the path bends, the links bridge the bend like a real track -
+					-- they never fold over each other at a corner, which they did when each took the line's own direction)
+					-- (the pins found in one walk round the path, in order: link k hangs from pin k to pin k + 1. Each pin
+					--  was looked up twice before, by binary search - as one link's back pin and the next one's front)
+					local pins = sd.PinBuf or {}; sd.PinBuf = pins
+					local poly, cum, P = path.Poly, path.Cum, path.P
+					local np = #poly
+					local s = base % P
+					local i
+					do
+						local lo, hi = 1, np
+						while lo < hi do
+							local mid = (lo + hi + 1) // 2
+							if cum[mid] <= s then lo = mid else hi = mid - 1 end
+						end
+						i = lo
+					end
+					local N = sd.N
+					for k = 1, N + 1 do
+						if k > 1 then
+							s += pitch
+							if s >= P then s -= P; i = 1 end
+						end
+						while i < np and cum[i + 1] <= s do i += 1 end
+						local pp, qq = poly[i], poly[i % np + 1]
+						local seg = cum[i + 1] - cum[i]
+						pins[k] = pp:Lerp(qq, seg > 0 and (s - cum[i]) / seg or 0)
+					end
+					-- (plates back from standing aside: shown now, in the frame they're laid round the wheels)
+					if sd.Reveal and not sd.LinksOut then
+						sd.Reveal = nil
+						local tr = sd.MeshDet and 1 or 0
+						for _, l in sd.Links do l.Transparency = tr; setTex(l, true) end
+					end
+					-- (plates standing aside while modelled links are out: only the modelled links are placed)
+					local plates = not sd.LinksOut
+					local links = sd.Links
+					local sxX = sd.X
+					for k = 1, N do
+						local pa, pb = pins[k], pins[k + 1]
 						local pt = (pa + pb) / 2
 						local dv = pb - pa
-						local d = dv.Magnitude > 1e-4 and dv.Unit or select(2, along(path, s0))
-						local p = Vector3.new(sd.X, pt.Y, pt.X)
+						local d = dv.Magnitude > 1e-4 and dv.Unit or select(2, along(path, (k - 1) * pitch + base))
+						local p = Vector3.new(sxX, pt.Y, pt.X)
 						local cf = rc * CFrame.lookAt(p, p + Vector3.new(0, d.Y, d.X), Vector3.new(0, -d.X, d.Y))
-						table.insert(moveList, l)
-						table.insert(moveCF, cf)
+						if plates then
+							local l = links[k]
+							-- (a plate streamed out with its tank isn't moved)
+							if l.Parent then table.insert(moveList, l); table.insert(moveCF, cf) end
+						end
 						if cfs then cfs[k] = cf end
 					end
 					if det then

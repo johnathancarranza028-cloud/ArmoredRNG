@@ -12,7 +12,45 @@
 	motion between the baked frames is as smooth as the curves it was made from.
 ]]
 local Clips = require(script.Parent:WaitForChild("AnimClips"))
+-- the foxhole clips, v2 (Animator, 15 Dec 2026) live in their own module and win over AnimClips' older ones. They
+-- carry two extra kinds of track: Grip/GripP (the WeaponGrip pose in the upper torso's frame, GripP at RigScale 1,
+-- sampled as out.Grip) and W = { IKR, IKL } (0..1 numbers: how far each hand stays on the weapon, as out.IKR/out.IKL)
+local Fox = {}
+do
+	local fm = script.Parent:FindFirstChild("FoxClips")
+	if fm then local ok, r = pcall(require, fm); if ok and type(r) == "table" then Fox = r end end
+end
 local CP = {}
+-- the infantry reloads (Animator, 15 Dec 2026): ReloadClips (bolt rifles) and ReloadClips2 (SMGs, launchers), packed
+-- the same way. Their props' tracks come in pairs X / XP (a rotation and a position, like Grip / GripP); C.__make =
+-- the parts a clip builds for itself (a stripper clip, its rounds, a rocket), kept as CP.Make
+CP.Make = {}
+for _, n in { "ReloadClips", "ReloadClips2" } do
+	local fm = script.Parent:FindFirstChild(n)
+	if fm then
+		local ok, r = pcall(require, fm)
+		if ok and type(r) == "table" then
+			for k, v in r do
+				if k == "__make" then for a, b in v do CP.Make[a] = b end else Fox[k] = v end
+			end
+		end
+	end
+end
+-- (FoxClips tracks are packed strings: 2 characters a value from a 91-letter alphabet, 8281 steps over -1..1 for
+--  rotations and -8..8 studs for RootP / GripP; a W track 1 character a frame, 0..90 = 0..1)
+local DEC = {}
+do
+	local n = 0
+	for b = 35, 126 do if b ~= 92 then DEC[b] = n; n += 1 end end
+end
+local function unpackTrack(s, range)
+	local out = table.create(#s // 2)
+	for i = 1, #s - 1, 2 do
+		local q = DEC[string.byte(s, i)] * 91 + DEC[string.byte(s, i + 1)]
+		out[(i + 1) // 2] = (q / 8280 * 2 - 1) * range
+	end
+	return out
+end
 CP.Joints = { "Root", "Waist", "Neck", "RightShoulder", "RightElbow", "RightWrist", "LeftShoulder", "LeftElbow", "LeftWrist",
 	"RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle" }
 local cache = {}
@@ -20,10 +58,24 @@ local cache = {}
 local function get(name)
 	local c = cache[name]
 	if c then return c end
-	local src = Clips[name]
+	local src = Fox[name] or Clips[name]
 	if not src then return nil end
-	c = { N = src.N, fps = src.fps, loop = src.loop, stride = src.stride, Q = {}, P = {} }
+	c = { N = src.N, fps = src.fps, loop = src.loop, stride = src.stride, Q = {}, P = {}, GP = nil, PP = {}, W = {} }
 	for j, arr in src.J do
+		-- (a track "XP" beside a track "X" is X's position: Grip / GripP, and a reload's props)
+		local isP = j == "RootP" or (j:sub(-1) == "P" and src.J[j:sub(1, -2)] ~= nil)
+		if type(arr) == "string" then arr = unpackTrack(arr, isP and 8 or 1) end
+		-- (a track trimmed at its ends - T = the first frame stored - holds its first and last stored frames out)
+		local t0 = src.T and src.T[j]
+		if t0 and #arr > 3 then
+			local nf = #arr // 3
+			local full = table.create((src.N + 1) * 3)
+			for i = 0, src.N do
+				local k = math.clamp(i - t0, 0, nf - 1)
+				full[i * 3 + 1], full[i * 3 + 2], full[i * 3 + 3] = arr[k * 3 + 1], arr[k * 3 + 2], arr[k * 3 + 3]
+			end
+			arr = full
+		end
 		-- (a joint that holds still through the whole clip is stored as a single frame)
 		if #arr == 3 and src.N > 0 then
 			local one = arr
@@ -32,6 +84,11 @@ local function get(name)
 		end
 		if j == "RootP" then
 			for i = 0, src.N do c.P[i] = Vector3.new(arr[i * 3 + 1], arr[i * 3 + 2], arr[i * 3 + 3]) end
+		elseif isP then
+			local P = {}
+			for i = 0, src.N do P[i] = Vector3.new(arr[i * 3 + 1], arr[i * 3 + 2], arr[i * 3 + 3]) end
+			c.PP[j:sub(1, -2)] = P
+			if j == "GripP" then c.GP = P end
 		else
 			-- flat per-component arrays, each frame put in the same hemisphere as the one before (so sampling needs
 			-- no sign checks except across a loop's wrap)
@@ -45,13 +102,25 @@ local function get(name)
 			c.Q[j] = { X, Y, Z, W }
 		end
 	end
+	for k, arr in src.W or {} do
+		if type(arr) == "string" then
+			local t = table.create(#arr)
+			for i = 1, #arr do t[i] = DEC[string.byte(arr, i)] / 90 end
+			arr = t
+		end
+		local a = {}
+		for i = 0, src.N do a[i] = arr[#arr == 1 and 1 or (i + 1)] end
+		c.W[k] = a
+	end
 	cache[name] = c
 	return c
 end
 CP.Get = get
 function CP.Len(name) local c = get(name); return c and c.N / c.fps or 0 end
 function CP.Stride(name) local c = get(name); return c and c.stride end
-function CP.Has(name) return Clips[name] ~= nil end
+function CP.Has(name) return Fox[name] ~= nil or Clips[name] ~= nil end
+-- a clip's raw table (a reload's props P and drop events Ev)
+function CP.Meta(name) return Fox[name] or Clips[name] end
 
 -- Catmull-Rom through four samples (quaternions kept in one hemisphere first)
 local function cr(a, b, c, d, t)
@@ -90,13 +159,16 @@ local function sampleF(c, f)
 		local w = wa * aw + wb * bw + wc * cw + wd * dw
 		local m = math.sqrt(x * x + y * y + z * z + w * w)
 		if m < 1e-6 then m = 1; w = 1 end
-		if j == "Root" then
-			local P = c.P
+		if j == "Root" or c.PP[j] then
+			local P = j == "Root" and c.P or c.PP[j]
 			local p = P[i0] * wa + P[i1] * wb + P[i2] * wc + P[i3] * wd
 			out[j] = CFrame.new(p.X, p.Y, p.Z, x / m, y / m, z / m, w / m)
 		else
 			out[j] = CFrame.new(0, 0, 0, x / m, y / m, z / m, w / m)
 		end
+	end
+	for k, a in c.W do
+		out[k] = math.clamp(a[i0] * wa + a[i1] * wb + a[i2] * wc + a[i3] * wd, 0, 1)
 	end
 	return out
 end
@@ -122,7 +194,11 @@ function CP.Mix(poses, weights)
 			if not out then out = table.clone(p)
 			else
 				local k = w / acc
-				for j, cf in p do out[j] = out[j] and out[j]:Lerp(cf, k) or cf end
+				for j, cf in p do
+					local o = out[j]
+					if type(cf) == "number" then out[j] = o and (o + (cf - o) * k) or cf
+					else out[j] = o and o:Lerp(cf, k) or cf end
+				end
 			end
 		end
 	end
@@ -151,7 +227,7 @@ function CP.Blend(P, gaitName, u, w, h, joints)
 end
 function CP.Apply(joints, pose, s)
 	for j, cf in pose do
-		local mo = joints[j]
+		local mo = j ~= "Grip" and joints[j]
 		if mo then
 			if j == "Root" then mo.Transform = cf - cf.Position + cf.Position * (s or 1) else mo.Transform = cf end
 		end

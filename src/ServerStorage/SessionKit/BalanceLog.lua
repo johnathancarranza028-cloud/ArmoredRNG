@@ -66,14 +66,34 @@ local cds = {}
 local lastProgress = 0
 local function idOf(u) return (u.Spec and u.Spec.Id) or (u.Model and u.Model:GetAttribute("TankId")) or "?" end
 local function bump(t, k) t[k] = (t[k] or 0) + 1 end
+-- a real knock-out, not a tank taken off the field: session teardown (dropSquad), a move to a new area and a
+-- garage swap in camp all set u.Destroyed with the tank unhurt, and were counted as losses (11 Dec, batch 6:
+-- Moscow logged "lost 4" with the platoon idle in camp). Every real death path sets Health 0 or the model's
+-- Destroyed attribute (SquadServer/EnemyArmor onDestroyed).
+local function realDeath(u)
+	if (u.Health or 1) <= 0 or u.State == "Destroyed" then return true end
+	local ok, d = pcall(function() return u.Model and u.Model:GetAttribute("Destroyed") end)
+	return ok and d == true
+end
 
 -- count hits / penetrations: wrap this session's ShellHit (every caller looks it up on Battle at call time)
+-- Only hits ShellHit actually applies are counted: its early returns (no unit, a unit already destroyed, a tank
+-- in the safe camp, an Allied tank under admin god mode, an unknown gun) do nothing to the target, so they are
+-- not hits (11 Dec, batch 7: they were counted, and a nil unit counted as one of OUR hits). Checked BEFORE the
+-- call, as Battle.ShellHit checks them, since the call itself can set u.Destroyed.
+local function hitApplies(u, gun)
+	if not u or u.Destroyed or u.InSafe then return false end
+	if Kit.GodMode and u.Side == "Allied" then return false end
+	if type(gun) == "string" then gun = C.Guns and C.Guns[gun] end
+	return gun ~= nil
+end
 do
 	local orig = Battle.ShellHit
 	Battle.ShellHit = function(u, part, pos, dir, gun, dist, shooter, ...)
-		local before = u and u.Health
+		if not hitApplies(u, gun) then return orig(u, part, pos, dir, gun, dist, shooter, ...) end
+		local before = u.Health
 		local r = table.pack(orig(u, part, pos, dir, gun, dist, shooter, ...))
-		local side = (u and u.Side == "Allied") and "Axis" or "Allied"     -- the side that FIRED
+		local side = (u.Side == "Allied") and "Axis" or "Allied"     -- the side that FIRED
 		local S = L.Shots[side]
 		S.Hits += 1
 		local dmg = (before and u.Health and before - u.Health) or 0
@@ -94,7 +114,7 @@ local function poll()
 		present[u] = true
 		if not seenU[u] then
 			seenU[u] = { Side = u.Side, Id = idOf(u) }
-			local mine = u.Side == "Allied" and u.Model and u.Model.Parent and u.Model:IsDescendantOf(workspace.Squads) and not u.Model.Parent.Name:find("^_Axis")
+			local mine = u.Side == "Allied" and u.Model and u.Model.Parent and u.Model:IsDescendantOf(workspace.Squads) and not u.Model.Parent.Name:find("^_Axis") and not u.Model.Parent.Name:find("^_Support_%d")
 			seenU[u].Mine = mine
 			if mine then
 				if now() < 30 then table.insert(L.Platoon, seenU[u].Id) else L.Respawns = (L.Respawns or 0) + 1 end
@@ -102,7 +122,7 @@ local function poll()
 				L.EnemySeen.Tanks += 1
 			end
 		end
-		if u.Destroyed and not deadU[u] then
+		if u.Destroyed and not deadU[u] and realDeath(u) then
 			deadU[u] = true
 			if u.Side == "Allied" then bump(L.Losses.Tanks, idOf(u)) else bump(L.Kills.Tanks, idOf(u)) end
 		end
@@ -111,7 +131,7 @@ local function poll()
 	for u, info in tracked do
 		if not present[u] then
 			tracked[u] = nil
-			if not deadU[u] and (u.Destroyed or (u.Health or 1) <= 0) then
+			if not deadU[u] and realDeath(u) then
 				deadU[u] = true
 				if info.Side == "Allied" then bump(L.Losses.Tanks, info.Id) else bump(L.Kills.Tanks, info.Id) end
 			end

@@ -5,6 +5,8 @@
 --     on each zone; yours are mirrored onto the plain names the HUD and flags read
 --   • your enemies only: other players' enemy folders (Enemies_<id>, Squads._Axis_<id>) are taken out of your
 --     world; yours are renamed locally to Enemies / Squads._Axis. Other players' TANKS stay visible.
+--   • your dig-in works only: other battles' DigIn_<id> folders (pits, banks, nets) are taken out; yours keep
+--     their name
 --   • your map only: every area holds one private copy per player of its breakable parts (Buildings_<id>,
 --     Barricades_<id>, Props_<id>, Dressing_<id>, Nature_<id>, ExitGate_<id>, Junk_<id>). Yours are renamed
 --     to the plain names; everyone else's are taken out of your world — so you never see (or bump into) what
@@ -53,6 +55,19 @@ end
 watch(workspace, "Enemies_", "Enemies")
 task.spawn(function() watch(workspace:WaitForChild("Squads"), "_Axis_", "_Axis") end)
 
+-- ---------- dig-in works (DigIn_<battle>: pits, banks, nets) ----------
+-- (14 Dec 2026) other battles' works come out of your world too: their banks stood round ground your client
+-- never cut (the hole is cut only for your own battle), and their nets hung over nothing of yours. Yours keep
+-- their real name - DigInPlace, DigInHoles and DigInCard find them as DigIn_<battle>
+local function sortDigIn(c)
+	local id = c:IsA("Folder") and c.Name:match("^DigIn_(%d+)$")
+	if not id or managed[c] then return end
+	track(c, { Id = id, Mine = c.Name, Orig = c.Name, Home = c.Parent })
+	apply(c)
+end
+for _, c in workspace:GetChildren() do sortDigIn(c) end
+workspace.ChildAdded:Connect(sortDigIn)
+
 -- ---------- private map copies ----------
 local PRIVATE = { Buildings = true, Barricades = true, Props = true, Dressing = true, Nature = true, ExitGate = true, Junk = true }
 local function sortMap(c)
@@ -99,12 +114,12 @@ local function bindZones(area)
 end
 
 -- ---------- other players' tanks (Settings > Other players' tanks) ----------
--- their platoons (Squads.<Name>), recovery vehicles and AA half-tracks (Squads._Recovery_<id> / _SupportAA_<id>)
--- and their emplacements (Support_<id>) come out of your world while the setting is Hidden
+-- their platoons (Squads.<Name>), recovery vehicles, AA half-tracks, support tanks and AT guns (Squads._Recovery_<id> /
+-- _SupportAA_<id> / _Support_<id>) and their emplacements (Support_<id>) come out of your world while the setting is Hidden
 local otherTanks = Instance.new("Folder"); otherTanks.Name = "OtherPlayersTanks"; otherTanks.Parent = RS
 local function othersFolder(c)
 	if not c:IsA("Folder") then return false end
-	local id = c.Name:match("^_Recovery_(%d+)$") or c.Name:match("^_SupportAA_(%d+)$") or c.Name:match("^Support_(%d+)$")
+	local id = c.Name:match("^_Recovery_(%d+)$") or c.Name:match("^_SupportAA_(%d+)$") or c.Name:match("^_Support_(%d+)$") or c.Name:match("^Support_(%d+)$")
 	if id then return id ~= uid end
 	local p = Players:FindFirstChild(c.Name)
 	-- (your party's platoons are part of your battle: always shown)

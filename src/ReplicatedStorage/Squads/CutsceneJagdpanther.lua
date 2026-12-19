@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	JAGDPANTHER - Normandy, August 1944. Inside a dim timber barn, light in thin blades through the boards. Hay piled
 	high... and out of the hay, the long 88. The camera drifts along the barrel, out through the doorway into the
@@ -424,7 +425,7 @@ return function(S, X)
 			if not c.dead then
 				local tx, tz = rng:NextNumber(-8, 8), rng:NextNumber(18, 30)
 				local pl = { h = math.atan2(tz - c.z, tx - c.x), v = rng:NextNumber(3, 4.2) }
-				task.delay(rng:NextNumber(0, 0.8), function() c.scatter = pl end)
+				SCN.delay(rng:NextNumber(0, 0.8), function() c.scatter = pl end)
 			end
 		end
 	end
@@ -478,7 +479,7 @@ return function(S, X)
 			SpreadAngle = Vector2.new(60, 60), Acceleration = Vector3.new(0, -6, 0), Drag = 2, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-300, 300), LightInfluence = 1,
 		}, 60)
 		S.wait(0.1)
-		task.spawn(function()
+		SCN.spawn(function()
 			S.tracer(mp, tgt, Color3.fromRGB(255, 150, 90), 900, 0.3)
 			c.dead = true
 			K.kill(c.V)
@@ -493,7 +494,7 @@ return function(S, X)
 	local Lg = game:GetService("Lighting")
 	local amb0, oamb0 = Lg.Ambient, Lg.OutdoorAmbient
 	Lg.Ambient = Color3.fromRGB(40, 36, 32); Lg.OutdoorAmbient = Color3.fromRGB(80, 74, 64)
-	task.delay(7, function() game:GetService("TweenService"):Create(Lg, TweenInfo.new(3), { Ambient = amb0, OutdoorAmbient = oamb0 }):Play() end)
+	SCN.delay(7, function() SCN.tween(Lg, TweenInfo.new(3), { Ambient = amb0, OutdoorAmbient = oamb0 }) end)
 	local b0 = CFrame.lookAt(O + Vector3.new(-6.4, 3.4, 9), O + Vector3.new(0, 2.4, -5))
 	local b1 = CFrame.lookAt(O + Vector3.new(-4.6, 3.0, -6.5), mp0 + Vector3.new(0, 0, -3))
 	S.camCF = b0
@@ -528,7 +529,7 @@ return function(S, X)
 	S.focus(13, 9)
 	local d0 = CFrame.lookAt(O + Vector3.new(-6, 1.3, -D / 2 - 11.5), O + Vector3.new(0.4, 2.8, -D / 2))
 	S.camCF = d0
-	task.spawn(function() S.camMove(d0, CFrame.lookAt(O + Vector3.new(-5.2, 1.1, -D / 2 - 10.5), O + Vector3.new(0.4, 2.9, -D / 2)), 3.2, "linear") end)
+	SCN.spawn(function() S.camMove(d0, CFrame.lookAt(O + Vector3.new(-5.2, 1.1, -D / 2 - 10.5), O + Vector3.new(0.4, 2.9, -D / 2)), 3.2, "linear") end)
 	shoot(lead)
 	-- (hold on the doorway: the flash, the hay and dust blown out of it)
 	S.wait(1.0)
@@ -539,18 +540,18 @@ return function(S, X)
 	local lx = lead.x
 	local lane0 = CFrame.lookAt(O + Vector3.new(lx - 20, LY + 1.5, LZ + 13), O + Vector3.new(lx - 6, LY + 2.2, LZ))
 	S.camCF = lane0
-	task.spawn(function() S.camMove(lane0, CFrame.lookAt(O + Vector3.new(lx - 23, LY + 1.9, LZ + 12), O + Vector3.new(lx - 9, LY + 2.4, LZ)), 5, "linear") end)
+	SCN.spawn(function() S.camMove(lane0, CFrame.lookAt(O + Vector3.new(lx - 23, LY + 1.9, LZ + 12), O + Vector3.new(lx - 9, LY + 2.4, LZ)), 5, "linear") end)
 	l = say("amer")
 	-- they hose the far hedgerow blind: the halftrack's quad fifties, the Shermans' machine guns
 	local blind = true
-	task.spawn(function()
+	SCN.spawn(function()
 		while blind and S.folder.Parent do
 			for _, c in CONVOY do
 				if not c.dead and rng:NextNumber() < 0.6 then
 					local from = c.V.Base.Position + Vector3.new(0, c.V.Size.Y * 0.8, 0)
 					S.sound(SND.MG, from, 0.4, rng:NextNumber(0.95, 1.15), false, 120)
 					for _ = 1, 6 do
-						task.spawn(S.tracer, from, O + Vector3.new(c.x + rng:NextNumber(-30, 30), LY + rng:NextNumber(0, 6), LZ - rng:NextNumber(10, 60)), Color3.fromRGB(255, 120, 90), 600, 0.14)
+						SCN.spawn(S.tracer, from, O + Vector3.new(c.x + rng:NextNumber(-30, 30), LY + rng:NextNumber(0, 6), LZ - rng:NextNumber(10, 60)), Color3.fromRGB(255, 120, 90), 600, 0.14)
 						task.wait(0.07)
 					end
 				end
@@ -583,7 +584,7 @@ return function(S, X)
 	S.focus(30, 20)
 	local t0 = CFrame.lookAt(O + Vector3.new(34, LY + 2.6, LZ + 2), O + Vector3.new(0, LY + 2, LZ + 20))
 	S.camCF = t0
-	task.spawn(function() S.camMove(t0, CFrame.lookAt(O + Vector3.new(36, LY + 3, LZ + 4), O + Vector3.new(-2, LY + 2, LZ + 22)), 6, "linear") end)
+	SCN.spawn(function() S.camMove(t0, CFrame.lookAt(O + Vector3.new(36, LY + 3, LZ + 4), O + Vector3.new(-2, LY + 2, LZ + 22)), 6, "linear") end)
 	say("amer2")
 	S.wait(0.6)
 	for i = 2, #CONVOY - 1 do
@@ -595,7 +596,7 @@ return function(S, X)
 	S.focus(140, 80)
 	local f0 = CFrame.lookAt(O + Vector3.new(-30, LY + 3, LZ + 3), O + Vector3.new(0, 4, 0))
 	S.camCF = f0
-	task.spawn(function() S.camMove(f0, CFrame.lookAt(O + Vector3.new(-34, LY + 3.3, LZ + 2.5), O + Vector3.new(0, 4, 0)), 4, "linear") end)
+	SCN.spawn(function() S.camMove(f0, CFrame.lookAt(O + Vector3.new(-34, LY + 3.3, LZ + 2.5), O + Vector3.new(0, 4, 0)), 4, "linear") end)
 	local w = S.smoke(O + Vector3.new(0, 3, -D / 2 - 1), 0, 1.5, Color3.fromRGB(196, 186, 170), 1.5, 5, Vector3.new(0, 1, -0.3), 20); w.Rate = 4; w.Enabled = true
 	S.wait(3.2)
 	S.black(1.0)

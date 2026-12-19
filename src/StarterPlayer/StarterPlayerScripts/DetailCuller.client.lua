@@ -31,8 +31,28 @@ local function classOf(p)
 	if m < 2.5 then return 1 elseif m < 6 then return 2 elseif m < 14 then return 3 end
 	return nil
 end
+-- cover with a collision box (wrecks, sandbags with a Blocker...) is never faded: an unseen wreck whose box
+-- still stops shells is an invisible wall (owner, 6 Dec 2026)
+local coverCache = {}
+local function isCover(d)
+	local m = d
+	while m.Parent and not FOLDERS[m.Parent.Name] do m = m.Parent end
+	if m == workspace or not m.Parent then return false end
+	local c = coverCache[m]
+	if c == nil then
+		c = m.Name:sub(1, 5) == "Wreck" or m:FindFirstChild("Blocker", true) ~= nil or m:FindFirstChild("GunBlocker", true) ~= nil
+		coverCache[m] = c
+	end
+	return c
+end
 local function file(d, allowMedium)
 	if known[d] then return end
+	if isCover(d) then return end
+	-- a crater's mesh is never faded: the ground under it is cut, so a hidden crater shows a square hole, and
+	-- CraterClient swaps it for a cheap far mesh itself. (It was filed while it was still growing from 0.3 of its
+	-- size, and a far/near swap took it out of the world while this script showed its cell again, so it stayed
+	-- hidden: Stalingrad, 12 Dec 2026, 40 of the 91 map craters.)
+	if d.Name == "CraterMesh" then return end
 	local cls, pos
 	if d:IsA("BasePart") then
 		if not d.Anchored or d.Transparency >= 1 then return end
@@ -58,7 +78,7 @@ local function file(d, allowMedium)
 end
 local function showAll()
 	for d in mine do if d.Parent then d.LocalTransparencyModifier = 0 end end
-	table.clear(mine); table.clear(cells); table.clear(known)
+	table.clear(mine); table.clear(cells); table.clear(known); table.clear(coverCache)
 end
 
 -- one class of one cell, on or off (a long list is spread over a few frames)

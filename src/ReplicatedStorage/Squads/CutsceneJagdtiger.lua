@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	JAGDTIGER - the Ardennes, December 1944, night. Snow on the pines, a valley in darkness, a burning village far
 	off. Across the valley the slit lights of an American column crawl along a road. Under the trees on the near
@@ -114,11 +115,11 @@ return function(S, X)
 	local v1 = CFrame.lookAt(O + Vector3.new(11, 4.2, -13), O + Vector3.new(-60, -40, ROADZ))
 	S.camCF = v0
 	S.unblack(2.0)
-	K.card({ "THE ARDENNES", "December 1944" }, 5)
-	task.spawn(function() S.camMove(v0, v1, 7, "linear") end)
-	S.wait(3.0)
+	K.card({ "THE ARDENNES", "December 1944" }, 4.2)
+	SCN.spawn(function() S.camMove(v0, v1, 7, "linear") end)
+	S.wait(2.4)
 	local l = say("col")
-	S.wait(math.max(3.6, l + 0.6))
+	S.wait(math.max(3.0, l + 0.5))
 
 	-- 2. the Jagdtiger at the edge of the trees: the gun comes onto the lead tank
 	S.fov(42)
@@ -126,9 +127,9 @@ return function(S, X)
 	local j0 = CFrame.lookAt(JP + Vector3.new(-8, 2.2, -12), JP + Vector3.new(0, 2.5, -2))
 	local j1 = CFrame.lookAt(JP + Vector3.new(-7, 2.6, -14.5), JP + Vector3.new(0, 2.7, -3))
 	S.camCF = j0
-	task.spawn(function() S.camMove(j0, j1, 6, "linear") end)
+	SCN.spawn(function() S.camMove(j0, j1, 6, "linear") end)
 	-- (a casemate gun: it only lays a few degrees; the barrel comes up a hair for the range)
-	local whine = S.sound(SND.Gear, JP + Vector3.new(0, 3, 0), 0.3, 0.4, true, 30)
+	local whine = S.sound(SND.Gear, JP + Vector3.new(0, 3, 0), 0, 0.4, true, 30) -- silent: the gun was laid by hand, no motor
 	local aimStop
 	if R then
 		local want = math.clamp(J.aimYaw(R, targetPt()), -0.15, 0.15)
@@ -155,7 +156,7 @@ return function(S, X)
 	Lighting.OutdoorAmbient = Color3.fromRGB(255, 214, 170); Lighting.Ambient = Color3.fromRGB(190, 150, 110); Lighting.Brightness = 1.6
 	Lighting.FogColor = Color3.fromRGB(120, 96, 70)
 	local TS = game:GetService("TweenService")
-	TS:Create(Lighting, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { OutdoorAmbient = NIGHT.OutdoorAmbient, Ambient = NIGHT.Ambient, Brightness = NIGHT.Brightness, FogColor = NIGHT.FogColor }):Play()
+	SCN.tween(Lighting, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { OutdoorAmbient = NIGHT.OutdoorAmbient, Ambient = NIGHT.Ambient, Brightness = NIGHT.Brightness, FogColor = NIGHT.FogColor })
 	for _, off in { Vector3.new(0, 4, -10), Vector3.new(-25, 8, 5), Vector3.new(25, 8, 5), Vector3.new(0, 10, 30) } do
 		local lp = S.P("FlashLight", Vector3.one * 0.2, CFrame.new(mp + off)); lp.Transparency = 1
 		local pl = Instance.new("PointLight"); pl.Range = 60; pl.Brightness = 10; pl.Color = Color3.fromRGB(255, 200, 140); pl.Shadows = true; pl.Parent = lp
@@ -177,7 +178,7 @@ return function(S, X)
 		local lp = lead.Base.Position
 		local c0 = CFrame.lookAt(lp + Vector3.new(26, 4, 30), lp + Vector3.new(-4, 2, 0))
 		S.camCF = c0
-		task.spawn(function() S.camMove(c0, CFrame.lookAt(lp + Vector3.new(32, 4.5, 34), lp + Vector3.new(4, 2, 0)), 3, "linear") end)
+		SCN.spawn(function() S.camMove(c0, CFrame.lookAt(lp + Vector3.new(32, 4.5, 34), lp + Vector3.new(4, 2, 0)), 3, "linear") end)
 		-- (far off, a dull thud rolls across the valley a moment after the round arrives)
 		S.wait(1.6)
 		local a = mp
@@ -190,7 +191,7 @@ return function(S, X)
 		S.sound(SND.Expl2, b, 1, 0.85, false, 900)
 		S.wait(0.4)
 		S.sound(SND.Boom, b, 0.8, 0.7, false, 1500)
-		S.wait(2.0)
+		S.wait(1.8)
 	end
 
 	-- 5. back on the ridge: the column scattering far below in the firelight; the gunner's quiet "Hit."
@@ -199,33 +200,35 @@ return function(S, X)
 	-- (from inside the cut lane behind it - clear of the pines, which put a trunk across a third of the frame)
 	local e0 = CFrame.lookAt(JP + Vector3.new(2.6, 4.5, 15), O + Vector3.new(-40, -40, ROADZ))
 	S.camCF = e0
-	task.spawn(function() S.camMove(e0, CFrame.lookAt(JP + Vector3.new(3.2, 5.5, 19), O + Vector3.new(-40, -40, ROADZ)), 5, "linear") end)
+	SCN.spawn(function() S.camMove(e0, CFrame.lookAt(JP + Vector3.new(3.2, 5.5, 19), O + Vector3.new(-40, -40, ROADZ)), 5, "linear") end)
 	local wisp = S.smoke(mp, 0, 0.6, Color3.fromRGB(170, 170, 180), 1.6, 5, (md + Vector3.new(0, 0.6, 0)).Unit, 25); wisp.Rate = 6; wisp.Enabled = true
-	S.wait(0.8)
+	S.wait(0.6)
 	l = say("hit")
 	S.wait(l + 0.6)
 	S.sound(SND.Clang, JP + Vector3.new(0, 3, 0), 0.5, 0.6, false, 30)
 	-- the column wakes up: Shermans fire blind up the slope, rounds burst in the snow below the hide, tracer
 	-- climbs and falls over the trees
-	task.spawn(function()
+	SCN.spawn(function()
 		for i = 2, #column do
 			local V = column[i] and column[i].V
 			if V and not V.Dead then
 				local vp = V.Base.Position + Vector3.new(0, V.Size.Y * 0.8, 0)
-				S.flash(vp, 8, Color3.fromRGB(255, 200, 140), 0.12)
-				task.delay(0.7, function() S.sound(SND.G75, vp, 0.5, 0.9, false, 900) end)
+				-- (a Sherman's 75 firing blind up the slope: the battlefield's muzzle blast at its own muzzle)
+				local smp, smd = V.muzzle(V.Turret)
+				S.gunBlast(smp, smd, 1, { Cal = 75, Tank = V, Dust = false, Shake = false, Smoke = 0.6 })
+				SCN.delay(0.7, function() S.sound(SND.G75, vp, 0.5, 0.9, false, 900) end)
 				local b = JP + Vector3.new(rng:NextNumber(-30, 30), rng:NextNumber(-14, -6), rng:NextNumber(-60, -18))
-				task.delay(1.1, function()
+				SCN.delay(1.1, function()
 					S.geyser(b, SNOW, 1.4); S.flash(b, 6, Color3.fromRGB(255, 190, 120), 0.12)
 					S.sound(SND.Expl, b, 0.8, 1, false, 300); S.shake = math.max(S.shake, 0.5)
 				end)
-				for _ = 1, 6 do task.spawn(S.tracer, vp, JP + Vector3.new(rng:NextNumber(-40, 40), rng:NextNumber(10, 40), rng:NextNumber(-20, 10)), Color3.fromRGB(255, 120, 90), 500, 0.2); task.wait(0.08) end
+				for _ = 1, 6 do SCN.spawn(S.tracer, vp, JP + Vector3.new(rng:NextNumber(-40, 40), rng:NextNumber(10, 40), rng:NextNumber(-20, 10)), Color3.fromRGB(255, 120, 90), 500, 0.2); task.wait(0.08) end
 			end
 			task.wait(rng:NextNumber(0.5, 1.0))
 		end
 	end)
 	l = say("next")
-	S.wait(l + 0.4)
+	S.wait(l + 0.2)
 	-- the second shot: on the Jagdtiger's flank in the snow - the 128 again, the hillside lit again
 	local second = column[2] and column[2].V
 	if second and R then
@@ -238,23 +241,23 @@ return function(S, X)
 		if aimStop then aimStop() end
 		local want = math.clamp(J.aimYaw(R, tgt2()), -0.15, 0.15)
 		S.every(function(dt) R.Yaw += math.clamp(want - R.Yaw, -0.05 * dt, 0.05 * dt); J.place() end)
-		S.wait(1.6)
+		S.wait(1.3)
 		local m2 = K.fire(J, 128, { K = 2.4, Rock = 1.6, Rig = R, Smoke = 1.2, Dust = SNOW })
 		S.sound(SND.Tiger88, m2, 1, 0.7, false, 600)
 		S.shake = 2.0
 		Lighting.OutdoorAmbient = Color3.fromRGB(255, 214, 170); Lighting.Brightness = 1.6
-		TS:Create(Lighting, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { OutdoorAmbient = NIGHT.OutdoorAmbient, Brightness = NIGHT.Brightness }):Play()
+		SCN.tween(Lighting, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { OutdoorAmbient = NIGHT.OutdoorAmbient, Brightness = NIGHT.Brightness })
 		S.wait(1.4)
 		S.fov(18); S.focus(400, 300)
 		S.camCF = CFrame.lookAt(JP + Vector3.new(4, 5, 4), second.Base.Position + Vector3.new(0, 2, 0))
 		S.wait(1.0)
 		second.Dead = true; K.kill(second)
 		S.sound(SND.Expl2, second.Base.Position, 1, 0.85, false, 1500)
-		S.wait(2.4)
+		S.wait(1.9)
 	else
 		S.wait(1.6)
 	end
-	S.black(1.0)
+	S.black(0.8)
 	K.silence()
-	S.wait(0.5)
+	S.wait(0.3)
 end

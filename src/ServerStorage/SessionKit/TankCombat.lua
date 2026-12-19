@@ -16,6 +16,13 @@ local Armor = Battle.Armor
 local Catalog = require(game.ReplicatedStorage.Squads.TankCatalog)
 local DayNight = require(game.ReplicatedStorage.Squads:WaitForChild("DayNight"))
 local ZoneMapOK, ZoneMap = pcall(require, script.Parent.ZoneMap)
+-- AUTO Tactics (slice 1): target choice by kill odds and platoon focus fire; short halts (SessionKit.Tactics)
+local TacOK, Tactics = pcall(require, script.Parent.Tactics)
+-- weather (owner, 10 Dec 2026; Weather Events Proposal 2): one shared rule for both sides. Sight x Vis, hearing x
+-- Hear, the unlit night range follows the moon (nl), flares / headlights / IR cut by fog. SessionKit.Weather.
+local WxOK, Wx = pcall(require, script.Parent.Weather)
+local GroundSys = require(script.Parent.Ground)   -- rays go down into crater bowls and stop at their lips (step 3, 11 Dec)
+local function wxNow() return WxOK and Wx.Now() or nil end
 local TC = {}
 -- ---------- night ----------
 -- At night a crew sees almost nothing past a few lengths: only what a flare, its own headlights, the enemy's
@@ -46,6 +53,11 @@ local GUN_MIN, GUN_MAX = math.rad(-9), math.rad(28)   -- enough depression to sh
 local SLOW_SPEED = 5
 local HULL_FOV, SIGHT_FOV, MAX_ELEV = math.rad(60), math.rad(35), math.rad(40)
 local VIEW_RANGE = 140
+-- the farthest anyone sees a vehicle in this weather (enemy infantry use it too: EnemyServer.nightSees)
+function TC.WeatherSight()
+	local W = wxNow()
+	return VIEW_RANGE * (W and W.Vis or 1)
+end
 local SEC_FOV, SEC_RANGE = math.rad(50), 95
 local Tracers = require(game.ReplicatedStorage.Squads:WaitForChild("Tracers"))
 -- the colour of this vehicle's tracers (its nation; calibre for the Soviet 12.7 / 14.5 mm)
@@ -83,6 +95,20 @@ if not squadsFolder then squadsFolder = Instance.new("Folder"); squadsFolder.Nam
 
 local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 local function yawOf(v: Vector3) return math.atan2(-v.X, -v.Z) end
+-- a casemate / towed gun's arc each way (+ yaw = to the left of the nose), with an upgrade's extra degrees; a turret
+-- is all round. Many real arcs aren't symmetric (Hetzer 5 L / 11 R, M7 15 / 30: Squads.GunLimits, 16 Dec 2026).
+local function arcLR(u)
+	local b = u.CasemateBonus or 0
+	return (u.ArcL or u.Casemate or math.pi) + b, (u.ArcR or u.Casemate or math.pi) + b
+end
+-- the lay clamped into the arc, how far outside it the wanted yaw was, and the arc on the wanted side
+local function clampArc(u, ty)
+	local l, r = arcLR(u)
+	ty = wrap(ty)
+	local c = math.clamp(ty, -r, l)
+	return c, math.abs(ty - c), ty >= 0 and l or r
+end
+TC.ArcLR = arcLR
 local function hullCF(u) return CFrame.new(u.Pos) * CFrame.Angles(0, u.Yaw, 0) * CFrame.Angles(u.Pitch, 0, 0) end
 TC.HullCF = hullCF
 local function gunCF(u, yaw, pitch)
@@ -111,6 +137,8 @@ local function isVehicle(c) return c.Hum == nil and c.Pos ~= nil end
 local function cpos(c) if not isVehicle(c) then return c.Root.Position end return c.Pos + Vector3.new(0, (c.HullSize and c.HullSize.Y * 0.55) or 1.6, 0) end
 local function gone(c) return c.Dead or c.Destroyed or (c.Root == nil and c.Pos == nil) end
 
+-- (PerfLoad, 17 Dec 2026) gun-clearance floors per vehicle shape, worked out once (TC.Init)
+local FLOOR_CACHE = {}
 function TC.Init(u)
 	local root, m = u.Root, u.Model
 	local tm = root.TurretMotor
@@ -153,6 +181,12 @@ function TC.Init(u)
 		u.G2 = G2
 	end
 	u.CoaxRel = u.MuzzleRel * CFrame.new(0.28, -0.05, half * 1.1)
+	-- a launcher rack on its own pitch joint (TankRig "RackMotor", the Calliope's): its frame on the turret ring at
+	-- rest, so a rocket can leave from where the turned, tilted rack holds it (the server's model never turns)
+	local rackM = tb:FindFirstChild("RackMotor")
+	u.RackRel = rackM and ringW:ToObjectSpace(tb.CFrame * rackM.C0) or nil
+	u.RackFollow = rackM and (tonumber(rackM:GetAttribute("Follow")) or 1) or nil
+	u.RackRest = rackM and (tb.CFrame * rackM.C0) or nil
 	u.EyeH = (ringW.Position.Y - root.Position.Y) + tb.Size.Y * 0.7
 	local hs = m:GetAttribute("HullSize")
 	if not hs then local _, s = m:GetBoundingBox(); hs = s end
@@ -162,6 +196,9 @@ function TC.Init(u)
 	u.TurretYaw, u.GunPitch = 0, 0
 	u.Side = u.Side or "Allied"
 	Armor.Setup(u)
+	-- the bow MG sits just behind the hull's own front plate: HullSize.Z includes a gun overhanging the nose, so
+	-- -Z * 0.42 alone put the MG's muzzle in mid-air ahead of every long-gunned tank (Tiger 1.8 studs, T26E4 3.9)
+	if u.HullMG and u.HullBox then u.HullMG = CFrame.new(0.75, u.EyeH * 0.55, math.max(u.HullBox.Lo.Z + 0.3, -hs.Z * 0.42)) end
 	local spec = u.Spec
 	u.Gun = u.GunData or Catalog.Guns.F34
 	u.Reload = u.Gun.Reload or m:GetAttribute("ReloadTime") or 8
@@ -176,10 +213,16 @@ function TC.Init(u)
 	if u.G2 then u.G2.Shell = nil; TC.UseShell2(u, TC.APType2(u)) end
 	u.Traverse = math.rad((spec and spec.Traverse) or m:GetAttribute("Traverse") or 26)
 	u.Casemate = spec and spec.Casemate and math.rad(spec.Casemate) or nil
+	u.ArcL = u.Casemate and math.rad(spec.CasemateL or spec.Casemate) or nil
+	u.ArcR = u.Casemate and math.rad(spec.CasemateR or spec.Casemate) or nil
+	-- elevation speed: 7 deg/s for every gun unless the catalog gives one (no sourced per-tank figures yet)
+	u.ElevRate = spec and spec.ElevRate and math.rad(spec.ElevRate) or nil
 	u.NightSight = spec and spec.NightSight == true or nil
 	-- how far the gun may tilt and still look seated in its mount: a casemate gun's barrel pivots inside a fixed
 	-- mantlet, so big angles pull it out of the hull (spec.Elev / spec.Depress override, in degrees)
-	local lim = ({ KV2_Small = { 18, 3 }, KV1L11_Small = { 22, 5 } })[spec and spec.Template or ""] or {}
+	-- (every armed catalog entry has its real Elev / Depress from Squads.GunLimits since 16 Dec 2026; the per-template
+	--  overrides - KV-2, KV-1 L-11 - are gone, and the nation defaults below are only a fallback for a new vehicle)
+	local lim = {}
 	-- a turret gun's real limits by nation (their gun mounts): German -8/+20, Soviet -5/+25 (the T-34 / KV
 	-- mounts), American -10/+25 (Sherman; the Stuart's -10/+20 is close), Japanese -15/+20, French / British -10/+20.
 	-- (self-propelled artillery keeps its high-angle mount; casemates their own few degrees)
@@ -230,7 +273,39 @@ function TC.Init(u)
 				table.insert(hullParts, q)
 			end
 		end
-		if #hullParts > 0 and u.MuzzleRel then
+		-- (PerfLoad, 17 Dec 2026: the floors depend only on the vehicle's own shape, so they are worked out once per
+		--  shape and reused. The key holds the tank id, the gun limits and mount, the barrel's pose and size and every
+		--  hull part's name, place, turn and size relative to the hull: a tank with anything added, moved or missing
+		--  gets its own rays. Before, every spawn cast them: 2-23 ms a tank, about 0.1-0.15 s for a whole front.
+		--  Studio switch: workspace PerfLoadOff = true casts every time; GunLimitLog always casts, to print)
+		local floorKey
+		if #hullParts > 0 and u.MuzzleRel and typeof(u.Template) == "Instance" and not workspace:GetAttribute("PerfLoadOff") and not workspace:GetAttribute("GunLimitLog") then
+			-- (the template the vehicle was cloned from, not the live clone's part positions: those drift by a
+			--  millimetre or so between spawns once physics has run, so no two keys ever matched)
+			local function v3(v) return v and string.format("%.4f,%.4f,%.4f", v.X, v.Y, v.Z) or "-" end
+			local function cfs(cf)
+				if not cf then return "-" end
+				local t = { cf:GetComponents() }
+				-- (place in hundredths, turn in thousandths, as whole numbers: never "-0", and the float noise
+				--  between spawns doesn't split one shape into two keys)
+				for i, x in t do t[i] = math.round(x * (i <= 3 and 100 or 1000)) + 0 end
+				return table.concat(t, ",")
+			end
+			local gunF = turret and turret:FindFirstChild("Gun")
+			local bp = gunF and require(game.ReplicatedStorage.Squads.RigPivot).BorePart(gunF)
+			local tb = turret and turret:FindFirstChild("TurretBase")
+			local ks = { u.Template:GetFullName(), tostring(m:GetAttribute("TankId")), string.format("%.6f,%.6f", u.GunMin, u.GunMax), cfs(CFrame.new(u.MuzzleRel.Position)), cfs(u.RingC0), cfs(u.TrunRel),
+				tostring(gunF and gunF:GetAttribute("TubeRadius")), bp and (bp.Name .. v3(bp.Size)) or "-", tb and v3(tb.Size) or "-", tostring(#hullParts) }
+			for _, q in hullParts do table.insert(ks, q.Name .. v3(q.Size)) end
+			floorKey = table.concat(ks, "|")
+		end
+		local cached = floorKey and FLOOR_CACHE[floorKey]
+		if cached then
+			u.PitchFloor = u.PitchFloor or {}
+			for _, f in cached do table.insert(u.PitchFloor, { f[1], f[2], f[3] }) end
+			if #u.PitchFloor == 0 then u.PitchFloor = nil end
+		elseif #hullParts > 0 and u.MuzzleRel then
+			local nZones = u.PitchFloor and #u.PitchFloor or 0
 			local was = {}
 			for i, q in hullParts do was[i] = q.CanQuery; q.CanQuery = true end
 			local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = hullParts
@@ -238,16 +313,110 @@ function TC.Init(u)
 			local hcf = root.CFrame
 			u.PitchFloor = u.PitchFloor or {}
 			local STEP = 15
+			-- (17 Dec 2026: the tube has a thickness - rays along its underside, sides and top as well as its axis,
+			--  every 5 degrees of bearing, and up to the gun's full elevation, not just level: a single centre-line
+			--  ray every 7.5 degrees, stopping at 0, let the barrel through the Ka-Mi's and Ka-Chi's rear funnels, the
+			--  KV-220's rear deck and the M24's travel lock, and 0.2-0.5 studs into the rear decks of the Chi-Ri, Black
+			--  Prince, Comet, Cromwell, Valentine and Tiger at full depression - Builder sweep, 16 Dec)
+			-- (the tube's own radius: many Barrel meshes have the mantlet or breech baked in, so their box says nothing;
+			--  the thinnest side, at most 0.15 - a 75-88 mm tube is about 0.2-0.3 studs across. The side rays start a
+			--  third of the way out, past the mantlet, so they don't catch the hull right beside the gun mount)
+			local gunF = m.Turret.Gun
+			local bp = require(game.ReplicatedStorage.Squads.RigPivot).BorePart(gunF)
+			local rr = 0.12
+			if bp then local s = bp.Size; rr = math.clamp(math.min(s.X, s.Y, s.Z) / 2, 0.05, 0.15) end
+			local mx, my = u.MuzzleRel.Position.X, u.MuzzleRel.Position.Y
+			local z1 = math.max(0.4, len * 0.33)
+			-- (the tube's real profile, measured off the tube itself: rays across it at stations along the bore,
+			--  re-centred on the chord each time. The smallest side of the barrel's box took in the muzzle brake and
+			--  any baked-in mantlet - the Ferdinand's 0.18 against a real 0.12 cost it half a degree of depression - Tester,
+			--  v2500. Three lengths: the tube's root, its middle and the muzzle (brake included), so a wider brake
+			--  still clears. A `TubeRadius` attribute on Turret.Gun overrides the whole tube. Unmeasurable: the box rule)
+			local segs
+			local tubeR = gunF:GetAttribute("TubeRadius")
+			if type(tubeR) == "number" then
+				segs = { { z1, len + 0.2, math.clamp(tubeR, 0.02, 0.4) } }
+			elseif bp then
+				local tw = hcf * u.RingC0 * u.TrunRel
+				local mrp = RaycastParams.new(); mrp.FilterType = Enum.RaycastFilterType.Include; mrp.FilterDescendantsInstances = { bp }
+				local wasQ = bp.CanQuery; bp.CanQuery = true
+				local function chord(p, a)
+					local h1 = workspace:Raycast(p + a * 1.5, -a * 3, mrp)
+					local h2 = workspace:Raycast(p - a * 1.5, a * 3, mrp)
+					if h1 and h2 then return (h1.Position - h2.Position).Magnitude, (h1.Position + h2.Position) / 2 end
+				end
+				local function radiusAt(f)
+					local p = (tw * CFrame.new(mx, my, -f * len)).Position
+					local up, rt = tw.UpVector, tw.RightVector
+					local w1, c1 = chord(p, up); if not w1 then return nil end
+					p += up * (c1 - p):Dot(up)
+					local w2, c2 = chord(p, rt); if not w2 then return nil end
+					p += rt * (c2 - p):Dot(rt)
+					return math.max(w2, chord(p, up) or 0) / 2
+				end
+				local function seg(fs, useMax)
+					local got = {}
+					for _, f in fs do local r = radiusAt(f); if r and r > 0.015 then table.insert(got, r) end end
+					if #got < 2 then return rr end
+					table.sort(got)
+					return math.clamp(useMax and got[#got] or got[math.ceil(#got / 2)], 0.03, 0.25)
+				end
+				local zA, zB = math.max(z1, len * 0.66), math.max(z1, len * 0.9)
+				segs = { { z1, zA, seg({ 0.42, 0.52, 0.62 }) }, { zA, zB, seg({ 0.7, 0.79, 0.88 }) }, { zB, len + 0.2, seg({ 0.92, 0.96, 0.99 }, true) } }
+				bp.CanQuery = wasQ
+			else
+				segs = { { z1, len + 0.2, rr } }
+			end
+			-- (a length with the same radius as the next is one length)
+			for i = #segs - 1, 1, -1 do
+				if math.abs(segs[i][3] - segs[i + 1][3]) < 0.01 then segs[i] = { segs[i][1], segs[i + 1][2], math.max(segs[i][3], segs[i + 1][3]) }; table.remove(segs, i + 1) end
+			end
+			for i = #segs, 1, -1 do if segs[i][2] - segs[i][1] < 0.02 then table.remove(segs, i) end end
+			for _, sg in segs do sg[3] += 0.03 end
+			local SIDES = { Vector2.new(0, -1), Vector2.new(-1, 0), Vector2.new(1, 0), Vector2.new(0, 1) }
+			local function rays(b, p, each)
+				local t = hcf * u.RingC0 * CFrame.Angles(0, math.rad(b), 0) * u.TrunRel * CFrame.Angles(math.rad(p), 0, 0)
+				local from = (t * CFrame.new(mx, my, -0.4)).Position
+				if each(from, (t * CFrame.new(mx, my, -len - 0.2)).Position - from) then return true end
+				for _, sg in segs do
+					for _, o in SIDES do
+						local a = (t * CFrame.new(mx + o.X * sg[3], my + o.Y * sg[3], -sg[1])).Position
+						local c = (t * CFrame.new(mx + o.X * sg[3], my + o.Y * sg[3], -sg[2])).Position
+						if each(a, c - a) then return true end
+					end
+				end
+				return false
+			end
+			-- (the gun's own housing: a hull part whose box holds the trunnion, or the barrel's root just out of it at
+			--  any bearing, is what the gun sits in - a turret collar or superstructure modelled in the hull, or a mesh
+			--  whose box is far bigger than it looks. It can't be what the gun must clear: the Ka-Chi's collar meshes
+			--  held its gun at full elevation nearly all the way round)
+			local housing = {}
+			local roots = { (hcf * u.RingC0 * u.TrunRel).Position }
+			for b = 0, 345, 15 do table.insert(roots, (hcf * u.RingC0 * CFrame.Angles(0, math.rad(b), 0) * u.TrunRel * CFrame.new(mx, my, -0.4)).Position) end
+			-- (not a whole-hull mesh, whose box takes in the turret too: the M3 Stuart's)
+			local tbS = turret and turret:FindFirstChild("TurretBase") and turret.TurretBase.Size or Vector3.new(3, 3, 3)
+			local big = 2 * math.max(tbS.X, tbS.Y, tbS.Z)
+			for _, q in hullParts do
+				local hs = q.Size / 2 + Vector3.new(0.05, 0.05, 0.05)
+				if math.max(q.Size.X, q.Size.Y, q.Size.Z) > big then continue end
+				for _, w in roots do
+					local l = q.CFrame:PointToObjectSpace(w)
+					if math.abs(l.X) <= hs.X and math.abs(l.Y) <= hs.Y and math.abs(l.Z) <= hs.Z then housing[q] = true break end
+				end
+			end
+			if next(housing) then
+				local keep = {}
+				for _, q in hullParts do if not housing[q] then table.insert(keep, q) end end
+				rp.FilterDescendantsInstances = keep
+			end
 			for b = -180, 180 - STEP, STEP do
 				local floor = u.GunMin
-				for p = math.deg(u.GunMin), 0, 1 do
+				for p = math.deg(u.GunMin), math.deg(u.GunMax), 1 do
 					local clear = true
-					for _, db in { 0, STEP / 2 } do
-						local t = hcf * u.RingC0 * CFrame.Angles(0, math.rad(b + db), 0) * u.TrunRel * CFrame.Angles(math.rad(p), 0, 0)
+					for _, db in { 0, STEP / 3, 2 * STEP / 3 } do
 						-- (from a little out of the mantlet to just past the muzzle, along the barrel's own line)
-						local from = (t * CFrame.new(u.MuzzleRel.Position.X, u.MuzzleRel.Position.Y, -0.4)).Position
-						local to = (t * CFrame.new(u.MuzzleRel.Position.X, u.MuzzleRel.Position.Y, -len - 0.2)).Position
-						if workspace:Raycast(from, to - from, rp) then clear = false break end
+						if rays(b + db, p, function(o, d) return workspace:Raycast(o, d, rp) ~= nil end) then clear = false break end
 					end
 					if clear then floor = math.rad(p); break end
 					floor = math.rad(p + 1)
@@ -255,11 +424,20 @@ function TC.Init(u)
 				if floor > u.GunMin + 1e-3 then table.insert(u.PitchFloor, { math.rad(b), math.rad(b + STEP), math.min(floor + math.rad(1), u.GunMax) }) end
 			end
 			for i, q in hullParts do q.CanQuery = was[i] end
+			if floorKey then
+				local list = {}
+				for i = nZones + 1, #u.PitchFloor do local f = u.PitchFloor[i]; table.insert(list, { f[1], f[2], f[3] }) end
+				FLOOR_CACHE[floorKey] = list
+			end
 			if #u.PitchFloor == 0 then u.PitchFloor = nil end
 			if workspace:GetAttribute("GunLimitLog") then
 				local z = {}
-				for _, f in u.PitchFloor or {} do table.insert(z, string.format("%d:%.0f", math.deg(f[1]), math.deg(f[3]))) end
-				print(string.format("[GunLimits] %s %.0f/+%.0f floors %s", m:GetAttribute("TankId") or "?", math.deg(u.GunMin), math.deg(u.GunMax), table.concat(z, " ")))
+				for _, f in u.PitchFloor or {} do table.insert(z, string.format("%.0f=%.0f", math.deg(f[1]), math.deg(f[3]))) end
+				local hz = {}
+				for q in housing do table.insert(hz, q.Name) end
+				local tz = {}
+				for _, sg in segs do table.insert(tz, string.format("%.2f", sg[3] - 0.03)) end
+				print(string.format("[GunLimits] %s %.0f/+%.0f floors %s%s tube %s", m:GetAttribute("TankId") or "?", math.deg(u.GunMin), math.deg(u.GunMax), table.concat(z, " "), #hz > 0 and (" (housing: " .. table.concat(hz, ",") .. ")") or "", table.concat(tz, "/")))
 			end
 		end
 	end
@@ -395,8 +573,9 @@ function TC.Smoke(u)
 	local function cloud(at, r, life, delay, grow, from)
 		local gy = ground(at)
 		local p = Vector3.new(at.X, gy + r * 0.45, at.Z)
-		Battle.AddSmoke(p, r, life, delay, grow)
-		table.insert(clouds, { p, r, life, delay, grow, gy, from or top })
+		-- (the life the weather gave it goes to the client too: Battle.AddSmoke)
+		local sc = Battle.AddSmoke(p, r, life, delay, grow)
+		table.insert(clouds, { p, r, sc and sc.Life or life, delay, grow, gy, from or top })
 	end
 	if kind == "NbK" then
 		-- one trio per press (left side first, then right): three candles lobbed high and far, bursting side by
@@ -438,6 +617,8 @@ local function sightParams()
 	if bf then
 		for _, b in bf:GetChildren() do local n = b:FindFirstChild("Nav"); if n then table.insert(list, n) end end
 	end
+	-- (a wreck's invisible driving boxes don't hide what's behind its real shape)
+	for _, x in Battle.Colliders() do table.insert(list, x) end
 	rp.FilterDescendantsInstances = list
 	return rp
 end
@@ -447,7 +628,7 @@ local function hostiles(u)
 		return coroutine.wrap(function()
 			if u.Side ~= "Axis" and not u.TanksOnly then for s in Battle.Soldiers do coroutine.yield(s) end end
 			-- Axis tanks hunt the friendly infantry of an Advance too
-			if u.Side == "Axis" and not u.TanksOnly then for s in Battle.Allies do if not s.Dead then coroutine.yield(s) end end end
+			if u.Side == "Axis" and not u.TanksOnly then for s in Battle.Allies do if not s.Dead and not s.InSafe then coroutine.yield(s) end end end   -- (not our men in the base camp: Fix15)
 			for o in Battle.Tanks do if o ~= u and not o.Destroyed and o.Side ~= u.Side and not o.InSafe then coroutine.yield(o) end end
 		end)
 	end
@@ -456,10 +637,19 @@ local function canSeeContact(rp, eye, c, selfModel)
 	local p = cpos(c)
 	-- (nobody sees through a smoke screen)
 	if Battle.SmokeBlocks(eye, p) then return false end
-	local hit = workspace:Raycast(eye, p - eye, rp)
+	local hit = GroundSys.Cast(eye, p - eye, rp)
 	-- nothing in the way all the way to a vehicle's centre (open truck beds, gaps between hull parts): seen
 	if not hit then return isVehicle(c) end
-	if isVehicle(c) then return Battle.UnitFromPart(hit.Instance) == c end
+	if isVehicle(c) then
+		if Battle.UnitFromPart(hit.Instance) == c then return true end
+		-- (hull down behind a crest or a wall, its turret still showing: seen - the same check both ways, so a
+		--  tank whose gun can see you can be seen back)
+		local top = c.Pos + Vector3.new(0, (c.HullSize and c.HullSize.Y * 0.95) or 2.6, 0)
+		if Battle.SmokeBlocks(eye, top) then return false end
+		local h2 = GroundSys.Cast(eye, top - eye, rp)
+		if h2 and Battle.UnitFromPart(h2.Instance) == c then return true end
+		return false
+	end
 	return Battle.SoldierFromPart(hit.Instance) == c
 end
 local REVEAL_TIME = 5
@@ -487,6 +677,8 @@ function TC.Sense(u, now, mates)
 	-- the commander's all-round ring (drawn by SquadClient round a selected tank)
 	local cmdR = u.CmdRound or 0
 	if u.Model:GetAttribute("CmdR") ~= cmdR then u.Model:SetAttribute("CmdR", cmdR) end
+	local W = wxNow()
+	local vis, hearK, nl = W and W.Vis or 1, W and W.Hear or 1, W and W.nl or 0
 	for c in hostiles(u)() do
 		if not gone(c) then
 			local p = cpos(c)
@@ -503,22 +695,32 @@ function TC.Sense(u, now, mates)
 			-- a commander with his head out of the cupola picks out vehicles farther off
 			local baseRange = range
 			if vehicle and u.CmdTankRange then range *= u.CmdTankRange end
+			-- the weather, after every other multiplier (fog 0.45: 63 studs, about 210 m)
+			range *= vis; baseRange *= vis
 			if night then
-				-- what can be seen in the dark: under a flare, in our own headlight beams, or a vehicle
-				-- driving with its lights on; everything else only right up close
+				-- what can be seen in the dark: under a flare (its bowl of light shrinks with the weather: the range
+				-- above), in our own headlight beams (fog throws them back), or a vehicle driving with its lights on;
+				-- everything else only as far as the moon shows it
 				local lit = flareLit(p)
-					or (lights and d < 62 and math.abs(wrap(yawOf(to) - u.Yaw)) < math.rad(24))
-					or (vehicle and c.Lights and d < 175)
-				-- (a man moving on snow or against a lit sky still shows up at a few dozen studs)
-				-- (an infrared night sight - the Panther's Sperber - sees out to 100 studs in the dark, lit or not)
-				if not lit then range = u.NightSight and math.max(100, vehicle and 16 or 30) or (vehicle and 16 or 30) end
+					or (lights and d < 62 * math.max(vis, 0.5) and math.abs(wrap(yawOf(to) - u.Yaw)) < math.rad(24))
+					or (vehicle and c.Lights and d < 175 * vis)
+				-- unlit: 16 studs at a new moon .. 48 under a full moon on snow (HumRRO: a full moon about triples
+				-- what can be seen); a man moving on snow or against a lit sky 30 .. 60. Never past the day weather range.
+				-- (an infrared night sight - the Panther's Sperber - sees out to 100 studs in the dark, lit or not; fog
+				-- scatters it)
+				if not lit then
+					local dk = vehicle and 16 * (1 + 2 * nl) or 30 * (1 + nl)
+					if u.NightSight then dk = math.max(100 * math.max(vis, 0.6), dk) end
+					range = math.min(dk, range)
+				end
 			end
 			-- engines and squealing tracks carry in the dark: a moving vehicle is heard well before it is seen
 			if vehicle and not u.Visible[c] then
 				local spd = math.abs(c.Speed or 0)
-				local hear = (spd > 6 and 95 or (spd > 0.6 and 70 or 28)) * (night and 1.3 or 0.8)
+				local hear = (spd > 6 and 95 or (spd > 0.6 and 70 or 28)) * (night and 1.3 or 0.8) * hearK
 				if d < hear then
-					if not u.Known[c] and u.Side ~= "Axis" and night and now > (u.NextHeard or 0) then
+					-- (the "engine noise" call: at night, and in fog, sandstorm and snowstorm by day - the ears go first)
+					if not u.Known[c] and u.Side ~= "Axis" and (night or vis <= 0.6) and now > (u.NextHeard or 0) then
 						u.NextHeard = now + 8
 						local rel = wrap(yawOf(to) - u.Yaw)
 						local h = math.floor(-math.deg(rel) / 30 + 0.5) % 12
@@ -537,8 +739,13 @@ function TC.Sense(u, now, mates)
 				local inView = sightAng < SIGHT_FOV or (not engaged and hullAng < HULL_FOV)
 				-- the commander looks all round (closer in while the tank is fighting and he's buttoned up)
 					or (cmdOK and u.CmdRound ~= nil and d < math.min(range, baseRange * u.CmdRound * (engaged and 0.6 or 1)))
+				-- a halted tank's commander looks all round out to ~84 studs while it isn't fighting (both sides;
+				-- Seregelyes fix 4, owner 5 Dec 2026: a stopped platoon notices the guns on its flanks)
+					or (cmdOK and not engaged and math.abs(u.Speed or 0) < 0.5 and d < baseRange * 0.6)
 				-- a man ducked in cover is still seen if there's a clear line to him and he's not far off
-				if d < (vehicle and 14 or 7) or (inView and elev < MAX_ELEV and (not ducked or d < 45)) then
+				-- (a man ducked in a foxhole is below its parapet: seen only close in - FoxholeAI, 15 Dec 2026)
+				local deep = ducked and c.Model:GetAttribute("Fox")
+				if d < (vehicle and 14 or 7) or (inView and elev < MAX_ELEV and (not ducked or d < (deep and 14 or 45))) then
 					visible = canSeeContact(rp, eye, c)
 				end
 			end
@@ -546,12 +753,14 @@ function TC.Sense(u, now, mates)
 			-- seconds, so the platoon knows where he is even without a clear line of sight
 			local shotT = c.Model and c.Model:GetAttribute("ShotT")
 			local revealed = shotT and workspace:GetServerTimeNow() - shotT < REVEAL_TIME
-			-- muzzle flash with a clear line of sight to the shooter: he's seen (night or day, whatever the pose)
-			if not visible and revealed and d < 90 and canSeeContact(rp, eye, c) then
+			-- muzzle flash with a clear line of sight to the shooter: he's seen (night or day, whatever the pose),
+			-- out to the full view range (was 90 studs: guns at 90-140 fired unseen; Seregelyes fix 1)
+			-- (weather: a flash glows through murk better than a hull shows - never under 0.6 / 0.7 of the clear range)
+			if not visible and revealed and d < VIEW_RANGE * (u.VisionMul or 1) * math.max(vis, 0.6) and canSeeContact(rp, eye, c) then
 				visible = true
 				u.SpotAcc[c] = math.max(u.SpotAcc[c] or 0, 2)
 			end
-			if not visible and revealed and d < VIEW_RANGE * (u.VisionMul or 1) * 1.25 then
+			if not visible and revealed and d < VIEW_RANGE * (u.VisionMul or 1) * 1.25 * math.max(vis, 0.7) then
 				if not u.Known[c] and u.Side ~= "Axis" then TC.Callout(u, c, now, mates) end
 				u.Known[c] = now
 				u.SpotAcc[c] = math.max(u.SpotAcc[c] or 0, 0.4)
@@ -561,11 +770,15 @@ function TC.Sense(u, now, mates)
 				u.SpotAcc[c] = (u.SpotAcc[c] or 0) + 0.2 * (vehicle and u.CmdSpot or 1) * (cmdOK and 1 or 0.6)
 				local need
 				if vehicle then
-					need = 0.25 + d / 170 + (math.abs(u.Speed) > 1 and 0.3 or 0) - (math.abs(c.Speed or 0) > 1 and 0.15 or 0)
-					if c.CamoMul and math.abs(c.Speed or 0) < 0.5 then need *= c.CamoMul end
+					-- (weather: the distance term over 170 x Vis - a tank at the edge of fog range takes as long to make
+					--  out as one at 140 studs on a clear day)
+					need = 0.25 + d / (170 * vis) + (math.abs(u.Speed) > 1 and 0.3 or 0) - (math.abs(c.Speed or 0) > 1 and 0.15 or 0)
+					-- (under a settled camouflage net - SessionKit.DigIn: at least x1.4; the camo upgrades' own if higher, not both)
+					local cm = c.UnderNet and math.max(c.CamoMul or 1, 1.4) or c.CamoMul
+					if cm and math.abs(c.Speed or 0) < 0.5 then need *= cm end
 					need *= (c.StealthMul or 1)
 				else
-					need = 0.35 + d / 110 + ((c.InBuilding and c.AtCover) and 0.9 or 0) + (math.abs(u.Speed) > 1 and 0.4 or 0)
+					need = 0.35 + d / (110 * vis) + ((c.InBuilding and c.AtCover) and 0.9 or 0) + (math.abs(u.Speed) > 1 and 0.4 or 0)
 				end
 				if engaged and sightAng >= SIGHT_FOV * 0.5 then need *= 1.8 end
 				if night and not u.NightSight then need *= 1.4 end
@@ -585,6 +798,16 @@ function TC.Sense(u, now, mates)
 				u.Visible[c] = nil
 			end
 		end
+	end
+	-- hit: the crew knows where it came from (the clang, the flash, the tracer) and turns on that gun first,
+	-- seen or not - swinging the sight onto it is how it gets spotted. Same rule for both sides. (Seregelyes
+	-- fix 1, owner 5 Dec 2026. Hits that did damage only: Battle.ShellHit sets LastShooter / LastHit. Turning
+	-- on every bounce too pulled the guns off targets they could see - fewer shots in the test.)
+	local ls = u.LastShooter
+	if ls and u.LastHit and now - u.LastHit < 6 and isVehicle(ls) and not gone(ls) and ls.Side ~= u.Side then
+		u.Known[ls] = now
+		u.SpotAcc[ls] = math.max(u.SpotAcc[ls] or 0, 0.6)
+		u.HitBy = ls
 	end
 	-- radio / hand signals: share fresh contacts with nearby friendly vehicles
 	for _, o in mates do
@@ -621,6 +844,9 @@ function TC.Sense(u, now, mates)
 			local score
 			if isVehicle(c) then
 				score = -d + ((c.Spec and c.Spec.Soft) and 60 or 130) + (u.Visible[c] and 40 or -160) + (c.Target == u and 50 or 0)
+					+ ((c == u.HitBy and u.LastHit and now - u.LastHit < 8) and 220 or 0)
+					-- (AUTO Tactics: a target this gun can kill, platoon focus fire; at most +150, under the +220 above)
+					+ ((TacOK and u.Squad and not u.Possessed) and Tactics.TargetBonus(u, c, now, mates) or 0)
 			else
 				score = -d + (c.Role == "AT" and 80 or 0) + (u.Visible[c] and 40 or -160)
 			end
@@ -693,7 +919,7 @@ local function friendInWay(u, from: Vector3, to: Vector3)
 	local list = rp.FilterDescendantsInstances
 	for _, g in Battle.Glass do table.insert(list, g) end
 	rp.FilterDescendantsInstances = list
-	local hit = workspace:Raycast(from, to - from, rp)
+	local hit = GroundSys.Cast(from, to - from, rp)
 	if hit then
 		local o = Battle.UnitFromPart(hit.Instance)
 		if o and o ~= u and o.Side == u.Side then return true end
@@ -718,7 +944,8 @@ local function spreadOf(u)
 	local spread = 0.22
 	if spd > 0.5 then spread += ((u.SlowAdvance and spd <= SLOW_SPEED + 0.5) and 0.15 or (0.35 + spd * 0.07)) * (u.MoveSpreadMul or 1) end
 	if (u.GunnerHurtUntil or 0) > os.clock() then spread *= 1.8 end
-	return spread * (u.AimMul or 1)
+	-- (a damaged sight or elevating gear: Modules)
+	return spread * (u.AimMul or 1) * Battle.Modules.SpreadMul(u)
 end
 local function shellImpact(u, hit, to, dir, dist, gun, power)
 	-- (the round that was fired: a second gun's, or a shell swapped in while this one was in the air)
@@ -747,7 +974,8 @@ local function shellImpact(u, hit, to, dir, dist, gun, power)
 			-- an HE shell's lethal radius grows with its calibre (a 75 mm round kills men in the open ~5.5 studs
 			-- out, a 105 ~7.7, a 150 ~11): the blast and splinters, not just the burst at the point of impact
 			if G and G.HEShell then rad = math.max(rad, (G.Cal or 75) / 75 * 5.5) end
-			Battle.Explode(hit.Position, hit.Normal, rad, hit.Instance, dir, pw)
+			-- (the crater comes from the round: an HE shell's calibre, or an AP slug's small scar)
+			Battle.Explode(hit.Position, hit.Normal, rad, hit.Instance, dir, pw, { Cal = (G and G.Cal) or 75, AP = not (G and G.HEShell) or nil })
 		end
 	else
 		Battle.Fx("Explosion", to, Vector3.yAxis, 1.5)
@@ -802,7 +1030,8 @@ local function fireCannon(u, now, g2)
 			-- the ray starts a little back inside the gun: with the muzzle poking into (or past the face of) a
 			-- tank right in front, a ray starting there began inside the target and went straight through it
 			local start = muzzle - g.LookVector * 1.5
-			local hit = workspace:Raycast(start, dir * 300, shotParams(u))
+			-- (a kinetic round goes through a field wall: Battle.KineticParams, DigIn Slice 2b)
+			local hit = GroundSys.Cast(start, dir * 300, Battle.KineticParams(shotParams(u), gun, g2 and g2.Shell or u.Shell))
 			if workspace:GetAttribute("PBLog") and u.Target and u.Target.Pos and (u.Target.Pos - u.Pos).Magnitude < 25 then
 				local ho = hit and Battle.UnitFromPart(hit.Instance)
 				print(string.format("[PBLog] %s -> %s at %.1f studs: %s", u.Short or "?", u.Target.Short or "?", (u.Target.Pos - u.Pos).Magnitude, ho == u.Target and "HIT" or ("missed, hit " .. (hit and hit.Instance:GetFullName() or "nothing"))))
@@ -830,7 +1059,7 @@ local function mgBurst(u, fromFn, target, kind, n, dmg, spreadDeg, fxKind)
 			local from = fromFn()
 			local aim = cpos(target) + (isVehicle(target) and Vector3.zero or Vector3.new(0, 0.2, 0))
 			local dir = dispersed((aim - from).Unit, spreadDeg or (1.4 + math.min(math.abs(u.Speed), 13) * (u.SlowAdvance and 0.04 or 0.18)))
-			local hit = workspace:Raycast(from, dir * 160, rp)
+			local hit = GroundSys.Cast(from, dir * 160, rp)
 			local to = hit and hit.Position or from + dir * 160
 			local s = hit and Battle.SoldierFromPart(hit.Instance)
 			local veh = hit and Battle.UnitFromPart(hit.Instance)
@@ -839,12 +1068,12 @@ local function mgBurst(u, fromFn, target, kind, n, dmg, spreadDeg, fxKind)
 			if veh then
 				s = nil; hk = "Spark"
 				-- (an armoured soft-skinned type - the Ta-Se / So-Ki on the Ke-Ni hull - only sparks)
-				if veh.Side ~= u.Side and veh.Spec and veh.Spec.Soft and not veh.Spec.BulletProof and not veh.Destroyed then
+				if veh.Side ~= u.Side and veh.Spec and veh.Spec.Soft and not veh.Spec.BulletProof and not veh.Destroyed and not veh.InSafe then
 					veh.Health = math.max(0, veh.Health - 2.5); veh.Model:SetAttribute("Health", math.floor(veh.Health + 0.5))
 					if veh.Health <= 0 and veh.OnDestroyed then veh.OnDestroyed(veh, u) end
 				end
 			elseif s and s.Side and s.Side == u.Side then hk = "None"      -- our own man in the line of fire: no friendly fire
-			elseif s then Battle.DamageSoldier(s, dmg or 45); hk = "Body"
+			elseif s then Battle.DamageSoldier(s, dmg or 45, "small"); hk = "Body"
 			elseif hit then
 				hk = "Spark"
 				if hit.Instance.Name == "Window" and hit.Instance.Transparency > 0.4 then
@@ -859,7 +1088,9 @@ end
 
 -- lowest pitch the main gun may take at this turret bearing (spec.PitchFloor zones)
 local function pitchFloor(u, yaw)
-	local f = GUN_MIN
+	-- (from the gun's own depression, not the generic -9: any tank with a PitchFloor zone anywhere was held
+	--  at -9 all the way round - Ka-Chi -15, Sherman -12, Valentine -15 ... - Tester, 17 Dec 2026)
+	local f = u.GunMin or GUN_MIN
 	for _, z in u.PitchFloor do
 		local d = wrap(yaw - z[1])
 		if d >= 0 and d <= z[2] - z[1] + 1e-4 then f = math.max(f, z[3]) end
@@ -881,24 +1112,47 @@ function TC.SenseSecondaries(u, now, rp)
 	if not u.Secondaries or #u.Secondaries == 0 then return end
 	local busy = {}
 	if u.Target then busy[u.Target] = true end
+	-- (weather: a secondary gunner sees no farther than the crew does - 140 x Vis)
+	local W = wxNow()
+	local vis, nl = W and W.Vis or 1, W and W.nl or 0
+	-- night (bug batch 2, 10 Dec 2026): the same unlit-night rule as the crew's own eyes (TC.Sense). Unlit, a
+	-- vehicle shows 16 studs at a new moon .. 48 under a full one, a man 30 .. 60. Lit = under a flare, in our
+	-- own headlight beams, or a vehicle with its lights on. Flash floor: anyone who fired in the last 5 s shows
+	-- by his muzzle flash out to the clear-weather view range x max(Vis, 0.6), as for the crew. (The MG gunner
+	-- has no infrared sight: the Panther's Sperber is the commander's and gunner's, not the hull gunner's.)
+	local night = darkness() > 0.5
+	local st = workspace:GetServerTimeNow()
+	local flashR = VIEW_RANGE * math.max(vis, 0.6)
 	for _, sec in u.Secondaries do
 		local from = secMuzzle(u, sec)
 		local bestC, bestS
 		local cannon = sec.W and sec.W.Cannon
 		local flame = sec.W and sec.W.Flame
-		local range = (sec.W and sec.W.Range) or (cannon and VIEW_RANGE) or SEC_RANGE
+		local range = math.min((sec.W and sec.W.Range) or (cannon and VIEW_RANGE) or SEC_RANGE, VIEW_RANGE * vis)
 		for c in hostiles(u)() do
 			if not gone(c) and (cannon or flame or not isVehicle(c) or (c.Spec and c.Spec.Soft)) then
 				local p = cpos(c)
 				local to = p - from
 				local d = to.Magnitude
-				if d < range then
+				local lim = range
+				local vehicle = isVehicle(c)
+				if night and not (flareLit(p)
+					or (u.Lights and d < 62 * math.max(vis, 0.5) and math.abs(wrap(yawOf(p - u.Pos) - u.Yaw)) < math.rad(24))
+					or (vehicle and c.Lights and d < 175 * vis)) then
+					lim = math.min(vehicle and 16 * (1 + 2 * nl) or 30 * (1 + nl), range)
+				end
+				-- (the flash floor: fired in the last 5 s - seen by the flash, night or murk)
+				local shotT = c.Model and c.Model:GetAttribute("ShotT")
+				if shotT and st - shotT < REVEAL_TIME then
+					lim = math.max(lim, math.min((sec.W and sec.W.Range) or (cannon and VIEW_RANGE) or SEC_RANGE, flashR))
+				end
+				if d < lim then
 					local rel = wrap(yawOf(to) - secRef(u, sec))
 					local inArc = math.abs(wrap(rel - sec.ArcC)) <= sec.ArcH
 					local inFov = math.abs(wrap(rel - sec.Yaw)) < SEC_FOV or d < 8
 					if inArc and inFov and canSeeContact(rp, from, c) then
 						sec.Acc[c] = (sec.Acc[c] or 0) + 0.2
-						if sec.Acc[c] >= 0.3 + d / 140 then sec.Known[c] = now end
+						if sec.Acc[c] >= 0.3 + d / (140 * vis) then sec.Known[c] = now end
 					else
 						sec.Acc[c] = math.max(0, (sec.Acc[c] or 0) - 0.1)
 					end
@@ -928,7 +1182,7 @@ local function secFlame(u, sec, c)
 	local d = aim - muzzle
 	local dist = math.min(d.Magnitude, sec.W.Range)
 	local dir = dispersed(d.Unit, sec.W.Spread * (math.abs(u.Speed or 0) > 1 and 2 or 1))
-	local hit = workspace:Raycast(muzzle, dir * dist, shotParams(u))
+	local hit = GroundSys.Cast(muzzle, dir * dist, shotParams(u))
 	local to = hit and hit.Position or muzzle + dir * dist
 	Battle.Fx("Flame", u.Model, muzzle, to)
 	Battle.Noise(muzzle, 70)
@@ -958,7 +1212,7 @@ local function secCannon(u, sec, c)
 	local muzzle = secMuzzle(u, sec)
 	local aim = vehicle and cpos(c) or (c.Root.Position + Vector3.new(0, 0.2, 0))
 	local dir = dispersed((aim - muzzle).Unit, sec.W.Spread * (math.abs(u.Speed or 0) > 1 and 3 or 1))
-	local hit = workspace:Raycast(muzzle, dir * 300, shotParams(u))
+	local hit = GroundSys.Cast(muzzle, dir * 300, Battle.KineticParams(shotParams(u), g, g.HEShell and "HE" or ap))
 	local to = hit and hit.Position or muzzle + dir * 300
 	Battle.Fx("Cannon", u.Model, muzzle, dir)
 	Battle.Fx("Tracer", muzzle, to, "Shell", tracerOf(u, g.Cal), g.Cal)
@@ -974,7 +1228,7 @@ local function secCannon(u, sec, c)
 				local pw = (g.HE or 0.6) * (g.Blast or 1)
 				local rad = 2.6 * (0.55 + 0.45 * pw)
 				if g.HEShell then rad = math.max(rad, (g.Cal or 47) / 75 * 5.5) end
-				Battle.Explode(hit.Position, hit.Normal, rad, hit.Instance, dir, pw)
+				Battle.Explode(hit.Position, hit.Normal, rad, hit.Instance, dir, pw, { Cal = g.Cal or 47, AP = not g.HEShell or nil })
 			end
 		else
 			Battle.Fx("Explosion", to, Vector3.yAxis, 1)
@@ -1031,9 +1285,22 @@ local function flatV(v) return Vector3.new(v.X, 0, v.Z) end
 local function sideKnown(u, now)
 	local seen = {}
 	local window = 8 + (u.ArtyKnownExtra or 0)
+	-- the enemy's dual-role guns (SU-76M, ISU-152 - not real artillery) lob HE only at what one of their own can
+	-- actually see, and only within the gun's own view range (140 studs): no more shells on the player from guns
+	-- beyond the range at which the player could see them (Seregelyes fix 3A, owner 5 Dec 2026). Real artillery
+	-- (Katyusha, Wespe...) and the player's own guns keep firing on anything their side knows of.
+	local seenOnly = u.Side ~= "Allied" and not (u.Spec and u.Spec.Type == "Artillery")
 	for o in Battle.Tanks do
 		if o.Side == u.Side and not o.Destroyed and o.Known then
-			for c, t in o.Known do if now - t < window and not gone(c) then seen[c] = true end end
+			if seenOnly then
+				local W = wxNow()
+				local r = VIEW_RANGE * (u.VisionMul or 1) * (W and W.Vis or 1)
+				for c in o.Visible or {} do
+					if not gone(c) and flatV(cpos(c) - u.Pos).Magnitude < r then seen[c] = true end
+				end
+			else
+				for c, t in o.Known do if now - t < window and not gone(c) then seen[c] = true end end
+			end
 		end
 	end
 	-- sound ranging: enemy guns plotted by their report for 6 s after they fire, seen or not
@@ -1139,6 +1406,11 @@ function TC.RocketRack(u)
 		return la.X < lb.X
 	end)
 	for _, p in list do p:SetAttribute("T0", p.Transparency) end
+	-- (on a rack with its own pitch joint: each rocket's place on the rack, in the rack's frame at rest)
+	if u.RackRest then
+		u.RocketRel = {}
+		for _, p in list do u.RocketRel[p] = u.RackRest:ToObjectSpace(p.CFrame) end
+	end
 	u.RocketRack = list
 	return list
 end
@@ -1172,7 +1444,23 @@ function lobOne(u, I, aim0, c, n)
 	local muzzle = (g * u.MuzzleRel).Position
 	-- (a rocket launcher: the next rocket on the rack is the one that goes)
 	local src = (I.Salvo and I.Salvo > 1) and TC.NextRocket(u) or nil
-	if src then muzzle = src.Position end
+	local launch
+	if src then
+		muzzle = src.Position
+		-- a rack on its own pitch joint, turned and laid with the gun: the rocket leaves from where it sits on the
+		-- rack now, nose first along its tube (17 Dec 2026: the Calliope fired from a level rack at the turret's
+		-- rest bearing - the server's model never turns, only the clients turn it)
+		local rel = u.RocketRel and u.RocketRel[src]
+		if rel and u.RackRel then
+			local rk = hullCF(u) * u.RingC0 * CFrame.Angles(0, u.TurretYaw, 0) * u.RackRel * CFrame.Angles(u.GunPitch * (u.RackFollow or 1), 0, 0)
+			local cf = rk * rel
+			local s = src.Size
+			local ax = (s.X >= s.Y and s.X >= s.Z) and cf.RightVector * s.X / 2 or (s.Y >= s.Z and cf.UpVector * s.Y / 2 or cf.LookVector * s.Z / 2)
+			if ax:Dot(rk.LookVector) < 0 then ax = -ax end
+			muzzle = cf.Position + ax
+			launch = ax.Unit
+		end
+	end
 	local aim = aim0
 	local d = flatV(aim - u.Pos).Magnitude
 	-- the shell goes where the barrel points: its bearing is the gun's, its range is set by the charge
@@ -1188,7 +1476,7 @@ function lobOne(u, I, aim0, c, n)
 	local r = (2 + d * (I.Spread or 0.035)) * (u.AimMul or 1) * (u.ArtySpreadMul or 1) * adj * math.sqrt(math.random())
 	local a = math.random() * 2 * math.pi
 	local land = Vector3.new(aim.X + math.cos(a) * r, aim.Y, aim.Z + math.sin(a) * r)
-	Battle.Fx("Cannon", u.Model, muzzle, g.LookVector)
+	Battle.Fx("Cannon", u.Model, muzzle, launch or g.LookVector)
 	u.Model:SetAttribute("ShotT", workspace:GetServerTimeNow())
 	local kick = math.clamp(u.Gun.Cal / 76, 0.3, 1.6) / math.sqrt(n)
 	u.KickT0 = os.clock(); u.KickP = 0.09 * kick; u.KickR = 0; u.KickShove = -flatV(g.LookVector) * 0.4 * kick
@@ -1201,7 +1489,7 @@ function lobOne(u, I, aim0, c, n)
 	-- or (rocket launchers) a rocket with its motor burning and a smoke trail. (No extra streak "from the sky":
 	-- the round you see arcing over IS the one that lands.)
 	if I.Salvo and I.Salvo > 1 then
-		Battle.Fx("SupportPlane", "Rocket", muzzle, land, flight, u.Gun.Cal or 132, src)
+		Battle.Fx("SupportPlane", "Rocket", muzzle, land, flight, u.Gun.Cal or 132, src, launch)
 		if src then task.defer(function() if src.Parent then src.Transparency = 1 end end) end
 	else
 		Battle.Fx("SupportPlane", "ArtyShell", muzzle, land, flight, u.Gun.Cal or 105)
@@ -1215,9 +1503,11 @@ function lobOne(u, I, aim0, c, n)
 		local o = hit and Battle.UnitFromPart(hit.Instance)
 		local down = Vector3.new(0, -1, 0)
 		-- a direct hit comes down on the roof
+		-- (LobHit: Battle.ShellHit tells the player's HUD this one came in from above - "INCOMING")
+		u.LobHit = os.clock()
 		if o and o.Side ~= u.Side and not o.Destroyed then pcall(Battle.ShellHit, o, hit.Instance, pos, down, gun, d, u) end
 		local pw = (u.Power or 1) * ((gun and gun.Blast) or 1) * bm
-		Battle.Explode(pos, normal, 2.6 * (0.55 + 0.45 * pw), (not o) and hit and hit.Instance or nil, down, pw)
+		Battle.Explode(pos, normal, 2.6 * (0.55 + 0.45 * pw), (not o) and hit and hit.Instance or nil, down, pw, { Cal = (gun and gun.Cal) or 105 })
 		-- vehicles close by: blast and splinters (weaker, from above the burst)
 		for v in Battle.Tanks do
 			if v ~= o and v.Side ~= u.Side and not v.Destroyed and v.Pos then
@@ -1231,6 +1521,7 @@ function lobOne(u, I, aim0, c, n)
 				end
 			end
 		end
+		u.LobHit = nil
 	end)
 end
 -- returns true while it is running a fire mission (TC.Step then skips direct fire)
@@ -1254,16 +1545,24 @@ local function artyStep(u, dt, now)
 	end
 	if not c then return false end
 	local ty = solve(u, cpos(c))
-	local arc = (u.Casemate or math.pi) + (u.CasemateBonus or 0)
-	if math.abs(wrap(ty)) > arc * 0.8 then u.WantHullYaw = wrap(u.Yaw + ty) else u.WantHullYaw = nil end
+	local cty, out, side = clampArc(u, ty)
+	if math.abs(wrap(ty)) > side * 0.8 then u.WantHullYaw = wrap(u.Yaw + ty) else u.WantHullYaw = nil end
 	-- the howitzer only swings a little either side: until the hull has been turned to face the target it can't fire
-	local inArc = math.abs(wrap(ty)) <= arc + math.rad(1)
-	ty = math.clamp(wrap(ty), -arc, arc)
-	local tp = u.GunMax or GUN_MAX
+	local inArc = out <= math.rad(1)
+	ty = cty
+	-- the gun is laid higher the further the target (12 deg near, up to its real maximum or 45 deg far): with the
+	-- real high-angle mounts (Wespe 42, Bison 75, M7 35) it would otherwise stand near vertical for every shot
+	local I = u.BaseGun and u.BaseGun.Indirect or {}
+	local gmax = u.GunMax or GUN_MAX
+	local minR, maxR = I.Min or 30, (I.Max or 300) * (u.ArtyRangeMul or 1)
+	local f = math.clamp((flatV(cpos(c) - u.Pos).Magnitude - minR) / math.max(1, maxR - minR), 0, 1)
+	local top = math.min(gmax, math.rad(45))
+	local tp = math.min(gmax, math.rad(12) + f * math.max(0, top - math.rad(12)))
 	local ey = wrap(ty - u.TurretYaw)
-	local tr = u.Traverse or TRAVERSE
+	local tr = (u.Traverse or TRAVERSE) * Battle.Modules.TraverseMul(u)
 	u.TurretYaw = wrap(u.TurretYaw + math.clamp(ey, -tr * dt, tr * dt))
-	u.GunPitch += math.clamp(tp - u.GunPitch, -ELEV * dt, ELEV * dt)
+	local el = u.ElevRate or ELEV
+	u.GunPitch += math.clamp(tp - u.GunPitch, -el * dt, el * dt)
 	u.RepT = (u.RepT or 0) + dt
 	if u.RepT > 0.1 then
 		u.RepT = 0
@@ -1303,11 +1602,19 @@ function TC.Step(u, dt, now)
 	if u.Combat ~= combat then u.Combat = combat; u.Model:SetAttribute("Combat", combat) end
 	-- internal damage: repair clocks (a field mechanic nearby speeds them up)
 	Battle.Modules.Step(u, now, dt, u.RepairBoost)
-	-- engine fire
+	-- fire (fuel or engine): it eats at the structure and, while it burns, can take a man - the crew fight it
+	-- until it's out
 	if u.BurnUntil and now < u.BurnUntil then
 		u.Health = math.max(0, u.Health - 4 * dt)
 		u.Model:SetAttribute("Health", math.floor(u.Health + 0.5))
+		if u.Crew and u.Health > 0 and math.random() < 0.045 * dt then
+			local _, lost = Battle.Crew.Hit(u, "Hull", 1, u.Pos + Vector3.new(0, 5, 0), Battle)
+			if lost then u.Health = 0; u.Model:SetAttribute("Health", 0); u.DeathReason = u.DeathReason or "BURNED OUT" end
+		end
 		if u.Health <= 0 and u.OnDestroyed then u.DeathReason = u.DeathReason or "BURNED OUT"; u.OnDestroyed(u, u.LastShooter) return end
+	elseif u.BurnUntil then
+		u.BurnUntil = nil
+		u.Model:SetAttribute("Burning", nil)
 	end
 	-- shellshocked (enemy artillery): the crew can't aim or fire for a few seconds
 	if u.ShockUntil then
@@ -1351,6 +1658,15 @@ function TC.Step(u, dt, now)
 					end
 				end
 				local pick = pts[1]
+				-- (hull-down in a crater: the gunner lays on a plate he can see over the lip - the turret, the hull top -
+				--  not the lower hull behind it, G3 11 Dec 2026; no plate in sight: the best one, as before)
+				if pick and GroundSys.InCrater(s.Pos.X, s.Pos.Z) then
+					local sp = shotParams(u)
+					for _, q in pts do
+						local h = GroundSys.Cast(muzzle, (q.Pos - muzzle) * 1.02, sp)
+						if h and Battle.UnitFromPart(h.Instance) == s then pick = q break end
+					end
+				end
 				if pick then
 					u.AimOff = Armor.HullCF(s):PointToObjectSpace(pick.Pos); u.AimPlate = pick.Plate
 				else
@@ -1388,17 +1704,25 @@ function TC.Step(u, dt, now)
 	if u.Casemate then
 		-- a casemate gun sits centred in its mount; it only swings (a few degrees) to lay onto a target
 		if not s then ty = 0 end
-		if s and ty and math.abs(wrap(ty)) > (u.Casemate + (u.CasemateBonus or 0)) * 0.8 then u.WantHullYaw = wrap(u.Yaw + ty) else u.WantHullYaw = nil end
-		local arc = u.Casemate + (u.CasemateBonus or 0)
+		local cty, out, side = clampArc(u, ty)
+		if s and ty and math.abs(wrap(ty)) > side * 0.8 then u.WantHullYaw = wrap(u.Yaw + ty) else u.WantHullYaw = nil end
 		-- target outside the gun's traverse: no firing until the hull has come round
-		u.OutOfArc = s ~= nil and math.abs(wrap(ty)) > arc + math.rad(1)
-		ty = math.clamp(wrap(ty), -arc, arc)
+		u.OutOfArc = s ~= nil and out > math.rad(1)
+		ty = cty
 	else
 		u.OutOfArc = false
+		-- a slow turret (hand-cranked, the Panther D's fixed drive: under 12 deg/s) that would take more than 3 s to
+		-- come round onto its target: the driver swings the hull toward it too, as crews did. Parked tanks only
+		-- (SquadServer / EnemyArmor turn the hull for WantHullYaw when parked). Owner 16 Dec: real turret speeds.
+		local tr0 = (u.Traverse or TRAVERSE) * Battle.Modules.TraverseMul(u)
+		if s and tr0 < math.rad(12) and math.abs(wrap(ty - u.TurretYaw)) > tr0 * 3 and math.abs(wrap(ty)) > math.rad(25) then u.SlowSwing = true
+		elseif not s or math.abs(wrap(ty)) < math.rad(10) then u.SlowSwing = nil end
+		if u.SlowSwing then u.WantHullYaw = wrap(u.Yaw + ty) elseif u.SlowHull then u.WantHullYaw = nil end
+		u.SlowHull = u.SlowSwing
 	end
 	tp = math.clamp(tp, u.GunMin or GUN_MIN, u.GunMax or GUN_MAX)
 	local ey = wrap(ty - u.TurretYaw)
-	local tr = (u.Traverse or TRAVERSE) * (u.LayMul or 1)
+	local tr = (u.Traverse or TRAVERSE) * (u.LayMul or 1) * Battle.Modules.TraverseMul(u)
 	local step = math.clamp(ey, -tr * dt, tr * dt)
 	if u.PitchFloor then
 		-- over the hull / the sub-turrets the gun rides high enough to clear them: raise it before swinging in
@@ -1407,7 +1731,8 @@ function TC.Step(u, dt, now)
 		if u.GunPitch < pitchFloor(u, u.TurretYaw + step * 3) - 0.003 then step = 0 end
 	end
 	u.TurretYaw = wrap(u.TurretYaw + step)
-	u.GunPitch += math.clamp(tp - u.GunPitch, -ELEV * dt, ELEV * dt)
+	local el = u.ElevRate or ELEV
+	u.GunPitch += math.clamp(tp - u.GunPitch, -el * dt, el * dt)
 	u.RepT = (u.RepT or 0) + dt
 	if u.RepT > 0.1 then
 		u.RepT = 0
@@ -1433,7 +1758,7 @@ function TC.Step(u, dt, now)
 				local muzzle = (gunCF(u, u.TurretYaw, u.GunPitch) * u.MuzzleRel).Position
 				local to = aimP - muzzle
 				if to.Magnitude < VIEW_RANGE * (u.VisionMul or 1) then
-					local hit = workspace:Raycast(muzzle, to, shotParams(u))
+					local hit = GroundSys.Cast(muzzle, to, shotParams(u))
 					local A = Battle.Area()
 					if hit and hit.Instance ~= workspace.Terrain and A and hit.Instance:IsDescendantOf(A)
 						and not (A:FindFirstChild("Ground") and hit.Instance:IsDescendantOf(A.Ground))
@@ -1467,6 +1792,8 @@ function TC.Step(u, dt, now)
 	u.EngagedUntil = now + 4
 	local yErr = math.abs(wrap(ty - u.TurretYaw))
 	local pErr = math.abs(tp - u.GunPitch)
+	-- (how far off laid the gun is: SessionKit.Tactics starts a short halt when it's nearly there)
+	u.LayErr, u.LayErrT = math.max(yErr, pErr), now
 	local d = (aimP - u.Pos).Magnitude
 	local wantGun = vehicle or s.Role == "AT" or s.InBuilding or d > 70
 	local g0 = gunCF(u, u.TurretYaw, u.GunPitch)
@@ -1484,7 +1811,7 @@ function TC.Step(u, dt, now)
 		u.MuzLOSFor = s; u.MuzLOSChk = now + 0.35; u.MuzLOSOK = true
 		local to = aimP - muzzleP
 		if to.Magnitude > 6 then
-			local hit = workspace:Raycast(muzzleP, to.Unit * (to.Magnitude - 3), shotParams(u))
+			local hit = GroundSys.Cast(muzzleP, to.Unit * (to.Magnitude - 3), shotParams(u))
 			if hit and hit.Instance ~= workspace.Terrain and not (s.Model and hit.Instance:IsDescendantOf(s.Model)) then
 				local A = Battle.Area()
 				if A and hit.Instance:IsDescendantOf(A) and not (A:FindFirstChild("Ground") and hit.Instance:IsDescendantOf(A.Ground)) then u.MuzLOSOK = false end
@@ -1496,7 +1823,7 @@ function TC.Step(u, dt, now)
 	if not vehicle and d < 70 and s.Role ~= "AT" and not s.InBuilding then wantGun = false end
 	local gunner = Battle.Crew.Has(u, "G")
 	local rocketsOnly = u.BaseGun and u.BaseGun.Indirect and u.BaseGun.Indirect.NoDirect
-	if wantGun and gunner and u.MuzLOSOK and not u.OutOfArc and not rocketsOnly and now > u.CannonReady and Battle.Modules.CanFire(u) and yErr < tol and pErr < tol and (math.abs(u.Speed) < 2.5 or u.SlowAdvance or vehicle or s.Role == "AT" or d < 45) then
+	if wantGun and gunner and u.MuzLOSOK and not u.OutOfArc and not rocketsOnly and now > u.CannonReady and Battle.Modules.CanFire(u) and yErr < tol and pErr < tol and not (u.HaltUntil and now < u.HaltUntil and math.abs(u.Speed) > 0.6) and (math.abs(u.Speed) < 2.5 or u.SlowAdvance or vehicle or s.Role == "AT" or d < 45) then
 		-- blasting through cover at something hidden: HE knocks the cover down fastest
 		if coverFire and not vehicle then TC.UseShell(u, heOr(u)) end
 		u.FireAt = (vehicle or not areaFire) and aimP or nil
@@ -1528,7 +1855,7 @@ function TC.Step(u, dt, now)
 		local to = aimP - from
 		local clear = true
 		if to.Magnitude > 4 then
-			local hit = workspace:Raycast(from, to.Unit * (to.Magnitude - 1.5), shotParams(u))
+			local hit = GroundSys.Cast(from, to.Unit * (to.Magnitude - 1.5), shotParams(u))
 			if hit and hit.Instance ~= workspace.Terrain and not (s.Model and hit.Instance:IsDescendantOf(s.Model)) then
 				local A = Battle.Area()
 				if A and hit.Instance:IsDescendantOf(A) and not (A:FindFirstChild("Ground") and hit.Instance:IsDescendantOf(A.Ground)) then clear = false end
@@ -1576,14 +1903,14 @@ function TC.PlayerArtyStep(u, dt, now)
 	local gunner = Battle.Crew.Has(u, "G")
 	local ty, d = u.TurretYaw, 0
 	if aim then d = flatV(aim - u.Pos).Magnitude; ty = solve(u, aim) end
-	local arc = (u.Casemate or math.pi) + (u.CasemateBonus or 0)
-	local inArc = math.abs(wrap(ty)) <= arc + math.rad(1)
-	ty = math.clamp(wrap(ty), -arc, arc)
+	local cty, out = clampArc(u, ty)
+	local inArc = out <= math.rad(1)
+	ty = cty
 	local gmax = u.GunMax or GUN_MAX
 	local f = math.clamp((d - minR) / math.max(1, maxR - minR), 0, 1)
-	local tp = math.min(gmax, math.rad(12) + f * math.max(0, gmax - math.rad(12)))
+	local tp = math.min(gmax, math.rad(12) + f * math.max(0, math.min(gmax, math.rad(45)) - math.rad(12)))
 	local ey = wrap(ty - u.TurretYaw)
-	local tr = (u.Traverse or TRAVERSE) * (gunner and 1 or 0.45) * ((u.TurretHurt and 0.5) or 1)
+	local tr = (u.Traverse or TRAVERSE) * (gunner and 1 or 0.45) * ((u.TurretHurt and 0.5) or 1) * Battle.Modules.TraverseMul(u)
 	u.TurretYaw = wrap(u.TurretYaw + math.clamp(ey, -tr * dt, tr * dt))
 	local el = (u.ElevRate or ELEV) * (gunner and 1 or 0.6)
 	u.GunPitch += math.clamp(tp - u.GunPitch, -el * dt, el * dt)
@@ -1623,14 +1950,11 @@ function TC.PlayerStep(u, dt, now)
 	if u.PArty and u.BaseGun and u.BaseGun.Indirect then return TC.PlayerArtyStep(u, dt, now) end
 	local ty, tp = u.TurretYaw, u.GunPitch
 	if u.PAim and (u.PAim - u.Pos).Magnitude > 3 then ty, tp = solve(u, u.PAim) end
-	if u.Casemate then
-		local arc = u.Casemate + (u.CasemateBonus or 0)
-		ty = math.clamp(wrap(ty), -arc, arc)
-	end
+	if u.Casemate then ty = (clampArc(u, ty)) end
 	tp = math.clamp(tp, u.GunMin or GUN_MIN, u.GunMax or GUN_MAX)
 	local gunner = Battle.Crew.Has(u, "G")
 	local ey = wrap(ty - u.TurretYaw)
-	local tr = (u.Traverse or TRAVERSE) * (u.LayMul or 1) * (gunner and 1 or 0.45) * ((u.TurretHurt and 0.5) or 1)
+	local tr = (u.Traverse or TRAVERSE) * (u.LayMul or 1) * (gunner and 1 or 0.45) * ((u.TurretHurt and 0.5) or 1) * Battle.Modules.TraverseMul(u)
 	local step = math.clamp(ey, -tr * dt, tr * dt)
 	if u.PitchFloor then
 		local ahead = u.TurretYaw + math.clamp(ey, -math.rad(14), math.rad(14))
@@ -1657,7 +1981,7 @@ function TC.PlayerStep(u, dt, now)
 		local g0 = gunCF(u, u.TurretYaw, u.GunPitch)
 		local mz = (g0 * u.MuzzleRel).Position
 		local st = mz - g0.LookVector * 1.5
-		local hit = workspace:Raycast(st, g0.LookVector * 300, shotParams(u))
+		local hit = GroundSys.Cast(st, g0.LookVector * 300, shotParams(u))
 		local gp = hit and hit.Position or (st + g0.LookVector * 300)
 		u.Model:SetAttribute("GunHit", Vector3.new(math.floor(gp.X * 20 + 0.5) / 20, math.floor(gp.Y * 20 + 0.5) / 20, math.floor(gp.Z * 20 + 0.5) / 20))
 	end
@@ -1669,7 +1993,7 @@ function TC.PlayerStep(u, dt, now)
 		local to = u.PAim - muzzle
 		local txt = ""
 		if to.Magnitude > 2 then
-			local hit = workspace:Raycast(muzzle - to.Unit * 1.5, to.Unit * math.min(300, to.Magnitude + 4), shotParams(u))
+			local hit = GroundSys.Cast(muzzle - to.Unit * 1.5, to.Unit * math.min(300, to.Magnitude + 4), shotParams(u))
 			local o = hit and Battle.UnitFromPart(hit.Instance)
 			if o and o ~= u and o.Side ~= u.Side and not o.Destroyed and Armor.Predict then
 				local ok, pr = pcall(Armor.Predict, o, hit.Instance, hit.Position, to.Unit, u.Gun, (hit.Position - muzzle).Magnitude)
@@ -1735,7 +2059,7 @@ function TC.PlayerStep(u, dt, now)
 		local g0 = gunCF(u, u.TurretYaw, u.GunPitch)
 		local from = (g0 * u.CoaxRel).Position
 		local aim = from + g0.LookVector * 100
-		local hit = workspace:Raycast(from, g0.LookVector * 140, shotParams(u))
+		local hit = GroundSys.Cast(from, g0.LookVector * 140, shotParams(u))
 		if hit then aim = hit.Position end
 		local fake = { Root = { Position = aim }, Hum = true, Pos = nil }
 		local ok = pcall(mgBurst, u, function() local g = gunCF(u, u.TurretYaw, u.GunPitch); return (g * u.CoaxRel).Position end, fake, "Coax")

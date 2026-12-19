@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local DayNight = require(game.ReplicatedStorage:WaitForChild("Squads"):WaitForChild("DayNight"))
 local Areas = workspace:WaitForChild("Areas")
-local SNOW = { Leningrad = true, Moscow = true, Bastogne = true, Bulge = true }
+local SNOW = { Moscow = true, Bastogne = true, Bulge = true }   -- (Leningrad: September 1941 since 10 Dec 2026, no snow)
 local LAMP_NAMES = { Lamp = true, Lantern = true }
 local WARM = Color3.fromRGB(255, 196, 120)
 local WINDOW = Color3.fromRGB(255, 186, 104)

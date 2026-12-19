@@ -16,7 +16,7 @@ S.List = {
 	{ Id = "ATGun", Tab = "Defensive", Name = "Anti-tank gun", Cost = 1000, Kind = "Place", Radius = 3.5, Cooldown = 15, Max = 3,
 		Blurb = "A towed anti-tank gun dug in where you put it, facing the enemy. Engages armour on its own; the crew drag it round for wide turns." },
 	{ Id = "AAGun", Tab = "Defensive", Name = "Light anti-aircraft gun", Cost = 800, Kind = "Place", Radius = 4, Cooldown = 20, Max = 2,
-		Blurb = "Your nation's light AA gun and its crew, dug in where you put it: the US M45 quad .50 Maxson mount, the German 3.7 cm Flak 37, the Soviet 37 mm 61-K, the Japanese 25 mm Type 96 triple. Quick-firing, short-reaching: it hoses down strafers and dive bombers that come in low. Enemy tanks can knock it out." },
+		Blurb = "Your nation's light AA gun and its crew, dug in where you put it: the US M45 quad .50 Maxson mount, the German 3.7 cm Flak 36, the Soviet 37 mm 61-K, the Japanese 25 mm Type 96 triple. Quick-firing, short-reaching: it hoses down strafers and dive bombers that come in low. Enemy tanks can knock it out." },
 	{ Id = "AAHeavyGun", Tab = "Defensive", Name = "Heavy anti-aircraft gun", Cost = 2600, Kind = "Place", Radius = 4.5, Cooldown = 30, Max = 1,
 		Blurb = "Your nation's heavy AA gun on its cruciform mount: the US 40 mm M1 Bofors, the German 8.8 cm Flak 36, the Soviet 85 mm 52-K. Long reach - the big guns fire time-fuzed shells that burst among bombers high overhead. Enemy tanks can knock it out." },
 	{ Id = "MobileAA", Tab = "Defensive", Name = "Mobile anti-aircraft", Cost = 2200, Kind = "Call", Cooldown = 60, Max = 1,
@@ -36,18 +36,18 @@ S.List = {
 	{ Id = "Artillery", Tab = "Offensive", Name = "Artillery barrage", Cost = 2000, Kind = "Point", Radius = 24, Cooldown = 90,
 		Blurb = "A battery fires 16 shells across a wide circle over ten seconds, each on a different spot. Keep your own tanks out of it." },
 	{ Id = "Infantry", Tab = "Offensive", Name = "Infantry group", Cost = 15, Kind = "Unit", Radius = 8, Cooldown = 10, Max = 5,
-		Blurb = "Five riflemen (one with your nation's anti-tank weapon) come up from camp. FOLLOW: they keep up behind your tanks. DEFEND: they dig in round the point you pick. Three men at a flag count as a tank when taking it. Up to 5 groups." },
+		Blurb = "A leader with an SMG, three riflemen and an anti-tank man come up from camp. FOLLOW: they keep up behind your tanks. DEFEND: they take the holes round the point you pick. Once out, FOLLOW and DEFEND re-order them all, free. Three men at a flag count as a tank. Up to 5 groups." },
 	{ Id = "LightTank", Tab = "Offensive", Name = "Light tank support", Cost = 40, Kind = "Unit", Radius = 8, Cooldown = 20, Max = 4,
-		Blurb = "A light tank of your nation's from the year's reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. Up to 4." },
+		Blurb = "A light tank of your nation's from the year's reserve. FOLLOW: it fights beside your platoon. DEFEND: it holds the point you pick, and counts at the flag like your own tanks. Once out, FOLLOW and DEFEND re-order them all, free. Up to 4." },
 	-- (Dec 2026) the bigger reinforcements: a medium (up to 2 each) and a heavy (1 each - in a party, 1 per commander)
 	{ Id = "MediumTank", Tab = "Offensive", Name = "Medium tank support", Cost = 90, Kind = "Unit", Radius = 8, Cooldown = 45, Max = 2,
-		Blurb = "A medium tank of your nation's from the year's reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. Up to 2." },
+		Blurb = "A medium tank of your nation's from the year's reserve. FOLLOW: it fights beside your platoon. DEFEND: it holds the point you pick, and counts at the flag like your own tanks. Once out, FOLLOW and DEFEND re-order them all, free. Up to 2." },
 	{ Id = "HeavyTank", Tab = "Offensive", Name = "Heavy tank support", Cost = 160, Kind = "Unit", Radius = 8, Cooldown = 90, Max = 1,
-		Blurb = "A heavy tank of your nation's from the year's reserve. FOLLOW: it tags along with your platoon and fights beside it. DEFEND: it holds the point you pick. One at a time (one each in a party)." },
+		Blurb = "A heavy tank of your nation's from the year's reserve. FOLLOW: it fights beside your platoon. DEFEND: it holds the point you pick, and counts at the flag like your own tanks. Once out, FOLLOW and DEFEND re-order it, free. One at a time (one each in a party)." },
 	-- ...and, earned with 100 tank reinforcements, one of the prototypes and oddities that really existed by then. It takes
 	-- the whole Manpower bar, and Manpower comes back at half speed for the rest of the front.
 	{ Id = "ExpTank", Tab = "Offensive", Name = "Experimental tank", Cost = 300, Kind = "Unit", Radius = 8, Cooldown = 120, Max = 1, AllManpower = true,
-		Blurb = "One of your nation's prototypes or oddities, brought up from the proving ground. FOLLOW or DEFEND like the others. It takes ALL your Manpower (a full bar), and your Manpower comes back 50% slower for the rest of this front. One per commander." },
+		Blurb = "One of your nation's prototypes or oddities, brought up from the proving ground. FOLLOW or DEFEND like the others (re-ordering it is free). It takes ALL your Manpower (a full bar), and your Manpower comes back 50% slower for the rest of this front. One per commander." },
 	{ Id = "Carpet", Tab = "Offensive", Name = "Carpet bombing (light)", Cost = 7500, Kind = "Point", Radius = 7, Length = 230, Cooldown = 600, Carpet = "Light", Passes = 2,
 		Blurb = "A chevron of bombers lays a dense carpet of light bombs along the line you choose (hold right-click and drag to turn it); each plane bombs its own lane, so bigger bombers cover a wider strip. A second chevron follows the first along the same line. Shreds infantry, soft vehicles and light buildings. Keep your own tanks well clear." },
 	{ Id = "CarpetHeavy", Tab = "Offensive", Name = "Carpet bombing (heavy)", Cost = 12500, Kind = "Point", Radius = 13, Length = 230, Cooldown = 840, Carpet = "Heavy", Passes = 2,
@@ -72,6 +72,25 @@ S.List = {
 	{ Id = "Tallboy", Tab = "Offensive", Name = "Tallboy", Cost = 130, Kind = "Point", Radius = 24, Length = 230, Cooldown = 900, Carpet = "Tallboy", Passes = 1,
 		Nations = { UK = true }, FromYear = 1944,
 		Blurb = "A lone 617 Squadron Lancaster flies over at height along the line you choose and drops one 12,000 lb Tallboy - Barnes Wallis's 'earthquake bomb'. It buries itself and goes off deep: one enormous blast that brings down everything round it and wrecks any tank close by. Keep your own tanks well clear." },
+}
+-- DIG IN (owner, 14 Dec 2026; [[Dig-in Defences]] slice 1): cheap field works your own sappers build - a tank pit or
+-- a camouflage net. Kind "Place" so it places like an emplacement (ghost, turning, PLACE), but the session's DigIn
+-- module runs it, not the emplacement code: E (pad Y while placing) changes the type. Max = standing per commander
+-- (a party: Ranks.PARTY_MAX.DigIn). Cooldown is per type (CD_DigIn_<type>). The price is the type's.
+table.insert(S.List, 1, { Id = "DigIn", Tab = "Defensive", Name = "Dig in", Cost = 10, Kind = "Place", Radius = 6, Cooldown = 6, Max = 8,
+	Blurb = "Sappers build field works in ground you hold: a tank pit (10), built up or dug in; five rifle pits your men fill first (8); a log wall that stops bullets until a tank or HE breaks it (10); or a camouflage net for a tank or pit (12). Pick DIG IN, then E changes it while placing; hold right-click and drag to turn it. Two teams, up to 8 works." })
+-- the kinds (SessionKit.DigIn builds them; Squads.DigInRules says where they may go). Work: seconds for a full
+-- team of four on site. Off: not offered. Short: the form in the placing banner (the full form overflowed it on a
+-- phone, v2339 review). The dug pit (owner, 14 Dec) is cut into the ground from its 2nd stage (Ground.AddPit and
+-- each client's own cut) and faces along its ground's square.
+S.DigInTypes = {
+	{ Id = "PitBuilt", Name = "Tank pit", Form = "built-up breastwork", Short = "built-up", Cost = 10, Template = "BuiltPit_Soviet", Kind = "Pit", MinNormal = 0.94, Work = 26 },
+	{ Id = "PitDug", Name = "Tank pit", Form = "dug in", Short = "dug", Cost = 10, Template = "DugPit_Soviet", Kind = "Pit", MinNormal = 0.94, Work = 32 },
+	-- (Slice 2, 14 Dec 2026: infantry cover - 5 rifle pits whose CoverSpots our infantry take first; a wall whose
+	--  3 sections a tank crushes, or HE of 75 mm+ within 2 studs knocks down)
+	{ Id = "Foxholes", Name = "Infantry cover", Form = "rifle pits", Short = "5 rifle pits", Cost = 8, Template = "Foxholes_Soviet", Kind = "Foxholes", MinNormal = 0.85, Work = 12 },
+	{ Id = "Wall", Name = "Wall", Form = "log and earth", Short = "log and earth", Cost = 10, Template = "Wall_Soviet", Kind = "Wall", MinNormal = 0.94, Work = 15 },
+	{ Id = "Net", Name = "Camouflage net", Form = "on poles", Cost = 12, Template = "CamoNet_Summer", Kind = "Net", MinNormal = 0.8, Work = 18 },
 }
 -- the prices in MANPOWER (what's in the list above is overwritten here, so it's all in one place)
 S.MANPOWER = { Start = 100, Max = 300, Regen = 0.5, PayDiv = 10 }
@@ -153,6 +172,9 @@ S.AAByYear = {
 	},
 }
 function S.AAVehicle(kind, fac, year)
+	-- (France before 1943 is the 1940 French army, not the Free French on US kit: it had no tracked or
+	--  half-track AA at all - the M13 and M16 came in 1942-43 - so none)
+	if fac == "France" and (tonumber(year) or 1943) < 1943 then return nil end
 	local set = S.AAByYear[kind] and S.AAByYear[kind][NAT[fac or "US"] or ""]
 	if not set then return nil end
 	local y = tonumber(year) or 1943
@@ -208,13 +230,15 @@ S.AAGuns = {
 }
 -- the enemy's AA emplacements (the same 40 mm Bofors-pattern gun, by the enemy's nation)
 -- the emplacements (SupportModels), the gun each one fires and its name, by nation and weight
--- (US: the M45 quadmount on its trailer and the 40 mm M1 Bofors; Germany: the 3.7 cm Flak 37 and the 8.8 cm
+-- (US: the M45 quadmount on its trailer and the 40 mm M1 Bofors; Germany: the 3.7 cm Flak 36 and the 8.8 cm
 --  Flak 36; USSR: the 37 mm 61-K and the 85 mm 52-K. Japan, France and the rest field the Bofors pattern.)
 S.AAEmplacement = {
-	Light = { US = { "AA_Light_US", "Quad50", "M45 quad .50" }, Germany = { "AA_Light_Germany", "Flak37", "3.7 cm Flak 37" }, USSR = { "AAGun", "K61", "37 mm 61-K" } },
+	Light = { US = { "AA_Light_US", "Quad50", "M45 quad .50" }, Germany = { "AA_Light_Germany", "Flak37", "3.7 cm Flak 36" }, USSR = { "AAGun", "K61", "37 mm 61-K" } },
 	Heavy = { US = { "AAGun", "Bofors", "40 mm M1 Bofors" }, Germany = { "AA_Heavy_Germany", "Flak36_88", "8.8 cm Flak 36" }, USSR = { "AA_Heavy_USSR", "K52", "85 mm 52-K" } },
 }
-function S.AAEmplacementFor(weight, fac)
+function S.AAEmplacementFor(weight, fac, year)
+	-- France in 1940 (Paris): the Bofors pattern, not the US M45 quad mount the Free French got in 1944
+	if fac == "France" and (tonumber(year) or 1943) < 1943 then return "AAGun", "Bofors", "40 mm Bofors" end
 	local set = S.AAEmplacement[weight] or S.AAEmplacement.Light
 	-- Japan: the 25 mm Type 96 triple mount (light); its 40 mm Type 5, a copy of the Bofors (heavy)
 	if fac == "Japan" then

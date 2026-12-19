@@ -12,10 +12,12 @@ local W = {}
 local NAMES = { "wheel", "sprocket", "idler", "roller" }
 -- round-looking parts that are NOT wheels and must never spin (the Bison's coil springs, shock absorbers, swing arms)
 local NOT_WHEELS = { "susp", "spring", "shock", "arm", "damper", "coil", "leaf", "torsion", "hatch", "lamp", "light",
-	"hinge", "steering", "turn", "spare", "wheelbase", "bogie", "fender", "mud" }
+	"hinge", "steering", "turn", "spare", "wheelbase", "bogie", "fender", "mud", "transmission", "winch", "drum",
+	"reel", "spool", "cable", "jack", "crane", "boom", "cap", "headlight", "periscope" }
 local function excluded(p)
 	if p:GetAttribute("NoSpin") then return true end
-	local n = p.Name:lower()
+	-- ("return" holds "turn": without this every ReturnRoller was taken for a turn signal and never spun)
+	local n = (p.Name:lower():gsub("return", "ret"))
 	for _, k in NOT_WHEELS do if n:find(k, 1, true) then return true end end
 	return false
 end
@@ -34,19 +36,35 @@ local function extents(rootCF, p)
 end
 -- a wheel is round: the corners of its square side-on outline are empty. A square plate (an idler cover, a
 -- side skirt panel) passes the bounding-box test but is solid there - probe the four corners side-on.
+-- Only the part's own collision geometry knows which it is (a round wheel mesh and a square plate have the same
+-- Size), so the probe needs a world. Tanks are rigged before they're parented, so a part outside Workspace is
+-- probed as a copy in a private WorldModel (made once per Find, destroyed at its end). Before Dec 2026 this
+-- probe was skipped outside Workspace, i.e. on every battle tank, and square plates spun as wheels.
+local probeWorld
 local function squareFace(root, p, e)
-	if not p:IsDescendantOf(workspace) then return false end   -- (can't probe outside the world: trust the shape test)
-	local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = { p }
-	local was = p.CanQuery; p.CanQuery = true
+	local world, target, tmp = workspace, p, nil
+	if not p:IsDescendantOf(workspace) then
+		tmp = p:Clone()
+		if not tmp then return false end   -- (not Archivable: can't probe, trust the shape test)
+		tmp:ClearAllChildren()
+		if not probeWorld or not probeWorld.Parent then
+			probeWorld = Instance.new("WorldModel"); probeWorld.Name = "WheelRigProbe"
+			probeWorld.Parent = game:GetService("ServerStorage")
+		end
+		tmp.Anchored = true; tmp.CFrame = p.CFrame; tmp.Parent = probeWorld
+		world, target = probeWorld, tmp
+	end
+	local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = { target }
+	local was = target.CanQuery; target.CanQuery = true
 	local R = root.CFrame.Rotation
 	local side = R.RightVector
 	local hits = 0
 	for _, c in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
 		local off = R.UpVector * c[1] * e.Y * 0.42 + R.LookVector * c[2] * e.Z * 0.42
-		local from = p.Position + off + side * (e.X + 1)
-		if workspace:Raycast(from, -side * (e.X * 2 + 2), rp) then hits += 1 end
+		local from = target.Position + off + side * (e.X + 1)
+		if world:Raycast(from, -side * (e.X * 2 + 2), rp) then hits += 1 end
 	end
-	p.CanQuery = was
+	if tmp then tmp:Destroy() else target.CanQuery = was end
 	return hits >= 3
 end
 function W.Find(m, root)
@@ -54,6 +72,33 @@ function W.Find(m, root)
 	local cf, size = m:GetBoundingBox()
 	local centreY = root.CFrame:ToObjectSpace(cf).Position.Y
 	local list = {}
+	-- a tracked hull's running gear lives inside its tracks: an unnamed round part must sit in a Track box's band
+	-- (across, along, and no higher than a return roller on the top run). Round bits on the hull sides - tow-cable
+	-- reels, jacks, fuel caps, a TRV's winch drum - used to be taken for wheels and spun as the tank drove.
+	local tracks = {}
+	for _, t in m:GetChildren() do
+		if t.Name == "Track" and t:IsA("BasePart") then
+			table.insert(tracks, { C = root.CFrame:PointToObjectSpace(t.Position), S = t.Size })
+		end
+	end
+	-- (a towed gun's template carries Track boxes too, but its wheels stand out beside the trail: no track rule)
+	local okC, Cat = pcall(require, game.ReplicatedStorage.Squads.TankCatalog)
+	local spec = okC and Cat.Tanks[m:GetAttribute("TankId") or ""]
+	if spec and spec.Static then table.clear(tracks) end
+	local tracked = #tracks > 0 or m:GetAttribute("Drive") == "Tracked"
+	local function inTrack(rel, r)
+		if #tracks == 0 then return true end
+		for _, t in tracks do
+			local top = t.C.Y + t.S.Y / 2
+			if math.abs(rel.X - t.C.X) < t.S.X / 2 + 0.3 and math.abs(rel.Z - t.C.Z) < t.S.Z / 2 + 0.6 and rel.Y < top + 0.25 then
+				-- wholly inside the track loop: a road wheel. Poking out of the top: only a small return roller - or,
+				-- at either end of the run, the sprocket / idler (the LVT's ride high).
+				if rel.Y + r <= top + 0.05 or r <= 0.22 then return true end
+				return "end"   -- (kept only if it turns out to be the first or last wheel of its run: see below)
+			end
+		end
+		return false
+	end
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") and p ~= root and p.Transparency < 1 and not (turret and p:IsDescendantOf(turret)) and not excluded(p) then
 			local e = extents(root.CFrame, p)
@@ -62,23 +107,46 @@ function W.Find(m, root)
 			local low = rel.Y < centreY + 0.05
 			local ok = false
 			if named(p) then
-				ok = round and e.Y > 0.15 and low
+				-- (a return roller carries the top run, so on a low hull under a tall superstructure it can sit above
+				-- the model's centre: a named roller inside a Track box's band counts too)
+				ok = round and e.Y > 0.15 and (low or (#tracks > 0 and p.Name:lower():find("roller", 1, true) ~= nil
+					and inTrack(rel, (e.Y + e.Z) / 4) ~= false))
 			else
 				ok = round and e.X < 1.0 * e.Y and e.Y > 0.25 and e.Y < size.Y * 0.6 and low and math.abs(rel.X) > size.X * 0.25
 			end
 			if ok and not named(p) and squareFace(root, p, e) then ok = false end
+			local endOnly = false
+			if ok and not named(p) then
+				local it = inTrack(rel, (e.Y + e.Z) / 4)
+				if not it then ok = false elseif it == "end" then endOnly = true end
+			end
 			-- a lorry's whole axle as one mesh (both wheels, one either side): round side-on, across the middle, the
 			-- width of the vehicle - it turns about its own centre like one wheel. (Vehicles without a turret only; a
 			-- tandem pair merged into one mesh is longer than it is tall and is left alone.)
 			local axle = false
-			if not ok and not turret and m:GetAttribute("Drive") ~= "Tracked" and round and not named(p) and e.X > 1.5 * e.Y and math.abs(rel.X) < 0.35 and e.Y > 0.4 and e.Y < size.Y * 0.6 and low
+			if not ok and not turret and not tracked and round and not named(p) and e.X > 1.5 * e.Y and math.abs(rel.X) < 0.35 and e.Y > 0.4 and e.Y < size.Y * 0.6 and low
 				and rel.Y - e.Y / 2 < centreY - size.Y * 0.3 then
 				ok = true; axle = true
 			end
-			if ok then table.insert(list, { Part = p, R = math.max(0.1, (e.Y + e.Z) / 4), Axle = axle, Z = rel.Z }) end
+			if ok then table.insert(list, { Part = p, R = math.max(0.1, (e.Y + e.Z) / 4), Axle = axle, Z = rel.Z, X = rel.X, EndOnly = endOnly }) end
 		end
 	end
-	return list
+	-- a big round part riding above the track box is a sprocket or idler only at the very front or back of its
+	-- side's run of wheels; anywhere in between it's hull clutter (a cable reel, a jack) and must not spin
+	local keep = {}
+	for _, w in list do
+		if w.EndOnly then
+			local lo, hi = math.huge, -math.huge
+			for _, v in list do
+				if not v.EndOnly and math.sign(v.X) == math.sign(w.X) then lo = math.min(lo, v.Z); hi = math.max(hi, v.Z) end
+			end
+			if w.Z <= lo + 0.3 or w.Z >= hi - 0.3 then table.insert(keep, w) end
+		else
+			table.insert(keep, w)
+		end
+	end
+	if probeWorld then probeWorld:Destroy(); probeWorld = nil end
+	return keep
 end
 function W.Rig(m, root)
 	local list = W.Find(m, root)

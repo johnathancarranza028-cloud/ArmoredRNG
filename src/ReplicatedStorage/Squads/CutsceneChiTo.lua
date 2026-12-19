@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneChiTo - "Sagami Arsenal". Early morning, 1945, the long assembly hall of the Sagami Army Arsenal.
 	Cold blue shadow inside; low gold sunlight slanting through the tall steel windows in shafts full of dust.
@@ -768,7 +769,7 @@ return function(S, X)
 	cr8.target = -2.5
 	S.sound(SFX.Chain, at(CX, 9, -6), 0.32 * VOL, 0.75, false, 30)
 	local tgt = TCF.Position + H.YVector * 1.6
-	task.delay(2.6, function() S.focus(12, 7) end)
+	SCN.delay(2.6, function() S.focus(12, 7) end)
 	S.focus(5, 4)
 	crane({ at(-27, 2.4, -11.6), at(-19, 2.2, -11.4), at(-11, 2.6, -10.6) }, { at(-12, 2.0, -6), tgt + H.XVector * -4, tgt }, 7.8)
 	-- 3. the canvas comes off
@@ -787,8 +788,8 @@ return function(S, X)
 	end
 	for _, Ac in pullers do Ac.Phase = "pull" end
 	S.sound(SFX.Cloth, TCF.Position, 0.9 * VOL, 0.55, false, 25)
-	task.delay(1.6, function() S.sound(SFX.Cloth, TCF.Position, 0.8 * VOL, 0.48, false, 25) end)
-	task.delay(2.9, function() S.sound(SND.Whoosh, TCF.Position, 0.35 * VOL, 0.5, false, 25) end)
+	SCN.delay(1.6, function() S.sound(SFX.Cloth, TCF.Position, 0.8 * VOL, 0.48, false, 25) end)
+	SCN.delay(2.9, function() S.sound(SND.Whoosh, TCF.Position, 0.35 * VOL, 0.5, false, 25) end)
 	local PULL = 4.6
 	local tp, dusted = 0, false
 	while tp < PULL + 1.0 do
@@ -844,7 +845,7 @@ return function(S, X)
 		S.focus(1.0, 0.45)
 		local ps = { tip + ax * 1.1 + side * 0.55 + Vector3.yAxis * 0.32, tip + ax * 0.1 + side * 0.65 + Vector3.yAxis * 0.3, root + ax * 2.6 + side * 1.35 + Vector3.yAxis * 0.6, root + ax * 2.9 + side * 2.5 + Vector3.yAxis * 1.25 }
 		local ts = { tip, tip - ax * 0.8, root + ax * 1.0, root + ax * 0.4 + Vector3.yAxis * 0.1 }
-		task.spawn(function()
+		SCN.spawn(function()
 			local t = 0
 			while t < 6.4 do t += RunService.RenderStepped:Wait() * S.speed(); S.focus(0.8 + 0.5 * smooth(math.min(1, t / 6.4)), 0.45) end
 		end)
@@ -858,9 +859,9 @@ return function(S, X)
 	S.camCF = look(c5a, tg5)
 	local w0 = 0
 	while w0 < 0.9 do w0 += RunService.RenderStepped:Wait() * S.speed(); S.camCF = breath(look(c5a, tg5)) end
-	local gear = S.sound(SND.Gear, tg5, 0.5 * VOL, 0.78, true, 25)
+	local gear = S.sound(SND.Gear, tg5, 0, 0.78, true, 25) -- silent: the turret was turned by hand
 	birdsGo = true
-	task.delay(0.4, function() S.sound(SFX.Wings, at(3, HH, 0), 0.5 * VOL, 1, false, 30) end)
+	SCN.delay(0.4, function() S.sound(SFX.Wings, at(3, HH, 0), 0.5 * VOL, 1, false, 30) end)
 	roofDust[1]:Emit(60); roofDust[2]:Emit(8); roofDust[1].Rate = 18; roofDust[2].Rate = 2
 	local yaw0 = T and T.Turret and T.Turret.Yaw or 0
 	local pit0 = T and T.Turret and T.Turret.Pitch or 0
@@ -897,7 +898,7 @@ return function(S, X)
 		local yawA = T.Turret.Yaw
 		local pitA = T.Turret.Pitch
 		local yawB = T.aimYaw(T.Turret, at(40, 3, 1))
-		task.spawn(function()
+		SCN.spawn(function()
 			local t = 0
 			while t < 6 do
 				t += RunService.RenderStepped:Wait() * S.speed()

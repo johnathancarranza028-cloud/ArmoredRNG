@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneBattle - a ~30 second action film for one tank, from a spec. Used by the late-2026 legendary films that
 	are battle scenes (real ones, or clearly-labelled "WHAT IF" ones for prototypes that never fought).
@@ -208,7 +209,7 @@ return function(S, X, spec)
 	local function shoot(target, V, isBuilding)
 		K.fire(T, CAL, { K = math.clamp(CAL / 70, 1, 2.2), Boom = CAL >= 120 })
 		local mp = T.muzzle(T.Turret)
-		task.spawn(function()
+		SCN.spawn(function()
 			S.tracer(mp, target, Color3.fromRGB(255, 160, 90), CAL >= 140 and 400 or 750, 0.32)
 			if V then
 				pcall(K.penetrate, V, mp); S.wait(0.35); K.kill(V)
@@ -256,20 +257,20 @@ return function(S, X, spec)
 	S.camCF = CFrame.lookAt(c0, at(0, 3, 22))
 	S.unblack(0.8)
 	if spec.WhatIf then
-		K.card({ "WHAT IF...", spec.WhatIf }, 3.4)
-		task.delay(3.6, function() if S.folder.Parent then K.card(spec.Card, 3.2) end end)
+		K.card({ "WHAT IF...", spec.WhatIf }, 2.8)
+		SCN.delay(3.0, function() if S.folder.Parent then K.card(spec.Card, 2.8) end end)
 	else
-		K.card(spec.Card, 3.6)
+		K.card(spec.Card, 3.2)
 	end
 	for k = -2, 2 do S.smoke(at(k * 4 + rng:NextNumber(-1, 1), 1.2, 16 + rng:NextNumber(-3, 3)), 8, 2.6, snow and Color3.fromRGB(196, 198, 206) or Color3.fromRGB(150, 144, 136), 1.4, 7, Vector3.new(0.3, 0.4, 0), 60) end
 	drv.s = 4; drv.want = 2.8; drv.acc = 1.4
 	local stopC = E.watch(c0, T, Vector3.new(0, T.Size.Y * 0.55, 0))
-	S.wait(1.8)
-	E.gunFlash(m1(), (T.Base.Position - m1()).Unit, 0.8)
+	S.wait(1.6)
+	E.gunFlash(m1(), (T.Base.Position - m1()).Unit, 0.8, first.Cal, T1)
 	K.bounce(T, m1(), Vector3.new(0.4, T.Size.Y * 0.78, -T.Size.Z * 0.2), { Cal = first.Cal or 75, K = 0, Blast = false, Dent = true })
-	S.wait(2.0)
+	S.wait(1.4)
 	say("hit")
-	S.wait(1.2)
+	S.wait(1.0)
 	stopC()
 
 	-- ================================ 2. (5-11) ALONGSIDE, UNDER FIRE ================================
@@ -278,15 +279,15 @@ return function(S, X, spec)
 	local side = E.ride(T, Vector3.new(-T.Size.X * 1.5 - 1.5, 1.4, -T.Size.Z * 0.25), Vector3.new(0, T.Size.Y * 0.5, 1))
 	say("go")
 	local mgOn = true
-	task.spawn(function()
+	SCN.spawn(function()
 		local mg = at(-14, 3.5, -40)
 		while mgOn and S.folder.Parent do
 			S.sound(SND.MG, mg, 0.5, 1.2, false, 120)
 			for _ = 1, 9 do
 				if not mgOn then break end
 				local aim = (T.Base * CFrame.new(rng:NextNumber(-1.5, 1.5), rng:NextNumber(1, T.Size.Y * 0.9), rng:NextNumber(-3, 3))).Position
-				task.spawn(S.tracer, mg, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
-				task.delay(0.08, function() pcall(S.sparks, aim, (mg - aim).Unit, 6, 18) end)
+				SCN.spawn(S.tracer, mg, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
+				SCN.delay(0.08, function() pcall(S.sparks, aim, (mg - aim).Unit, 6, 18) end)
 				S.mgFlash(mg, (aim - mg).Unit, 0.5)
 				task.wait(0.07)
 			end
@@ -295,7 +296,7 @@ return function(S, X, spec)
 	end)
 	-- (any secondary turrets swing round and rake the street ahead with their machine guns)
 	for _, r in T.Subs or {} do
-		task.spawn(function()
+		SCN.spawn(function()
 			local tgt = at(rng:NextNumber(-12, 12), 2, -60)
 			K.traverse(T, tgt, 0.8, r)
 			S.wait(0.8)
@@ -303,7 +304,7 @@ return function(S, X, spec)
 				for _ = 1, 6 do
 					local mp, dir = T.muzzle(r)
 					S.mgFlash(mp, dir, 0.6)
-					task.spawn(S.tracer, mp, mp + dir * 60 + Vector3.new(rng:NextNumber(-2, 2), rng:NextNumber(-1, 0.5), 0), Color3.fromRGB(255, 150, 90), 600, 0.12)
+					SCN.spawn(S.tracer, mp, mp + dir * 60 + Vector3.new(rng:NextNumber(-2, 2), rng:NextNumber(-1, 0.5), 0), Color3.fromRGB(255, 150, 90), 600, 0.12)
 					S.wait(0.08)
 				end
 				S.sound(SND.MG, T.Base.Position, 0.5, 1.15, false, 100)
@@ -311,14 +312,14 @@ return function(S, X, spec)
 			end
 		end)
 	end
-	S.wait(1.4)
-	E.gunFlash(m1(), (T.Base.Position - m1()).Unit, 0.8)
+	S.wait(1.2)
+	E.gunFlash(m1(), (T.Base.Position - m1()).Unit, 0.8, first.Cal, T1)
 	K.bounce(T, m1(), Vector3.new(-0.8, T.Size.Y * 0.4, -T.Size.Z * 0.46), { Cal = first.Cal or 75, K = 0, Blast = false, Dent = true })
-	task.delay(0.9, function() local p = (T.Base * CFrame.new(-7, 0, -6)).Position; S.geyser(Vector3.new(p.X, O.Y, p.Z), DIRT, 1.1); S.sound(SND.Expl, p, 1, 1, false, 250) end)
-	S.wait(2.0)
-	E.gunFlash(m1(), (T.Base.Position - m1()).Unit, 0.8)
+	SCN.delay(0.9, function() local p = (T.Base * CFrame.new(-7, 0, -6)).Position; S.geyser(Vector3.new(p.X, O.Y, p.Z), DIRT, 1.1); S.sound(SND.Expl, p, 1, 1, false, 250) end)
+	S.wait(1.6)
+	E.gunFlash(m1(), (T.Base.Position - m1()).Unit, 0.8, first.Cal, T1)
 	K.bounce(T, m1(), Vector3.new(0.9, T.Size.Y * 0.55, -T.Size.Z * 0.44), { Cal = first.Cal or 75, K = 0, Blast = false, Dent = true })
-	S.wait(2.2)
+	S.wait(1.6)
 	side()
 
 	-- ================================ 3. (11-17) HALT, LAY, FIRE ================================
@@ -329,9 +330,9 @@ return function(S, X, spec)
 	local ov = E.ride(T, Vector3.new(0.6, T.Size.Y + 2.4, T.Size.Z * 0.5 + 3.5), Vector3.new(-0.6, 1.4, -40))
 	local a1 = aimAt(T1, P1P + Vector3.new(0, 2, 0))
 	if T.Turret then K.traverse(T, a1, 0.6) end
-	S.wait(2.4)
+	S.wait(2.0)
 	shoot(a1, T1)
-	S.wait(3.2)
+	S.wait(2.3)
 	ov()
 
 	-- ================================ 4. (17-25) THE SECOND: it fires, bounces; the hero goes at it ================================
@@ -352,7 +353,7 @@ return function(S, X, spec)
 	say("second")
 	S.wait(0.8)
 	if not building[1] or second.Id == "Bunker" then
-		E.gunFlash(m2(), (T.Base.Position - m2()).Unit, 0.9)
+		E.gunFlash(m2(), (T.Base.Position - m2()).Unit, 0.9, second.Cal, T2)
 		S.sound(SND.G75s, m2(), 1, 1, false, 200)
 		K.bounce(T, m2(), Vector3.new(0.4, T.Size.Y * 0.8, -T.Size.Z * 0.18), { Cal = second.Cal or 75, K = 0, Blast = false, Dent = true })
 	else
@@ -360,12 +361,12 @@ return function(S, X, spec)
 		local w = SP2 + Vector3.new(-3, 4, 4)
 		for _ = 1, 3 do
 			S.mgFlash(w, (T.Base.Position - w).Unit, 0.8)
-			task.spawn(S.tracer, w, (T.Base * CFrame.new(0, T.Size.Y * 0.6, -T.Size.Z * 0.4)).Position, Color3.fromRGB(255, 140, 90), 600, 0.2)
+			SCN.spawn(S.tracer, w, (T.Base * CFrame.new(0, T.Size.Y * 0.6, -T.Size.Z * 0.4)).Position, Color3.fromRGB(255, 140, 90), 600, 0.2)
 			S.sound(SND.G37, w, 0.7, 1.1, false, 150)
 			S.wait(0.35)
 		end
 	end
-	S.wait(0.9)
+	S.wait(0.7)
 	say("smash")
 	drv.want = 4.5; drv.acc = 3
 	local a2 = T2 and aimAt(T2, SP2) or (SP2 + Vector3.new(0, building[1] and 3 or 1.4, 0))
@@ -384,7 +385,7 @@ return function(S, X, spec)
 		end
 	end)
 	local tr = 0
-	while drv.s < PL - 8 and tr < 3.6 do S.wait(0.05); tr += 0.05 end
+	while drv.s < PL - 8 and tr < 3.0 do S.wait(0.05); tr += 0.05 end
 	drv.want = 0; drv.acc = 6
 	S.wait(0.5)
 	shoot(a2, T2, building[1] ~= nil)
@@ -395,7 +396,7 @@ return function(S, X, spec)
 	S.fov(50)
 	S.focus(16, 20)
 	S.camCF = CFrame.lookAt(xp, SP2 + Vector3.new(-2, 2.5, 0))
-	S.wait(2.6)
+	S.wait(2.1)
 
 	-- ================================ 5. (25-31) THE HERO ================================
 	drv.want = 2.4; drv.acc = 2
@@ -403,10 +404,10 @@ return function(S, X, spec)
 	S.focus(14, 30)
 	local e0 = (T.Base * CFrame.new(-T.Size.X * 0.6, 1.0, -T.Size.Z * 0.5 - 7)).Position
 	local stopE = S.every(function() S.camCF = CFrame.lookAt(e0, T.Base.Position + Vector3.new(0, T.Size.Y * 0.6, 0)) end)
-	S.wait(1.2)
-	K.card(spec.End, 4)
-	S.wait(4.4)
-	S.black(1.0)
+	S.wait(1.0)
+	K.card(spec.End, 3.0)
+	S.wait(3.2)
+	S.black(0.8)
 	stopE()
 	K.silence()
 	S.wait(0.3)

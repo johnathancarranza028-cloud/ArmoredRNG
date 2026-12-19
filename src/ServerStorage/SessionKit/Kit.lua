@@ -98,6 +98,18 @@ function Kit.AllTanks()
 	for _, f in Kit.SquadFolders() do for _, t in f:GetChildren() do table.insert(out, t) end end
 	return out
 end
+-- this battle's own vehicles and guns on our side that aren't a platoon: called-in support tanks, the Advance's
+-- tanks, the assault carriers and the emplaced AT guns (workspace.Squads._Support_<id>, like _SupportAA_ and
+-- _Axis_). Under Squads so the client's tank code (turret and gun motors, tracks, track marks, engine audio,
+-- recoil, crews, damage) runs on them; they lived in workspace.Support_<id> before 16 Dec 2026 and never moved
+-- a turret. MG nests and towed AA guns are still in workspace.Support_<id>.
+function Kit.SupportUnits()
+	local sq = workspace:FindFirstChild("Squads")
+	if not sq then sq = Instance.new("Folder"); sq.Name = "Squads"; sq.Parent = workspace end
+	local f = sq:FindFirstChild("_Support_" .. Kit.UserId)
+	if not f then f = Instance.new("Folder"); f.Name = "_Support_" .. Kit.UserId; f.Parent = sq end
+	return f
+end
 -- Studio testing only: ServerStorage.Sessions.S_<id>.PartyTest:Invoke("Cap", n) pretends the party is n strong
 -- (the platoon share recounts), Invoke("Cap", nil) puts it back
 if game:GetService("RunService"):IsStudio() then

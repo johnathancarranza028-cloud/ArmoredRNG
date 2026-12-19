@@ -1,4 +1,5 @@
 local Kit = require(script.Parent.Kit)
+local TextCase = require(game.ReplicatedStorage.Squads:WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local Tracers = require(game.ReplicatedStorage.Squads:WaitForChild("Tracers"))
 --[[
 	EnemyServer — German infantry (mini R15 soldiers) defending the city.
@@ -16,10 +17,17 @@ local Tracers = require(game.ReplicatedStorage.Squads:WaitForChild("Tracers"))
 	  A patrol walks Avenue Barricade west <-> east; when it hears fighting or sees a tank it takes cover in that zone.
 ]]
 local PFS = game:GetService("PathfindingService")
+local STUDIO = game:GetService("RunService"):IsStudio()
 local Debris = game:GetService("Debris")
 local Battle = require(script.Parent.Battle)
 local ZoneMap = require(script.Parent.ZoneMap)
 local TCok, TCmod = pcall(require, script.Parent.TankCombat)   -- night: darkness + flare light
+-- shell holes (G4, 11 Dec 2026): a crater R >= 1.5 gives cover slots on its forward wall (CraterUse); every ray
+-- that decides who sees or hits whom goes down into crater bowls and stops at their lips (Ground.Cast)
+local GroundSys = require(script.Parent.Ground)
+local CraterUse = require(script.Parent.CraterUse)
+-- (SMG men - a share of the riflemen by nation and year - and the leaderless rule: SessionKit.InfantryRoles, 15 Dec 2026)
+local IR = require(script.Parent.InfantryRoles)
 local TEMPL = game.ServerStorage.EnemyTemplates
 -- all enemy infantry lives in one folder; the active area is re-scanned whenever the campaign moves on
 local folder = workspace:FindFirstChild("Enemies_" .. Kit.UserId) or Instance.new("Folder"); folder.Name = "Enemies_" .. Kit.UserId; folder.Parent = workspace
@@ -37,6 +45,22 @@ local GRENADE = { Name = "AT grenade", Cal = 60, Pen = 38, Drop = 0, Dmg = 16, H
 local GRENADE_RANGE = 11
 local WALK_SPEED, RUN_SPEED, PATROL_SPEED = 7.5, 13, 5
 local PATROL_ZONE = "AvenueBarricade"
+-- (PerfLoad, 17 Dec 2026) a front's garrison - about 90 men of about 330 instances each - was cleared and placed
+-- in one server frame: 0.4-0.7 s with the server frozen for everyone. The arrival now spreads the clearing and
+-- the placing over frames (about 5 ms of work a frame), and no man thinks until the whole garrison stands, so
+-- the garrison comes out as it did in one frame. A newer arrival stops an older deploy where it is.
+-- Studio switch: workspace PerfLoadOff = true gives the old one-frame deploy.
+local deploy = { Thread = nil, T = 0, Own = setmetatable({}, { __mode = "k" }) }
+local SPREAD_S = 0.005
+local function spreadStep()
+	local me = coroutine.running()
+	if not deploy.Own[me] then return end
+	if deploy.Thread ~= me then coroutine.yield() end      -- (a newer arrival took over: this deploy stops here for good)
+	if os.clock() - deploy.T < SPREAD_S then return end
+	task.wait()
+	if deploy.Thread ~= me then coroutine.yield() end
+	deploy.T = os.clock()
+end
 
 local ammoOf, useAmmo, reloadOf
 -- ---------------- positions (rebuilt per area) ----------------
@@ -49,7 +73,17 @@ local function openSpot(p: Vector3)
 	end
 	return true
 end
-local function scanArea()
+-- cover built for the attacker (First Fight, 5 Dec 2026: the Kursk embankment, the Vienna farm and canal bank...)
+-- carries NoEnemyCover = true on the model, part or volume: no enemy cover spot is made from it
+local function noCover(x)
+	while x and x ~= workspace and x ~= game do
+		if x:GetAttribute("NoEnemyCover") then return true end
+		if x == L then return false end
+		x = x.Parent
+	end
+	return false
+end
+local function scanArea(quiet)
 	L = workspace.Areas:WaitForChild(ZoneMap.Area)
 	table.clear(positions); table.clear(graphs)
 	local ex = { folder, L.Zones, workspace:FindFirstChild("Squads") }
@@ -110,7 +144,7 @@ local function scanArea()
 	-- anything lower than a crouching man (1.3 studs) hides nobody. They kneel right against it.
 	for _, bar in barricadeFolder:GetChildren() do
 		local ok, cf, size = pcall(function() if bar:IsA("Model") then return bar:GetBoundingBox() end return bar.CFrame, bar.Size end)
-		if ok and cf and size.Y > 1.3 and bar.Name ~= "Hedgehog" then
+		if ok and cf and size.Y > 1.3 and bar.Name ~= "Hedgehog" and not noCover(bar) then
 			local axes = { { cf.RightVector, size.X, cf.LookVector, size.Z }, { cf.LookVector, size.Z, cf.RightVector, size.X } }
 			local a = axes[size.X < size.Z and 1 or 2]
 			local toCamp = campPos - cf.Position
@@ -148,7 +182,7 @@ local function scanArea()
 	end
 	local droppedCorners = 0
 	for _, b in buildings:GetChildren() do
-		if b:IsA("Model") then
+		if b:IsA("Model") and not noCover(b) then
 			local cf, size = b:GetBoundingBox()
 			-- the footprint flat on the ground, in the box's heading (a model whose box is tipped on its side would
 			-- otherwise put its "corners" metres up in the air or out across the map)
@@ -187,7 +221,7 @@ local function scanArea()
 	local marks = L:FindFirstChild("FirePoints")
 	if marks then
 		for _, p in marks:GetChildren() do
-			if p:IsA("BasePart") then
+			if p:IsA("BasePart") and not noCover(p) then
 				local g = p.Position - Vector3.new(0, p.Size.Y / 2, 0)
 				table.insert(positions, { cf = CFrame.new(g) * p.CFrame.Rotation, pos = g, access = "Path", kind = p:GetAttribute("Kind") or "Barricade",
 					zone = ZoneMap.ZoneAt(g), indoor = false })
@@ -212,6 +246,8 @@ local function scanArea()
 				f = f.Unit
 				for _, h in { 0.9, 0.45, 1.4 } do
 					hit = workspace:Raycast(fp.pos + Vector3.new(0, h, 0) - f * 0.3, f * 3.4, crp)
+					-- (NoEnemyCover: the spot isn't matched to that object - it stays an open firing spot)
+					if hit and noCover(hit.Instance) then hit = nil end
 					if hit then break end
 				end
 			end
@@ -284,11 +320,48 @@ local function scanArea()
 		end
 		if ok then table.insert(positions, fp) end
 	end
-	print(string.format("[Enemy] %s: cover spots %d -> %d (object capacity + spacing; %d building corners facing the attack dropped; %d in the river dropped)", ZoneMap.Area, before, #positions, droppedCorners, wet))
+	if not quiet then print(string.format("[Enemy] %s: cover spots %d -> %d (object capacity + spacing; %d building corners facing the attack dropped; %d in the river dropped)", ZoneMap.Area, before, #positions, droppedCorners, wet)) end
 end
-scanArea()
-local function broken(fp) return fp.part and (not fp.part.Parent or fp.part:GetAttribute("Broken")) end
+scanArea(true)     -- (a first look at the map at load, silent: activate() scans again, and reports, once the area is entered)
+local function broken(fp) return fp.Cratered or (fp.part and (not fp.part.Parent or fp.part:GetAttribute("Broken"))) end
 local function axisZone(z) local zd = z > 0 and ZoneMap.Data.Zones[z]; return zd and ZoneMap.Owner(z) ~= "Allied" and not zd.home or false end
+-- G4: shell holes join the cover spots as they are made, facing our camp (and leave with their crater). The old
+-- outdoor spots a hole dug away (a man there would kneel in the air over it on every client) are out meanwhile.
+local craterFps, craterOrder = {}, {}
+GroundSys.OnCrater(function(rec, gone)
+	local had = craterFps[rec]
+	if gone then
+		if had then
+			craterFps[rec] = nil
+			for _, fp in had.Fps do local i = table.find(positions, fp); if i then table.remove(positions, i) end end
+			for _, fp in had.Dug do fp.Cratered = nil end
+		end
+		local i = table.find(craterOrder, rec); if i then table.remove(craterOrder, i) end
+		return
+	end
+	if rec.R < CraterUse.COVER_R or not ZoneMap.Data then return end
+	local camp
+	for i, z in ZoneMap.Data.Zones do if z.home then camp = ZoneMap.FlagPos(i) end end
+	local face = camp and Vector3.new(camp.X - rec.X, 0, camp.Z - rec.Z) or Vector3.new(0, 0, 1)
+	local entry = { Fps = {}, Dug = {} }
+	for _, fp in positions do
+		if not (fp.indoor or fp.building or fp.slot) then
+			local dx, dz = fp.pos.X - rec.X, fp.pos.Z - rec.Z
+			if dx * dx + dz * dz < (rec.R * 1.05) ^ 2 and math.abs(fp.pos.Y - rec.Y) < 2 then fp.Cratered = true; table.insert(entry.Dug, fp) end
+		end
+	end
+	for _, slot in CraterUse.Slots(rec, face) do
+		local fp = { cf = slot.CF, pos = slot.Pos, access = "Path", kind = "Crater", zone = ZoneMap.ZoneAt(slot.Pos), indoor = false,
+			coverH = slot.CoverH, part = rec.M, slot = slot }
+		table.insert(positions, fp); table.insert(entry.Fps, fp)
+	end
+	craterFps[rec] = entry; table.insert(craterOrder, rec)
+	if #craterOrder > CraterUse.COVER_MAX then
+		local old = table.remove(craterOrder, 1)
+		local e = craterFps[old]
+		if e then for _, fp in e.Fps do fp.Cratered = true end end
+	end
+end)
 
 -- ---------------- soldiers ----------------
 local function setPose(s, p) if s.Pose ~= p then s.Pose = p; s.Model:SetAttribute("Pose", p) end end
@@ -303,6 +376,8 @@ local function release(s) if s.Cover then s.Cover.occupant = nil; s.Cover = nil 
 -- let go as soon as he moves off
 local function pin(s)
 	local fp = s.Cover
+	-- (a shell hole: set down into the bowl on its slot and held there - CraterUse.Sink)
+	if fp and fp.slot and s.AtCover and not s.Dead then CraterUse.Sink(s, fp.slot) return end
 	if s.Dead or not fp or not fp.indoor or not s.AtCover or not s.Root or not s.Root.Parent then return end
 	local r = s.Root
 	local y = math.clamp(r.Position.Y, fp.pos.Y + 1.3, fp.pos.Y + 2.3)
@@ -310,8 +385,14 @@ local function pin(s)
 	r.CFrame = CFrame.new(fp.pos.X, y, fp.pos.Z) * fp.cf.Rotation
 	r.Anchored = true
 end
-local function unpin(s) if s.Root and s.Root.Parent and not s.Dead then s.Root.Anchored = false end end
+local function unpin(s)
+	-- (out of a shell hole: back up onto the old ground first - the server's slab is never cut)
+	if s.Sunk then CraterUse.Lift(s) return end
+	if s.Root and s.Root.Parent and not s.Dead then s.Root.Anchored = false end
+end
 local function spawnSoldier(role: string, cf: CFrame, fp)
+	spreadStep()
+	role = IR.EnemyRole(role)
 	local fac = TEMPL:FindFirstChild(ZoneMap.Def.Enemy) or TEMPL.Germany
 	-- the Panzerfaust only reached the front in late 1943: before 1944 German tank-hunters carry the PzB 39
 	-- anti-tank rifle instead (the faction's "AT_Early" template)
@@ -321,6 +402,7 @@ local function spawnSoldier(role: string, cf: CFrame, fp)
 	-- Berlin), and on Okinawa the Japanese had the Type 4 70 mm rocket launcher - their "AT_Late" men, about
 	-- half the tank-hunters (the rest keep the AT rifle)
 	if role == "AT" and (tonumber(ZoneMap.Def.Year) or 1944) >= 1945 and fac:FindFirstChild("AT_Late") and math.random() < 0.55 then pick = "AT_Late" end
+	if role == "SMG" then pick = IR.EnemyTemplate(fac, role) end
 	local m = (fac:FindFirstChild(pick) or fac:FindFirstChild(role) or TEMPL.Germany[role]):Clone()
 	m.Name = role
 	m:PivotTo(cf + Vector3.new(0, 1.75, 0))
@@ -331,9 +413,12 @@ local function spawnSoldier(role: string, cf: CFrame, fp)
 	hum.WalkSpeed = WALK_SPEED
 	local s = { Model = m, Hum = hum, Root = m.HumanoidRootPart, Role = role, Reload = 0, NextShot = os.clock() + math.random() * 2,
 		NextThink = 0, NextFlank = os.clock() + 4, Moving = false, Gen = 0, ToggleAt = os.clock() + math.random() * 3 }
+	IR.Arm(s)   -- (his magazine: a random start - reloads, InfantryRoles)
+	if role == "AT" and m:GetAttribute("ATWeapon") ~= "ATRifle" then m:SetAttribute("Rockets", ROCKETS_PER_MAN) end
 	hum.Died:Connect(function()
 		if not s.Dead then Kit.Pay(5, "Enemy down") end
 		s.Dead = true
+		pcall(IR.EnemyDied, s)
 		release(s)
 		Battle.Soldiers[s] = nil; Battle.SoldierByModel[m] = nil
 		m:SetAttribute("Pose", "Dead")
@@ -387,9 +472,12 @@ local function pathTo(s, pos: Vector3, gen): boolean
 		-- (the men are ~2.7 studs tall and 1.2 wide: doorways and narrow lanes have to count as passable)
 		local path = PFS:CreatePath({ AgentRadius = 0.6, AgentHeight = 2.8, AgentCanJump = false, WaypointSpacing = 3 })
 		local ok = pcall(function() path:ComputeAsync(s.Root.Position, pos) end)
-		if ok and path.Status == Enum.PathStatus.Success then
+		-- (the waypoints are copied out and the Path destroyed before the walk: it used to stay in memory, 13 Dec 2026)
+		local wps = ok and path.Status == Enum.PathStatus.Success and path:GetWaypoints() or nil
+		path:Destroy()
+		if wps then
 			local fine = true
-			for i, w in path:GetWaypoints() do
+			for i, w in wps do
 				if i > 1 and not walkTo(s, w.Position, gen) then fine = false break end
 			end
 			if fine then return true end
@@ -452,7 +540,8 @@ local function goTo(s, fp, run): boolean
 			end
 			if ok then ok = walkTo(s, fp.pos, gen) end
 		else
-			ok = pathTo(s, fp.pos, gen)
+			-- (a shell hole: to the old ground over its slot, then down into it)
+			ok = pathTo(s, fp.slot and fp.slot.Walk or fp.pos, gen)
 			if ok and fp.building then s.InBuilding = fp.building end
 		end
 	end
@@ -462,7 +551,7 @@ local function goTo(s, fp, run): boolean
 	if not ok then release(s); setPose(s, "Idle"); return false end
 	s.AtCover = true; s.Hum.AutoRotate = false
 	s.Root.CFrame = CFrame.new(s.Root.Position) * fp.cf.Rotation
-	if fp.indoor then pin(s) end
+	if fp.indoor or fp.slot then pin(s) end
 	setPose(s, fp.kind == "Skirmish" and "Aim" or "Cover")
 	s.ToggleAt = os.clock() + 1 + math.random() * 1.5
 	s.WindowOpen = false
@@ -519,6 +608,7 @@ local function sightParams()
 	if bf then
 		for _, b in bf:GetChildren() do local n = b:FindFirstChild("Nav"); if n then table.insert(list, n) end end
 	end
+	for _, x in Battle.Colliders() do table.insert(list, x) end   -- (wrecks: their real shape, not the driving boxes)
 	rp.FilterDescendantsInstances = list
 	return rp
 end
@@ -534,7 +624,7 @@ local function canSee(s, u, rp)
 	local last
 	for _, h in { 2.4, 1.3 } do
 		local aim = u.Pos + Vector3.new(0, h, 0)
-		local hit = workspace:Raycast(eye, aim - eye, rp)
+		local hit = GroundSys.Cast(eye, aim - eye, rp)
 		if hit and Battle.UnitFromPart(hit.Instance) == u then return true, hit end
 		last = hit
 	end
@@ -542,6 +632,12 @@ local function canSee(s, u, rp)
 end
 -- at night a man sees a tank only if it's close, driving with its lights on, under a flare or just fired
 local function nightSees(u, d)
+	-- (weather, owner 10 Dec 2026: no man sees a tank farther off than a tank crew could in this weather - fog 63
+	--  studs - unless it fires: the muzzle flash floor, 0.6 of the clear range)
+	if TCok and TCmod.WeatherSight and d > TCmod.WeatherSight() then
+		local shot = u.Model and u.Model:GetAttribute("ShotT")
+		if not (shot and workspace:GetServerTimeNow() - shot < 5 and d < 140 * 0.6) then return false end
+	end
 	if not TCok or TCmod.Darkness() <= 0.5 then return true end
 	if d < 22 or u.Lights then return true end
 	local shot = u.Model and u.Model:GetAttribute("ShotT")
@@ -564,7 +660,7 @@ local function protectedFrom(pos: Vector3, u, rp)
 	local from = u.Pos + Vector3.new(0, 2.2, 0)
 	local body = pos + Vector3.new(0, 0.15, 0)
 	local d = body - from
-	local hit = workspace:Raycast(from, d, rp)
+	local hit = GroundSys.Cast(from, d, rp)
 	if not hit then return false end
 	if Battle.SoldierFromPart(hit.Instance) then return false end
 	-- the blocker must be near the man (his cover), not something right by the tank he could be seen around
@@ -627,7 +723,13 @@ end
 -- anti-tank weapons: single-shot rockets (Panzerfaust) or an AT rifle (unlimited rounds, weaker, faster)
 local function isRifleAT(s) return s.Model:GetAttribute("ATWeapon") == "ATRifle" end
 function ammoOf(s) return isRifleAT(s) and math.huge or (s.Rockets or ROCKETS_PER_MAN) end
-function useAmmo(s) if not isRifleAT(s) then s.Rockets = ammoOf(s) - 1 end end
+function useAmmo(s)
+	if isRifleAT(s) then return end
+	s.Rockets = ammoOf(s) - 1
+	s.Model:SetAttribute("Rockets", s.Rockets)
+	-- (the spare readied: ReloadT once the rocket is away - the Animator's clip; s.Reload already holds him longer)
+	IR.LauncherFired(s, s.Rockets, os.clock())
+end
 function reloadOf(s) return isRifleAT(s) and 6 or 14 end
 local function fireATRifle(s, u)
 	local from = muzzle(s)
@@ -635,7 +737,7 @@ local function fireATRifle(s, u)
 	local dir = (aim - from).Unit
 	dir = (CFrame.lookAt(Vector3.zero, dir) * CFrame.Angles((math.random() - 0.5) * 0.02, (math.random() - 0.5) * 0.02, 0)).LookVector
 	local rp = Battle.ShotParams({ folder })
-	local hit = workspace:Raycast(from, dir * 120, rp)
+	local hit = GroundSys.Cast(from, dir * 120, rp)
 	local to = hit and hit.Position or from + dir * 120
 	Battle.Fx("Tracer", from, to, "ATRifle", Tracers.Color(ZoneMap.Def.Enemy, ZoneMap.Def.Enemy == "USSR" and 14.5 or 7.92))
 	Battle.Fx("Rifle", from, to)
@@ -654,7 +756,7 @@ local function fireRocket(s, u)
 	local dir = (aim - from).Unit
 	dir = (CFrame.lookAt(Vector3.zero, dir) * CFrame.Angles((math.random() - 0.5) * 0.03, (math.random() - 0.5) * 0.03, 0)).LookVector
 	local rp = Battle.ShotParams({ folder })
-	local hit = workspace:Raycast(from, dir * 100, rp)
+	local hit = GroundSys.Cast(from, dir * 100, rp)
 	local to = hit and hit.Position or from + dir * 100
 	local t = (to - from).Magnitude / ROCKET_SPEED
 	-- the Panzerfaust's bomb leaves the tube: the warhead on his launcher goes (the clients fly a copy of it),
@@ -674,14 +776,14 @@ local function fireRocket(s, u)
 	s.Model:SetAttribute("ShotT", workspace:GetServerTimeNow())
 	Battle.Noise(from, 60)
 	task.delay(t, function()
-		local h2 = workspace:Raycast(from, dir * ((to - from).Magnitude + 3), rp)
+		local h2 = GroundSys.Cast(from, dir * ((to - from).Magnitude + 3), rp)
 		if h2 then
 			local tank = Battle.UnitFromPart(h2.Instance)
 			if tank then
 				Battle.Fx("Explosion", h2.Position, h2.Normal, 1.1)
 				Battle.ShellHit(tank, h2.Instance, h2.Position, dir, s.Model:GetAttribute("RocketGun") or "Panzerfaust", (h2.Position - from).Magnitude, s)
 			else
-				Battle.Explode(h2.Position, h2.Normal, 2.0, h2.Instance, dir, 0.8)
+				Battle.Explode(h2.Position, h2.Normal, 2.0, h2.Instance, dir, 0.8, { Cal = 60, Mortar = true })
 			end
 		else
 			Battle.Fx("Explosion", to, Vector3.yAxis, 1.0)
@@ -695,7 +797,7 @@ local function flankSpot(s, u)
 	local rp = sightParams()
 	for _, fp in freePositions(function(fp) local d = (fp.pos - u.Pos).Magnitude; return d > 14 and d < AT_RANGE - 5 end) do
 		local eye = fp.pos + Vector3.new(0, 2.4, 0) + (fp.indoor and fp.cf.LookVector * 0.75 or Vector3.zero)
-		local hit = workspace:Raycast(eye, (u.Pos + Vector3.new(0, 2, 0)) - eye, rp)
+		local hit = GroundSys.Cast(eye, (u.Pos + Vector3.new(0, 2, 0)) - eye, rp)
 		if hit and Battle.UnitFromPart(hit.Instance) == u and not Battle.SmokeBlocks(eye, u.Pos + Vector3.new(0, 2, 0)) then
 			local to = Vector3.new(fp.pos.X - u.Pos.X, 0, fp.pos.Z - u.Pos.Z).Unit
 			local ang = math.deg(math.acos(math.clamp(to:Dot(fwd), -1, 1)))
@@ -710,7 +812,7 @@ local function flankSpot(s, u)
 			local g = workspace:Raycast(p + Vector3.new(0, 8, 0), Vector3.new(0, -16, 0), rayDown)
 			if g and math.abs(g.Position.Y - u.Pos.Y) < 3 and axisZone(ZoneMap.ZoneAt(g.Position)) and openSpot(g.Position) then
 				local eye = g.Position + Vector3.new(0, 2.4, 0)
-				local hit = workspace:Raycast(eye, (u.Pos + Vector3.new(0, 2, 0)) - eye, rp)
+				local hit = GroundSys.Cast(eye, (u.Pos + Vector3.new(0, 2, 0)) - eye, rp)
 				if hit and Battle.UnitFromPart(hit.Instance) == u and not Battle.SmokeBlocks(eye, u.Pos + Vector3.new(0, 2, 0)) then
 					local to = Vector3.new(g.Position.X - u.Pos.X, 0, g.Position.Z - u.Pos.Z).Unit
 					local ang = math.deg(math.acos(math.clamp(to:Dot(fwd), -1, 1)))
@@ -801,9 +903,10 @@ local function think(s, now)
 	if inCover then
 		if s.Pose ~= "Cover" and s.Pose ~= "Peek" then setPose(s, "Cover") end
 		if s.Pose == "Cover" and now > s.ToggleAt then setPose(s, "Peek"); s.ToggleAt = now + 2.5 + math.random() * 2
-		elseif s.Pose == "Peek" and now > s.ToggleAt and not s.AimStart then setPose(s, "Cover"); s.ToggleAt = now + 1.8 + math.random() * 2 end
+		elseif s.Pose == "Peek" and now > s.ToggleAt and not s.AimStart then setPose(s, "Cover"); s.ToggleAt = now + 1.8 + math.random() * 2 + IR.EnemyPop(s) end
 	end
 	local exposed = (not inCover) or s.Pose == "Peek"
+	IR.Tick(s, now, false)   -- (reloads: InfantryRoles)
 	if s.Role == "AT" then
 		local u = nearestTank(s.Root.Position, AT_RANGE)
 		local visible = u and canSee(s, u, rp)
@@ -811,7 +914,7 @@ local function think(s, now)
 			-- out of Panzerfausts: keep his head down until another tube is brought up to him (then back in it)
 			if inCover and s.Pose ~= "Cover" then setPose(s, "Cover") end
 			if not s.ResupplyAt then s.ResupplyAt = now + 30 + math.random() * 10
-			elseif now > s.ResupplyAt then s.ResupplyAt = nil; s.Rockets = 1 end
+			elseif now > s.ResupplyAt then s.ResupplyAt = nil; s.Rockets = 1; s.Model:SetAttribute("Rockets", 1) end
 			return
 		end
 		if visible and now > s.Reload then
@@ -876,10 +979,13 @@ local function think(s, now)
 			knockWindow(s)
 			face(s, u.Pos)
 			if not inCover then setPose(s, "Aim") end
-			if now > s.NextShot then
-				s.NextShot = now + 1.4 + math.random() * 1.4
-				Battle.Fx("Rifle", muzzle(s), hit.Position)   -- rifle rounds only spark off armour...
-				s.Model:SetAttribute("ShotT", workspace:GetServerTimeNow())
+			if now > s.NextShot and IR.Ready(s) then
+				s.NextShot = now + IR.EnemyGap(s, 1.4 + math.random() * 1.4)
+				if s.Role == "SMG" then IR.EnemyBurst(s, muzzle(s), hit.Position)   -- (an SMG man: a burst)
+				else
+					Battle.Fx("Rifle", muzzle(s), hit.Position)   -- rifle rounds only spark off armour...
+					IR.Shot(s)   -- (ShotT, and a round from his magazine)
+				end
 				-- ...but they do hurt trucks, recovery vehicles and the crews of open-topped ones
 				if u.Spec and (u.Spec.Soft or u.Spec.OpenTop) and not u.InSafe and math.random() < 0.5 then
 					u.Health = math.max(0, u.Health - ((u.Spec.Soft and not u.Spec.BulletProof) and 2 or ((u.Spec.OpenTop or not u.Spec.BulletProof) and 1 or 0)))
@@ -1137,7 +1243,7 @@ end
 local function hasLOS(fp, K, rp)
 	local eye = fp.pos + Vector3.new(0, 2.4, 0) + (fp.indoor and fp.cf.LookVector * 0.75 or Vector3.zero)
 	if Battle.SmokeBlocks(eye, K) then return false end
-	local hit = workspace:Raycast(eye, K - eye, rp)
+	local hit = GroundSys.Cast(eye, K - eye, rp)
 	return hit == nil or (hit.Position - K).Magnitude < 2
 end
 -- the zone nearest the base camp: never garrisoned (the platoon walks out of camp into it unopposed)
@@ -1400,11 +1506,14 @@ end
 
 -- ---------------- (re)garrison whenever a new area becomes active ----------------
 local function activate()
+	local me = coroutine.running()
+	if not workspace:GetAttribute("PerfLoadOff") then deploy.Own[me] = true; deploy.Thread = me; deploy.T = os.clock(); Kit.GarrisonDeploying = true end
 	-- whatever is left of the last area's garrison is gone
 	for sol in table.clone(Battle.Soldiers) do
 		sol.Dead = true; sol.Gen = (sol.Gen or 0) + 1
 		Battle.Soldiers[sol] = nil; Battle.SoldierByModel[sol.Model] = nil
 	end
+	if deploy.Thread == me then for _, c in folder:GetChildren() do c:Destroy(); spreadStep() end end
 	folder:ClearAllChildren()
 	patrol = nil
 	scanArea()
@@ -1412,10 +1521,11 @@ local function activate()
 	local placed = garrison()
 	spawnPatrol()
 	local ns, nm = spawnSquads()
+	if deploy.Thread == me then deploy.Thread = nil; Kit.GarrisonDeploying = nil end
 	print(string.format("[Enemy] %s: garrison placed: %d men%s + %d squads on the move (%d men) (fixed, no reinforcements)", ZoneMap.Area, placed, patrol and " + patrol of 4" or "", ns, nm))
 end
-activate()
-ZoneMap.Changed:Connect(function() task.wait(0.3); activate() end)
+-- (once per arrival: it used to run at load and again on AreaServer's start-up Changed - two garrisons)
+ZoneMap.OnArrive(function() task.wait(0.3); activate() end)
 
 -- ---------------- counterattacks: the enemy takes back points you leave unguarded ----------------
 -- Every few seconds: a point you hold that borders the enemy, with none of your tanks on it, may draw a
@@ -1489,13 +1599,13 @@ local function counterattack(z)
 	end
 	if sent == 0 and not tank then return false end
 	local name = ZoneMap.Data.Zones[z].name ~= "" and ZoneMap.Data.Zones[z].name or "one of your points"
-	Kit.FireAll(game.ReplicatedStorage.Squads.SupplyFeed, 0, "ENEMY COUNTERATTACK on " .. name:upper() .. "! Send a tank to hold it")
+	Kit.FireAll(game.ReplicatedStorage.Squads.SupplyFeed, 0, "ENEMY COUNTERATTACK on " .. TextCase.upper(name) .. "! Send a tank to hold it")
 	return true
 end
 task.spawn(function()
 	while Kit.Alive() do
 		task.wait(10)
-		if ZoneMap.Def.Tutorial or os.clock() - lastCounter < 20 then continue end
+		if ZoneMap.Def.Tutorial or os.clock() - lastCounter < 20 or deploy.Thread then continue end
 		-- the enemy pushes onto a point when it judges it safe: no tank of yours on it, and the nearer your
 		-- closest tank is, the less likely they are to try (right next to it: they won't). A clearly safe point
 		-- (no tank within ~140 studs) is retaken almost straight away; a risky one only after a long lull.
@@ -1602,7 +1712,13 @@ end
 local loopWarned = false
 while Kit.Alive() do
 	local now = os.clock()
-	for s in Battle.Soldiers do
+	-- (nobody thinks while the garrison is being placed: PerfLoad)
+	for s in (deploy.Thread and {} or Battle.Soldiers) do
+		-- (Studio test hook, never live: workspace EnemyPause = true, or TestPaused = true on a soldier's model, and he
+		--  stops thinking - no moving on, no firing. 13 Dec 2026)
+		if STUDIO and (workspace:GetAttribute("EnemyPause") == true or (s.Root and s.Root.Parent and s.Root.Parent:GetAttribute("TestPaused") == true)) then
+			s.NextThink = now + 0.5
+		end
 		if now > s.NextThink then
 			s.NextThink = now + 0.3 + math.random() * 0.15
 			local ok, err = pcall(think, s, now)

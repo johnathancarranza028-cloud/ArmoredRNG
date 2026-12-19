@@ -10,6 +10,7 @@ D.DAY_S, D.NIGHT_S = 600, 240
 local CYCLE = D.DAY_S + D.NIGHT_S
 D.CYCLE = CYCLE
 local OFFSET = 200          -- the server starts mid-morning
+D.OFFSET = OFFSET          -- (read-only: FrontLight's weather segments change at 12:00 and 00:00 on this clock)
 function D.Clock(t)
 	-- workspace attribute ClockOverride (hours) pins the clock for server and clients (set by the server only:
 	-- the admin panel's time of day, or a Studio test)

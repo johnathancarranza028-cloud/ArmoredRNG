@@ -6,8 +6,9 @@
 	  • A small button guide in the corner (hidden while menus are open).
 	Layout:
 	  Left stick move · Right stick camera · (A) select / target / place · (X) send tanks to crosshair
-	  (Y) map · (B) back / deselect · D-pad ◀▶ pick tank, ▲ all, ▼ return · RB menu · LB support
-	  L3 slow advance · R3 scoreboard · View/Select cursor
+	  (Y) map · (B) back / deselect · D-pad ◀▶ pick tank, ▲ all, ▼ return · RB HQ menu · LB support · RT AUTO
+	  L3 slow advance · View/Select: tap cursor, hold scoreboard, double-tap hide the guide
+  (one button, one action, 5 Dec 2026: R3 is only the artillery sight in a tank; the scoreboard moved to holding View)
 ]]
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -43,7 +44,7 @@ local list = Instance.new("UIListLayout"); list.Padding = UDim.new(0, 1); list.S
 local ROWS = {
 	{ { "A" }, "Select / target / place" }, { { "X" }, "Send tanks to crosshair" }, { { "Y" }, "Map" }, { { "B" }, "Back / deselect" },
 	{ { "DPadLeft", "DPadRight" }, "Pick tank" }, { { "DPadUp" }, "All tanks" }, { { "DPadDown" }, "Tanks return" },
-	{ { "RB" }, "Menu (next tab)" }, { { "LB" }, "Support" }, { { "RT" }, "AUTO on / off" }, { { "LT" }, "Smoke" }, { { "L3" }, "Slow advance" }, { { "R3" }, "Scoreboard" }, { { "View" }, "Cursor on / off" },
+	{ { "RB" }, "HQ menu" }, { { "LB" }, "Support" }, { { "RT" }, "AUTO on / off" }, { { "LT" }, "Smoke" }, { { "L3" }, "Slow advance" }, { { "View" }, "Cursor on / off" }, { { "View" }, "Hold: scoreboard" },
 }
 local KC = { A = "ButtonA", B = "ButtonB", X = "ButtonX", Y = "ButtonY", LB = "ButtonL1", RB = "ButtonR1", RT = "ButtonR2", LT = "ButtonL2", L3 = "ButtonL3", R3 = "ButtonR3", View = "ButtonSelect",
 	DPadLeft = "DPadLeft", DPadRight = "DPadRight", DPadUp = "DPadUp", DPadDown = "DPadDown" }
@@ -78,7 +79,7 @@ drawKeys()
 local collapsed = false
 local tipRow = Instance.new("TextLabel"); tipRow.Size = UDim2.new(1, 0, 0, 15); tipRow.BackgroundTransparency = 1; tipRow.LayoutOrder = 99
 tipRow.Font = Enum.Font.Gotham; tipRow.TextSize = 11; tipRow.TextColor3 = Color3.fromRGB(170, 170, 150); tipRow.TextXAlignment = Enum.TextXAlignment.Left
-tipRow.Text = "hold " .. Input.Pad("View") .. " to hide this"; tipRow.Parent = guide
+tipRow.Text = "double-tap " .. Input.Pad("View") .. " to hide this"; tipRow.Parent = guide
 
 -- ---------- tell the server what we're playing on (it logs PC / Mobile / PlayStation / Xbox) ----------
 local DeviceRemote = game.ReplicatedStorage.Squads:WaitForChild("ClientDevice")
@@ -99,7 +100,7 @@ local function relabelAll() for _, o in CS:GetTagged("KeyHint") do relabel(o) en
 CS:GetInstanceAddedSignal("KeyHint"):Connect(relabel)
 Input.Changed:Connect(function()
 	relabelAll(); drawKeys()
-	tipRow.Text = "hold " .. Input.Pad("View") .. " to hide this"
+	tipRow.Text = "double-tap " .. Input.Pad("View") .. " to hide this"
 	report()
 end)
 task.defer(relabelAll)
@@ -108,7 +109,7 @@ task.defer(relabelAll)
 local manual = false     -- turned on by hand with View/Select
 local function menuOpen()
 	local g = pg:FindFirstChild("Garage"); local m = pg:FindFirstChild("SquadMap"); local f = pg:FindFirstChild("FactoryUI")
-	return (g and (g:GetAttribute("Open") or g:GetAttribute("InFactory"))) or (m and m:GetAttribute("MapOpen")) or (f and f.Enabled) or false
+	return (g and (g:GetAttribute("Open") or g:GetAttribute("MenuOpen") or g:GetAttribute("InFactory"))) or (m and m:GetAttribute("MapOpen")) or (f and f.Enabled) or false
 end
 -- a pop-up card (the daily reward, a pack reward...) marks its ScreenGui PadCursor: the cursor comes on over it
 local function popupOpen()
@@ -126,19 +127,42 @@ local function setCursor(on)
 	end)
 end
 
-local selectDown = nil
-CAS:BindActionAtPriority("PadCursorToggle", function(_, state)
-	-- (in a tank you're driving there's no cursor to toggle: ignore the press - begun or ended in the tank - so the
-	-- cursor isn't left switched on when you climb out)
-	if player:GetAttribute("Driving") then selectDown = nil return Enum.ContextActionResult.Sink end
-	if state == Enum.UserInputState.Begin then selectDown = os.clock()
-	elseif state == Enum.UserInputState.End and selectDown then
-		if os.clock() - selectDown > 0.6 then collapsed = not collapsed      -- long press: hide / show the guide
-		else manual = not manual end
-		selectDown = nil
+-- View / Create: tap = cursor on / off, hold = the scoreboard (while held), double-tap = hide / show the guide.
+-- (The scoreboard was on R3, which is also the artillery sight in a tank: one button, one action, 5 Dec 2026.)
+local selectDown, boardHeld, lastTap = nil, false, 0
+local HOLD = 0.35
+local function board(on)
+	boardHeld = on
+	local b = pg:FindFirstChild("PlayerBoard")
+	if b then b:SetAttribute("Hold", on or nil) end
+end
+-- (CAS only sinks View, so Roblox's own Select handling never sees it; the press itself is read from UIS, which
+-- still reports a sunk press)
+CAS:BindActionAtPriority("PadCursorToggle", function() return Enum.ContextActionResult.Sink end,
+	false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.ButtonSelect)
+UIS.InputBegan:Connect(function(input)
+	if input.KeyCode ~= Enum.KeyCode.ButtonSelect then return end
+	local t0 = os.clock()
+	selectDown = t0
+	task.delay(HOLD, function()
+		if selectDown == t0 then board(true) end
+	end)
+end)
+UIS.InputEnded:Connect(function(input)
+	if input.KeyCode ~= Enum.KeyCode.ButtonSelect then return end
+	local down = selectDown
+	selectDown = nil
+	if boardHeld then board(false) return end
+	-- (in a tank you're driving there's no cursor to toggle, so it isn't left on when you climb out)
+	if not down or player:GetAttribute("Driving") then return end
+	local now = os.clock()
+	if now - lastTap < 0.35 then
+		-- second tap: the guide, and the first tap's cursor toggle is undone
+		collapsed = not collapsed; manual = not manual; lastTap = 0
+	else
+		manual = not manual; lastTap = now
 	end
-	return Enum.ContextActionResult.Sink
-end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.ButtonSelect)
+end)
 
 -- ---------- menus: jump straight between buttons with the stick / D-pad (no slow cursor to drag about) ----------
 -- The Garage menu and the factory use Roblox's own button-to-button navigation: a gold frame shows the
@@ -247,6 +271,8 @@ local function menuRoot()
 	local f = pg:FindFirstChild("FactoryUI")
 	if f and f.Enabled then return f end
 	local g = pg:FindFirstChild("Garage")
+	-- (the HQ panel: its own rows, with the selection on the last option used)
+	if g and g:GetAttribute("MenuOpen") then return g:FindFirstChild("HQPanelHolder") end
 	if g and g:GetAttribute("Open") then
 		local best, ba = nil, 0
 		for _, c in g:GetChildren() do
@@ -279,7 +305,7 @@ local function freezerRunning()
 	if pg:FindFirstChild("CrateCinematic") or pg:FindFirstChild("CutscenePreview") then return true end
 	local f = pg:FindFirstChild("FactoryUI"); if f and f.Enabled then return true end
 	local g = pg:FindFirstChild("Garage"); if g and g:GetAttribute("InFactory") then return true end
-	return player:GetAttribute("Cutscene") == true
+	return player:GetAttribute("InCutscene") == true   -- (set by CrateCinematic and LegendaryCutscenes for the whole scene)
 end
 local function guard(now)
 	if now < nextGuard then return end
@@ -309,9 +335,18 @@ local mgp = Instance.new("UIPadding"); mgp.PaddingLeft = UDim.new(0, 14); mgp.Pa
 local mgc = Instance.new("UICorner"); mgc.CornerRadius = UDim.new(0, 8); mgc.Parent = menuGuide
 local function menuText()
 	local P = Input.Pad
+	local g = pg:FindFirstChild("Garage")
+	if g and g:GetAttribute("MenuOpen") then
+		menuGuide.Text = string.format("D-pad  move   ·   %s  open   ·   %s / %s  close", P("A"), P("B"), P("RB"))
+		return
+	end
 	menuGuide.Text = string.format("Stick / D-pad  move   ·   %s  press   ·   %s  close   ·   %s / %s  tabs   ·   %s  cursor", P("A"), P("B"), P("LB"), P("RB"), P("View"))
 end
 menuText(); Input.Changed:Connect(menuText)
+task.spawn(function()
+	local g = pg:WaitForChild("Garage", 60)
+	if g then g:GetAttributeChangedSignal("MenuOpen"):Connect(menuText) end
+end)
 
 local wasOpen = false
 RunService.RenderStepped:Connect(function()
@@ -352,7 +387,9 @@ RunService.RenderStepped:Connect(function()
 	end
 	cross.Visible = isPad and not cursorOn and not open
 	guide.Visible = isPad and not open and not collapsed
-	menuGuide.Visible = isPad and root ~= nil and not cine
+	-- (the HQ panel prints its own A / B line in its footer, so no second line over the squad bar)
+	local gq = pg:FindFirstChild("Garage")
+	menuGuide.Visible = isPad and root ~= nil and not cine and not (gq and gq:GetAttribute("MenuOpen"))
 end)
 
 -- consoles: TV-distance UI (Roblox draws its own safe-area; just keep our guide inside it)

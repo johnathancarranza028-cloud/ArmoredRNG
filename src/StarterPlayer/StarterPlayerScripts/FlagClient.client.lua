@@ -1,6 +1,7 @@
 -- FlagClient — smooth flag rise/lower and a capture progress bar over every flag being taken.
 -- The server only publishes Owner / Capture / FlagH / Units / Contested on each Zone_N model.
 local RunService = game:GetService("RunService")
+local TextCase = require(game.ReplicatedStorage:WaitForChild("Squads"):WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local GREEN, RED = Color3.fromRGB(70, 150, 62), Color3.fromRGB(176, 42, 36)
 local YELLOW = Color3.fromRGB(230, 190, 60)
 local state = {}   -- [zone model] = { h = current height, bar = BillboardGui, fill = Frame, shown = progress }
@@ -74,9 +75,86 @@ local function namesOn()
 	return not (g and g:GetAttribute("ZoneNames") == false)
 end
 local cache, nextScan, showNames = {}, 0, true
+-- names that would print on top of each other: the labels are a fixed 180 x 40 px at any distance, so the
+-- points across the far side of a front stack up along the horizon ("Velence" through "Sarviz Canal",
+-- "Seregelyes" over "Hill 159.0"; Kursk from the Psel Ford: "Hill 252.2", "Command Post", "Anti-Tank Line").
+-- Nearest first, each name takes the first free line: its own place, or lifted one or two lines above it; a name
+-- with no free line fades out until the view changes. (Batch 5, 10 Dec 2026: the old test shrank both boxes to
+-- 84 % wide and 80 % tall, but TextScaled fills the box, so names 33-40 px apart, or 151-180 px side by side,
+-- printed over each other; and a far name was only ever hidden, never moved.) The box is the text's real one
+-- (TextBounds) where the engine has measured it, else the whole 180 x 40.
+local culled, nextCull = {}, 0
+local level, liftT, liftNow, alpha, base = {}, {}, {}, {}, {}   -- per zone model: line, lift (studs) target / now, fade
+local GAP_X, GAP_Y, MAX_LEVEL, BACK = 10, 3, 2, 8   -- px; BACK: extra room a lifted name needs before it drops back
+local function baseOf(lb)
+	local b = base[lb]
+	if not b then
+		local t = lb:FindFirstChild("Text")
+		b = { off = lb.StudsOffset, stroke = (t and t:IsA("TextLabel")) and t.TextStrokeTransparency or 0.4 }
+		base[lb] = b
+	end
+	return b
+end
+local function boxOf(lb)
+	local w, h = lb.Size.X.Offset, lb.Size.Y.Offset
+	local t = lb:FindFirstChild("Text")
+	if t and t:IsA("TextLabel") and lb.Enabled then
+		local tb = t.TextBounds
+		if tb.X > 4 and tb.Y > 4 then w, h = math.min(w, tb.X), math.min(h, tb.Y) end
+	end
+	return w, h
+end
+local function cullLabels()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	-- studs per pixel at a depth of one stud (for turning a lift in pixels into a StudsOffset)
+	local spp = 2 * math.tan(math.rad(cam.FieldOfView) / 2) / math.max(cam.ViewportSize.Y, 1)
+	-- (MaxDistance is a straight-line distance from the camera, not the depth: a name past it isn't drawn and
+	--  mustn't take a line)
+	local eye = cam.CFrame.Position
+	local cands = {}
+	for _, m in cache do
+		local a = m.Parent and m:FindFirstChild("Anchor")
+		local lb = a and a:FindFirstChild("Label")
+		if lb and m:GetAttribute("Owner") ~= "Allied" then
+			local sp, on = cam:WorldToViewportPoint(a.Position + baseOf(lb).off)
+			if on and (a.Position - eye).Magnitude < lb.MaxDistance then
+				local w, h = boxOf(lb)
+				table.insert(cands, { m = m, x = sp.X, y = sp.Y, d = sp.Z, w = w, h = h })
+			end
+		end
+	end
+	table.sort(cands, function(p, q) return p.d < q.d end)
+	table.clear(culled)
+	local kept = {}
+	local function free(c, y, extra)
+		for _, k in kept do
+			if math.abs(c.x - k.x) < (c.w + k.w) / 2 + GAP_X + extra and math.abs(y - k.y) < (c.h + k.h) / 2 + GAP_Y + extra then return false end
+		end
+		return true
+	end
+	for _, c in cands do
+		local was, got = level[c.m] or 0, nil
+		for L = 0, MAX_LEVEL do
+			local y = c.y - L * (c.h + GAP_Y + 2)
+			-- (a name that had to move up needs a little more room before it comes back down: no hopping)
+			if free(c, y, L < was and BACK or 0) then got = L; c.y = y; break end
+		end
+		if got then
+			table.insert(kept, c)
+			level[c.m] = got
+			liftT[c.m] = got * (c.h + GAP_Y + 2) * spp * c.d
+		else
+			-- (no grace period: tried keeping a crowded-out name for two passes, and names overlapped in 11 of
+			--  61 frames of a drive past the ford; a short fade reads better than text on text)
+			culled[c.m] = true
+		end
+	end
+end
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
 	if now > nextScan then cache = zones(); nextScan = now + 1 end
+	if now > nextCull then cullLabels(); nextCull = now + 0.15 end
 	showNames = namesOn()
 	local k = 1 - math.exp(-dt * 3.2)
 	for _, m in cache do
@@ -95,8 +173,30 @@ RunService.RenderStepped:Connect(function(dt)
 				s.owner = owner
 			end
 			local lb = label(m)
-			local want = owner ~= "Allied" and showNames
-			if lb and lb.Enabled ~= want then lb.Enabled = want end
+			-- (while the capture bar is up it names the point itself, in the same place: the label steps aside)
+			local want = owner ~= "Allied" and showNames and not culled[m] and not s.bar.Enabled
+			if lb then
+				-- fade rather than pop, and ease a lifted name to its line
+				local b = baseOf(lb)
+				local al = alpha[m] or (want and 1 or 0)
+				al += ((want and 1 or 0) - al) * math.min(1, dt * 10)
+				if math.abs(al - (want and 1 or 0)) < 0.02 then al = want and 1 or 0 end
+				if alpha[m] ~= al then
+					alpha[m] = al
+					local t = lb:FindFirstChild("Text")
+					if t and t:IsA("TextLabel") then t.TextTransparency = 1 - al; t.TextStrokeTransparency = b.stroke + (1 - b.stroke) * (1 - al) end
+				end
+				local en = al > 0.01
+				if lb.Enabled ~= en then lb.Enabled = en end
+				local lt = liftT[m] or 0
+				local ln = liftNow[m] or 0
+				if ln ~= lt then
+					ln += (lt - ln) * math.min(1, dt * 8)
+					if math.abs(lt - ln) < 0.01 then ln = lt end
+					liftNow[m] = ln
+					lb.StudsOffset = b.off + Vector3.new(0, ln, 0)
+				end
+			end
 			-- (point difficulty stays hidden from the player: no tier tag under the name)
 			local c = m:GetAttribute("Capture") or 0
 			local target = m:GetAttribute("FlagH") or 1
@@ -122,7 +222,7 @@ RunService.RenderStepped:Connect(function(dt)
 				s.fill.Size = UDim2.fromScale(math.clamp(s.shown, 0, 1), 1)
 				s.fill.BackgroundColor3 = RED
 				local name = m:GetAttribute("DisplayName") or ""
-				s.txt.Text = string.format("ENEMY RETAKING %s  %d%%", name:upper(), math.floor((1 - c) * 100))
+				s.txt.Text = string.format("ENEMY RETAKING %s  %d%%", TextCase.upper(name), math.floor((1 - c) * 100))
 			elseif capturing then
 				local contested = m:GetAttribute("Contested")
 				local units = m:GetAttribute("Units") or 0
@@ -130,10 +230,10 @@ RunService.RenderStepped:Connect(function(dt)
 				s.fill.BackgroundColor3 = (contested or units < 0) and YELLOW or (units > 0 and GREEN or RED)
 				local name = m:GetAttribute("DisplayName") or ""
 				local tag = (units < 0 and "CONTESTED") or (units > 0 and "CAPTURING") or "LOSING GRIP"
-				s.txt.Text = string.format("%s  %s  %d%%", tag, name:upper(), math.floor(c * 100))
+				s.txt.Text = string.format("%s  %s  %d%%", tag, TextCase.upper(name), math.floor(c * 100))
 			end
 		elseif not m.Parent then
-			state[m] = nil
+			state[m] = nil; level[m] = nil; liftT[m] = nil; liftNow[m] = nil; alpha[m] = nil
 		end
 	end
 end)

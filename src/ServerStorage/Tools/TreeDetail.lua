@@ -1,7 +1,7 @@
 --[[
 	TreeDetail — replaces the old block trees with more detailed ones that fit each front, on exactly the
-	same spot and at the same height (the trunk keeps its collision, foliage stays non-colliding like before,
-	so path-finding and cover are unchanged).
+	same spot and at the same height. Nothing collides: the trunk takes raycasts (shells, sight lines, TreeFell)
+	but tanks and men pass it, and a tank that drives into a tree knocks it flat (SessionKit.TreeFell).
 	  PINE      snowy spruce / fir: tapered trunk, 4 alternating pyramid tiers, snow on the tiers (winter maps)
 	  LEAF      broad-leaf: trunk, forked limbs, 6–8 clustered leaf balls in mixed greens (summer maps)
 	  PALM      curved, segmented trunk, drooping two-part fronds, coconuts (Pacific) / dates (Tunisia)
@@ -192,6 +192,8 @@ function T.Run(areaName, force)
 		elseif s == "Bare" then bare(m, base, h)
 		else leaf(m, base, h) end
 		m:SetAttribute("Detailed", true)
+		-- (the trunk is built solid for its shape; every map tree's trunk is non-colliding but CanQuery)
+		for _, q in m:GetChildren() do if q:IsA("BasePart") and q.Name == "Trunk" then q.CanCollide = false; q.CanQuery = true end end
 		m.Parent = old.Parent
 		old:Destroy()
 		n += 1

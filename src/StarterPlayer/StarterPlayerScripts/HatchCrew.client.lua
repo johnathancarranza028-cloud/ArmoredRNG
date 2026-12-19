@@ -10,7 +10,8 @@ local hatchStyle
 	  - knocked out: gone
 	Where the hatch is: the turret's own Cupola part if it has one, else a spot on the turret roof by nation (German
 	commander's cupola rear-left, US and British commanders rear-right, Soviet rear-centre...), found by a ray down
-	onto the turret. Open-topped vehicles, towed guns and lorries get none.
+	onto the turret. Casemates (StuG, Jagdpanther, SU-100...) do the same on the superstructure roof and he rides
+	on the hull. Open-topped vehicles, towed guns and lorries get none.
 ]]
 local RunService = game:GetService("RunService")
 local C = require(game:GetService("ReplicatedStorage"):WaitForChild("Squads"):WaitForChild("TankCatalog"))
@@ -20,6 +21,10 @@ local folder = Instance.new("Folder"); folder.Name = "HatchCrew"; folder.Parent 
 -- where the commander's hatch is on the turret roof: x across (- = left, as fractions of half the width), z along
 -- (+ = toward the rear, fractions of half the length)
 local SPOT = { Germany = { -0.25, 0.42 }, US = { 0.3, 0.3 }, UK = { 0.3, 0.3 }, USSR = { 0, 0.4 }, Japan = { 0.25, 0.3 }, France = { 0, 0.2 } }
+-- the same for casemates (on the superstructure roof): German left rear, Soviet front right, US right rear,
+-- Hungarian rear centre (Crew.md, "Casemate commander hatches (sourced)", 18 Dec)
+local CASE_SPOT = { Germany = { -0.45, 0.45 }, USSR = { 0.6, -0.5 }, US = { 0.5, 0.6 }, Hungary = { 0, 0.8 } }
+local HUNGARIAN = { ZrinyiII = true, TuranII = true }
 -- uniforms: jacket, skin, headgear colour, headgear kind
 -- skin tones (each commander gets one)
 local SKINS = { Color3.fromRGB(214, 172, 136), Color3.fromRGB(198, 154, 116), Color3.fromRGB(226, 188, 156), Color3.fromRGB(184, 140, 104) }
@@ -309,6 +314,7 @@ local tanks = {}
 --      commander's station shows from above), the one nearest this nation's spot, out of the front of the roof
 --   3. else this nation's spot, measured on the roof as it really is (not on a box round every part)
 --   (a template's "CmdHatch" attribute - x across, z along the turret, studs from the ring centre - overrides all)
+-- A casemate (no turret plating, only the gun) maps its superstructure roof the same way and rides on the hull.
 local function hatchSpot(m, spec)
 	local root = m:FindFirstChild("Root"); local tur = m:FindFirstChild("Turret")
 	local tm = root and root:FindFirstChild("TurretMotor")
@@ -333,19 +339,47 @@ local function hatchSpot(m, spec)
 	end
 	local yawCF = CFrame.Angles(0, yaw, 0)
 	ring = ring * yawCF
-	local parts, hatches = {}, {}
-	local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
-	for _, p in tur:GetDescendants() do
-		if p:IsA("BasePart") and not (gun and p:IsDescendantOf(gun)) and p.Transparency < 0.9 then
-			table.insert(parts, p)
-			local n = p.Name:lower()
-			if n:find("cupola") or n:find("hatch") then table.insert(hatches, p) end
-			local c, h = p.CFrame, p.Size / 2
-			for _, sx in { -1, 1 } do for _, sy in { -1, 1 } do for _, sz in { -1, 1 } do
-				local w = ring:PointToObjectSpace(c:PointToWorldSpace(Vector3.new(h.X * sx, h.Y * sy, h.Z * sz)))
-				lo = lo:Min(w); hi = hi:Max(w)
-			end end end
+	local parts, hatches, lo, hi, boxes
+	local function collect(from, near)
+		parts, hatches, boxes = {}, {}, {}
+		lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+		for _, p in from:GetDescendants() do
+			if p:IsA("BasePart") and not (gun and p:IsDescendantOf(gun)) and p.Transparency < 0.9
+				and not (near and (p.Position - ring.Position).Magnitude > near) then
+				table.insert(parts, p)
+				local n = p.Name:lower()
+				if n:find("cupola") or n:find("hatch") then table.insert(hatches, p) end
+				local c, h = p.CFrame, p.Size / 2
+				local a, b = Vector3.one * math.huge, -Vector3.one * math.huge
+				for _, sx in { -1, 1 } do for _, sy in { -1, 1 } do for _, sz in { -1, 1 } do
+					local w = ring:PointToObjectSpace(c:PointToWorldSpace(Vector3.new(h.X * sx, h.Y * sy, h.Z * sz)))
+					a = a:Min(w); b = b:Max(w)
+				end end end
+				lo = lo:Min(a); hi = hi:Max(b)
+				boxes[p] = { a, b }
+			end
 		end
+	end
+	collect(tur)
+	-- a casemate (StuG, Jagdpanther, SU-100, Ferdinand...): its "turret" is only the gun on its mount, and the
+	-- commander's hatch is in the fixed superstructure roof. So map the whole vehicle's roof instead, and ride
+	-- on the hull (the Root), not on the gun mount - he mustn't swing with the gun's few degrees of traverse.
+	-- (Before this, a casemate gave up here: no commander ever showed on one.)
+	local casemate = #parts == 0 and (spec.Type == "TD" or spec.Type == "SPG")
+	if casemate then
+		local hull = tm.Part0
+		if not hull then return nil end
+		-- (forward is the hull's own: a casemate's "Barrel" part is sometimes the stubby mantlet, whose far end
+		--  points back. Squared to a quarter turn.)
+		local r0 = hull.CFrame * tm.C0
+		local fl = r0:VectorToObjectSpace(hull.CFrame.LookVector)
+		yaw = math.floor(math.atan2(-fl.X, -fl.Z) / (math.pi / 2) + 0.5) * (math.pi / 2)
+		yawCF = CFrame.Angles(0, yaw, 0)
+		ring = r0 * yawCF
+		tb = hull; tm = { C1 = tm.C0 }
+		-- (the vehicle's own plating only: nothing parked or pooled far off - the Ferdinand's spare track-link
+		--  pieces sit at the world origin)
+		collect(m, 20)
 	end
 	if #parts == 0 then return nil end
 	local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = parts
@@ -353,6 +387,36 @@ local function hatchSpot(m, spec)
 	local function probe(x, z)
 		local hit = workspace:Raycast(ring:PointToWorldSpace(Vector3.new(x, hi.Y + 1.5, z)), -ring.UpVector * drop, rp)
 		return hit and ring:PointToObjectSpace(hit.Position).Y or nil
+	end
+	if casemate then
+		-- the superstructure roof: a coarse look down over the whole vehicle in rows across it. Each row's height
+		-- is its upper quartile (the side slopes drop away); the roof is the unbroken run of rows within 0.2 of
+		-- the highest (the engine deck behind and the glacis in front sit lower), and only that gets the fine map
+		local S = 0.25
+		local rows, best, bestY = {}, nil, -math.huge
+		for j = 0, math.floor((hi.Z - lo.Z) / S) do
+			local z = lo.Z + j * S
+			local cells, hs = {}, {}
+			for i = 0, math.floor((hi.X - lo.X) / S) do
+				local y = probe(lo.X + i * S, z)
+				if y then table.insert(cells, Vector2.new(lo.X + i * S, y)); table.insert(hs, y) end
+			end
+			table.sort(hs)
+			local rh = #hs >= 3 and hs[math.ceil(#hs * 0.75)] or nil
+			rows[j] = { z = z, cells = cells, h = rh }
+			if rh and rh > bestY then best, bestY = j, rh end
+		end
+		if not best then return nil end
+		local j0, j1 = best, best
+		while rows[j0 - 1] and rows[j0 - 1].h and rows[j0 - 1].h > bestY - 0.2 do j0 -= 1 end
+		while rows[j1 + 1] and rows[j1 + 1].h and rows[j1 + 1].h > bestY - 0.2 do j1 += 1 end
+		local a, b = math.huge, -math.huge
+		for j = j0, j1 do
+			for _, c in rows[j].cells do if c.Y > bestY - 0.3 then a = math.min(a, c.X); b = math.max(b, c.X) end end
+		end
+		if a > b then return nil end
+		lo = Vector3.new(a - S / 2, lo.Y, rows[j0].z - S / 2)
+		hi = Vector3.new(b + S / 2, hi.Y, rows[j1].z + S / 2)
 	end
 	local G = math.clamp(math.max(hi.X - lo.X, hi.Z - lo.Z) / 40, 0.05, 0.12)
 	local nx, nz = math.floor((hi.X - lo.X) / G) + 1, math.floor((hi.Z - lo.Z) / G) + 1
@@ -370,9 +434,18 @@ local function hatchSpot(m, spec)
 	table.sort(xs); table.sort(zs)
 	local function pct(t, q) return t[math.clamp(math.floor(#t * q + 0.5), 1, #t)] end
 	local x0, x1, z0, z1 = pct(xs, 0.04), pct(xs, 0.96), pct(zs, 0.04), pct(zs, 0.96)
+	-- (a casemate's fighting compartment roof starts at the gun mount and runs back: the smooth collision hull
+	--  would otherwise carry the "roof" down the glacis)
+	if casemate and z1 > 0.8 then z0 = math.max(z0, 0) end
 	local W, L = x1 - x0, z1 - z0
 	local mid = Vector3.new((x0 + x1) / 2, 0, (z0 + z1) / 2)
 	local sp = SPOT[spec.Faction] or { 0, 0.3 }
+	if casemate then
+		-- (a casemate commander's usual seat, Tank Expert 18 Dec (Crew.md, "Casemate commander hatches"): German left
+		--  rear, Soviet front right, American right rear, the Hungarian Zrinyi rear centre. Each sourced vehicle
+		--  carries its own CmdHatch; this is only for the rest)
+		sp = CASE_SPOT[HUNGARIAN[spec.Id or ""] and "Hungary" or spec.Faction] or sp
+	end
 	local at = Vector3.new(mid.X + sp[1] * W / 2, 0, mid.Z + sp[2] * L / 2)
 	local how = "nation"
 	local fixed = m:GetAttribute("CmdHatch")
@@ -380,6 +453,14 @@ local function hatchSpot(m, spec)
 		at = Vector3.new(fixed.X, 0, fixed.Z); how = "fixed"
 	else
 		local best, bd = nil, math.huge
+		-- (on a casemate roof, a part named for the commander's own hatch or cupola beats the loader's and the
+		--  rear hatches)
+		local own = {}
+		for _, h in (casemate and hatches or {}) do
+			local n = h.Name:lower()
+			if n:find("cupola") or n:find("cmd") or n:find("command") then table.insert(own, h) end
+		end
+		if #own > 0 then hatches = own end
 		for _, h in hatches do
 			local l = ring:PointToObjectSpace(h.Position)
 			local dd = (Vector3.new(l.X, 0, l.Z) - at).Magnitude
@@ -387,6 +468,35 @@ local function hatchSpot(m, spec)
 		end
 		if best then
 			at = Vector3.new(best.X, 0, best.Z); how = "part"
+		elseif casemate then
+			-- a casemate's hull and superstructure are one or two big meshes whose collision is a smooth hull, so
+			-- the roof map shows no cupola (and its edges read as false ones). A cupola modelled as its own small
+			-- piece is used when it stands within 0.7 studs of this nation's spot - the tallest there (a cupola
+			-- stands proudest; the gunner's sight hood and the loader's hatch sit lower). Which hatch was really the
+			-- commander's differs from vehicle to vehicle: a template's CmdHatch (or a part named CmdHatch / Cupola)
+			-- is the sure way, and this is only the fallback.
+			local cb, ct = nil, -math.huge
+			for p, bx in boxes do
+				local a, b = bx[1], bx[2]
+				local ex, ez = b.X - a.X, b.Z - a.Z
+				local cx, cz = (a.X + b.X) / 2, (a.Z + b.Z) / 2
+				-- (on the commander's side of the roof only, and standing proud of the roof round it: a cupola drum
+				--  rises clear of the plate, a loader's or crew hatch lies nearly flush - it must never be taken for his)
+				local side = sp[1] == 0 or (cx - mid.X) * sp[1] > 0
+				if side and math.max(ex, ez) >= 0.35 and math.max(ex, ez) <= 1.3 and math.max(ex, ez) < 1.9 * math.min(ex, ez)
+					and (Vector3.new(cx, 0, cz) - at).Magnitude < 0.7 and b.Y > ct then
+					local ry = probe(cx, cz)
+					local around = {}
+					for _, o in { Vector2.new(a.X - 0.2, cz), Vector2.new(b.X + 0.2, cz), Vector2.new(cx, a.Z - 0.2), Vector2.new(cx, b.Z + 0.2) } do
+						local y = probe(o.X, o.Y)
+						if y then table.insert(around, y) end
+					end
+					table.sort(around)
+					local base = around[math.ceil(#around / 2)]
+					if ry and ry > b.Y - 0.25 and base and b.Y - base >= 0.12 then cb, ct = Vector3.new(cx, 0, cz), b.Y end
+				end
+			end
+			if cb then at = cb; how = "piece" end
 		else
 			-- cupolas: cells standing proud of the roof half a stud round them, grouped into blobs
 			local R = math.max(2, math.floor(0.45 / G + 0.5))

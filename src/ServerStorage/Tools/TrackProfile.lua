@@ -9,6 +9,15 @@
 ]]
 local P = {}
 local STEP = 0.06
+-- (things that sit along the track but aren't it: "Track Armor" skirts, "Spare Track" links, a tow rope along
+--  the hull side. Taken for the track, they raised the recorded top run over the hull - the M5A1's ran 1 stud
+--  above its return rollers, Bug Audit C1 - and TankFX hid them as track meshes in battle.)
+local NOT_TRACK_WORDS = { "spare", "armor", "armour", "rope", "cable", "fender", "guard", "skirt", "schurz", "tool" }
+local function notTrack(name)
+	name = name:lower()
+	for _, w in NOT_TRACK_WORDS do if name:find(w, 1, true) then return true end end
+	return false
+end
 local function extents(rc, p)
 	local R = rc:ToObjectSpace(p.CFrame).Rotation
 	local s = p.Size
@@ -53,7 +62,7 @@ function P.One(src)
 			end
 		end
 		for _, p in (picked and {} or m:GetDescendants()) do
-			if p:IsA("BasePart") and p.Transparency < 1 and p.Name ~= "Track" and p ~= root and not (turret and p:IsDescendantOf(turret)) then
+			if p:IsA("BasePart") and p.Transparency < 1 and p.Name ~= "Track" and p ~= root and not (turret and p:IsDescendantOf(turret)) and not notTrack(p.Name) then
 				local c = rc:PointToObjectSpace(p.Position)
 				local e = extents(rc, p)
 				local named = p.Name:lower():find("track") ~= nil

@@ -31,13 +31,13 @@ local THEME = {
 	UKArras    = { paint = rgb(104, 92, 64),  ground = rgb(120, 116, 110), gmat = Mat.Cobblestone, dress = "City" },
 	UKAlamein  = { paint = rgb(196, 170, 120), ground = rgb(222, 196, 146), gmat = Mat.Sand,    dress = "Desert" },
 	UKCassino  = { paint = rgb(92, 92, 66),   ground = rgb(110, 98, 84),  gmat = Mat.Ground,    dress = "Rubble" },
-	UKGold     = { paint = rgb(84, 84, 62),   ground = rgb(214, 198, 152), gmat = Mat.Sand,     dress = "Beach" },
+	UKGold     = { paint = rgb(84, 84, 62),   ground = rgb(214, 198, 152), gmat = Mat.Sand,     dress = "Beach", atlantic = true },
 	UKCaen     = { paint = rgb(84, 84, 62),   ground = rgb(80, 108, 54),  gmat = Mat.Grass,     dress = "Bocage" },
 	UKArnhem   = { paint = rgb(84, 84, 62),   ground = rgb(120, 116, 110), gmat = Mat.Cobblestone, dress = "City" },
 	UKReichswald = { paint = rgb(84, 84, 62), ground = rgb(96, 84, 60),   gmat = Mat.Mud,       dress = "Forest" },
 	AdminBoxUK = { paint = rgb(84, 84, 62),   ground = rgb(80, 108, 54),  gmat = Mat.Grass,     dress = "Bocage" },
 	NewGuinea  = { paint = rgb(78, 96, 54),   ground = rgb(96, 84, 60),   gmat = Mat.Mud,      dress = "Jungle" },
-	Leningrad  = { paint = rgb(206, 210, 206), ground = rgb(236, 240, 244), gmat = Mat.Snow,    dress = "Snow" },
+	Leningrad  = { paint = rgb(86, 98, 56),   ground = rgb(92, 112, 62),  gmat = Mat.Grass,     dress = "Bocage" },   -- (September 1941: no whitewash, no snow)
 	Paris      = { paint = rgb(96, 100, 104), ground = rgb(120, 116, 110), gmat = Mat.Cobblestone, dress = "City" },
 	Moscow     = { paint = rgb(212, 216, 212), ground = rgb(236, 240, 244), gmat = Mat.Snow,    dress = "Snow" },
 	Stalingrad = { paint = rgb(164, 128, 78), ground = rgb(110, 98, 84),  gmat = Mat.Ground,    dress = "Rubble" },
@@ -45,7 +45,7 @@ local THEME = {
 	Tunisia    = { paint = rgb(200, 172, 118), ground = rgb(222, 196, 146), gmat = Mat.Sand,    dress = "Desert" },
 	Kursk      = { paint = rgb(92, 102, 58),  ground = rgb(110, 126, 62), gmat = Mat.Grass,     dress = "Steppe" },
 	Vienna      = { paint = rgb(92, 102, 58),  ground = rgb(110, 126, 62), gmat = Mat.Grass,     dress = "Steppe" },
-	DDay       = { paint = rgb(92, 98, 64),   ground = rgb(214, 198, 152), gmat = Mat.Sand,     dress = "Beach" },
+	DDay       = { paint = rgb(92, 98, 64),   ground = rgb(214, 198, 152), gmat = Mat.Sand,     dress = "Beach", atlantic = true },
 	Normandy   = { paint = rgb(84, 96, 58),   ground = rgb(80, 108, 54),  gmat = Mat.Grass,     dress = "Bocage" },
 	Bastogne   = { paint = rgb(214, 216, 212), ground = rgb(236, 240, 244), gmat = Mat.Snow,    dress = "Forest" },
 	Bulge      = { paint = rgb(214, 216, 212), ground = rgb(236, 240, 244), gmat = Mat.Snow,    dress = "Forest" },
@@ -221,10 +221,26 @@ function DRESS.Jungle(th, r)
 	P(Vector3.new(0.8, 0.4, 0.8), CFrame.new(-2.6, 0.2, 1.2), rgb(70, 80, 54), Mat.Metal, Enum.PartType.Ball)
 end
 function DRESS.Beach(th, r)
-	-- a Czech hedgehog behind it and sand piled at the foot
-	local steel = rgb(70, 66, 62)
-	for k = 0, 2 do
-		P(Vector3.new(0.18, 3.4, 0.18), CFrame.new(2.6, 1.1, -1.5) * CFrame.Angles(math.rad(k * 60), math.rad(k * 60), math.rad(54)), steel, Mat.CorrodedMetal)
+	-- an Atlantic Wall beach hedgehog behind it (Squads.Hedgehog "Omaha": the real right-angle design, tide line
+	-- and all), and sand piled at the foot. The Pacific beaches had no Czech hedgehogs (Historian, 11 Dec 2026):
+	-- theirs is a coconut-log barricade lashed to two stakes.
+	if th.atlantic then
+		local Hog = require(script.Parent:WaitForChild("Hedgehog"))
+		-- (the crate is a toy-scale diorama, 4 studs wide on a 8.5 x 6.5 disc: the hedgehog is at the same scale,
+		--  half size, so it stands on the sand beside the crate instead of hanging off the disc)
+		local m = Hog.Build(CFrame.new(3.15, 0, -0.9) * CFrame.Angles(0, 0.5, 0), "Omaha", nil, { Collide = false })
+		m:ScaleTo(0.5)
+		m:PivotTo(CFrame.new(3.15, 0, -0.9) * CFrame.Angles(0, 0.5, 0))
+		for _, q in m:GetDescendants() do if q:IsA("BasePart") then q.CastShadow = false end end
+		m.Parent = model
+	else
+		local log = rgb(104, 84, 60)
+		for k = 0, 2 do
+			P(Vector3.new(1.6 - k * 0.15, 0.3, 0.3), CFrame.new(3.1, 0.15 + k * 0.3, -0.6) * CFrame.Angles(0, math.rad(80), 0), dark(log, k * 0.06), Mat.Wood, Enum.PartType.Cylinder)
+		end
+		for _, s in { -1, 1 } do
+			P(Vector3.new(0.12, 1.1, 0.12), CFrame.new(3.1, 0, -0.6) * CFrame.Angles(0, math.rad(80), 0) * CFrame.new(s * 0.6, 0.55, -0.22), dark(log, 0.2), Mat.Wood)
+		end
 	end
 	P(Vector3.new(3.4, 0.6, 1.4), CFrame.new(-0.4, 0.05, 1.5), th.ground, Mat.Sand, Enum.PartType.Ball)
 	P(Vector3.new(0.9, 0.45, 0.6), CFrame.new(-2.6, 0.22, 0.9) * CFrame.Angles(0, 0.4, 0), rgb(84, 92, 62), Mat.Metal)   -- ammo can

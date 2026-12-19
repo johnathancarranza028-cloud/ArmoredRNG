@@ -51,7 +51,7 @@ function R.CooldownMul(rebirths)
 end
 R.EXTRA_SLOT = { MGNest = true, AAGun = true }
 -- (but never more than these, however big the party)
-R.PARTY_MAX = { MGNest = 7, ATGun = 5, AAGun = 4 }
+R.PARTY_MAX = { MGNest = 7, ATGun = 5, AAGun = 4, DigIn = 16 }   -- (DigIn: 8 per commander, 16 for a party - 14 Dec 2026)
 -- partySize (co-op, player attribute PartySize): a party's defences go further - double for two
 -- commanders, double and one more for three
 function R.MaxFor(def, rebirths, partySize)

@@ -268,6 +268,17 @@ local function hideOwn(on)
 		for _, p in model:GetDescendants() do
 			if p:IsA("BasePart") and not hiddenParts[p] then hiddenParts[p] = true; p.LocalTransparencyModifier = 1 end
 		end
+		-- (and its camouflage net's swinging copies, which NetSway draws outside the model: they hung across the
+		--  gunsight)
+		local nf = workspace:FindFirstChild("NetFX")
+		for _, h in (nf and nf:GetChildren() or {}) do
+			local of = h:FindFirstChild("Of")
+			if of and of.Value == model then
+				for _, p in h:GetDescendants() do
+					if p:IsA("BasePart") and not hiddenParts[p] then hiddenParts[p] = true; p.LocalTransparencyModifier = 1 end
+				end
+			end
+		end
 	else
 		for p in hiddenParts do if p.Parent then p.LocalTransparencyModifier = 0 end end
 		table.clear(hiddenParts)
@@ -304,6 +315,18 @@ end
 -- the aim ray follows the SHELL's rules exactly (Battle.ShotParams on the server): this battle's collision group,
 -- the zone volumes, every avatar and the buildings' nav markers left out. Aiming by different rules than the
 -- shell flies by is how a shot could vanish into something the crosshair looked straight through.
+-- (a wreck's invisible driving boxes, attribute Collider: the shell flies past them, so the aim does too -
+--  found once per map copy)
+local colList, colFrom, colT = {}, {}, 0
+local function colliders(A)
+	-- (SessionView renames this battle's own map copies to the plain names here, and takes the others away)
+	local d, b, p = A:FindFirstChild("Dressing"), A:FindFirstChild("Barricades"), A:FindFirstChild("Props")
+	-- (and again every 15 s: the copy may still be arriving on this client)
+	if colFrom[1] == d and colFrom[2] == b and colFrom[3] == p and os.clock() < colT then return colList end
+	colFrom, colList, colT = { d, b, p }, {}, os.clock() + 15
+	for _, f in colFrom do for _, x in f:GetDescendants() do if x:IsA("BasePart") and x:GetAttribute("Collider") then table.insert(colList, x) end end end
+	return colList
+end
 local function rayParams()
 	local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Exclude
 	local slot = player:GetAttribute("BattleSlot")
@@ -315,6 +338,7 @@ local function rayParams()
 		local z = A:FindFirstChild("Zones"); if z then table.insert(ex, z) end
 		local bf = A:FindFirstChild("Buildings_" .. player.UserId) or A:FindFirstChild("Buildings")
 		if bf then for _, b in bf:GetChildren() do local n = b:FindFirstChild("Nav"); if n then table.insert(ex, n) end end end
+		for _, x in colliders(A) do table.insert(ex, x) end
 	end
 	local fx = workspace:FindFirstChild("NetFX"); if fx then table.insert(ex, fx) end
 	rp.FilterDescendantsInstances = ex
@@ -607,6 +631,10 @@ local function smoke() if model then Command:FireServer("Smoke", { model:GetAttr
 UIS.InputBegan:Connect(function(input)
 	if not model or not Input.IsPad(input) then return end
 	local kc = input.KeyCode
+	-- (placing support or a dig-in: B cancels it, LB / RB turn it, Y changes the dig-in's type - not climb out,
+	--  coax, smoke or look behind as well. B used to put the player out of his tank, v2339 review)
+	-- (TargetingEnded too: the B that cancels may reach SupportClient first, which clears Targeting)
+	if (player:GetAttribute("Targeting") or os.clock() - (player:GetAttribute("TargetingEnded") or 0) < 0.3) and (kc == Enum.KeyCode.ButtonB or kc == Enum.KeyCode.ButtonL1 or kc == Enum.KeyCode.ButtonR1 or kc == Enum.KeyCode.ButtonY) then return end
 	if kc == Enum.KeyCode.ButtonR2 then fireHeld = true; Command:FireServer("TFire")
 	elseif kc == Enum.KeyCode.ButtonR3 then setArty(not artyMode)
 	elseif kc == Enum.KeyCode.ButtonL2 then if artyMode then setArty(false) end; setScope(not scoped)
@@ -962,7 +990,12 @@ RunService:BindToRenderStep("TankDriverCam", Enum.RenderPriority.Camera.Value + 
 	local cr, cm = model:GetAttribute("Crew"), model:GetAttribute("CrewMax")
 	local miss = model:GetAttribute("CrewMiss")
 	crewLbl.Text = (cr and cm) and ("Crew " .. cr .. "/" .. cm .. ((miss and miss ~= "") and ("  ·  no " .. miss:lower()) or "")) or ""
-	gunLbl.Text = string.format("Traverse %d°/s  ·  gun %+d° / +%d°%s", math.floor((model:GetAttribute("TraverseDeg") or 0) + 0.5), math.floor((model:GetAttribute("GunMinDeg") or 0) + 0.5), math.floor((model:GetAttribute("GunMaxDeg") or 0) + 0.5), model:GetAttribute("CasemateDeg") and string.format("  ·  arc ±%d°", model:GetAttribute("CasemateDeg")) or "")
+	gunLbl.Text = string.format("Traverse %d°/s  ·  gun %+d° / +%d°%s", math.floor((model:GetAttribute("TraverseDeg") or 0) + 0.5), math.floor((model:GetAttribute("GunMinDeg") or 0) + 0.5), math.floor((model:GetAttribute("GunMaxDeg") or 0) + 0.5), model:GetAttribute("CasemateDeg") and (function()
+		-- (an arc that isn't the same both ways - Hetzer, M7, Marder II - reads "arc 5° L / 11° R")
+		local l, r = model:GetAttribute("CasemateLDeg"), model:GetAttribute("CasemateRDeg")
+		if l and r and math.abs(l - r) >= 0.5 then return string.format("  ·  arc %d° L / %d° R", math.floor(l + 0.5), math.floor(r + 0.5)) end
+		return string.format("  ·  arc ±%d°", math.floor(model:GetAttribute("CasemateDeg") + 0.5))
+	end)() or "")
 	-- direction dial: up = where you look
 	local _, hullYaw = root.CFrame:ToEulerAnglesYXZ()
 	hullIco.Rotation = -math.deg(wrap(hullYaw - camYaw))

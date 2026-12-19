@@ -86,10 +86,12 @@ function C.Build(id)
 			local a = math.rad(face + k * 26)
 			local c = cf(x, GY, z) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -3.2)
 			P(m, "Bags", Vector3.new(2.6, 0.7, 1.1), c * CFrame.new(0, 0.35, 0), SAND:Lerp(Color3.new(0, 0, 0), r:NextNumber(0, 0.15)), Enum.Material.Fabric, { Collide = true })
-			P(m, "Bags", Vector3.new(2.4, 0.7, 1.0), c * CFrame.new(0, 1.0, 0.05), SAND:Lerp(Color3.new(0, 0, 0), r:NextNumber(0, 0.15)), Enum.Material.Fabric, { Collide = true })
+			-- (upper course 0.65 high, from 0.7 to 1.35: it sits on the lower course without overlapping it)
+			P(m, "Bags", Vector3.new(2.4, 0.65, 1.0), c * CFrame.new(0, 1.025, 0.05), SAND:Lerp(Color3.new(0, 0, 0), r:NextNumber(0, 0.15)), Enum.Material.Fabric, { Collide = true })
 		end
 		local g = cf(x, GY, z, face)
-		P(m, "Tripod", Vector3.new(0.2, 1.3, 0.2), g * CFrame.new(0, 0.65, -1.2), STEEL, Enum.Material.Metal)
+		-- (tripod 1.21 high: its top meets the MG's underside at 1.21)
+		P(m, "Tripod", Vector3.new(0.2, 1.21, 0.2), g * CFrame.new(0, 0.605, -1.2), STEEL, Enum.Material.Metal)
 		P(m, "MG", Vector3.new(0.25, 0.28, 2.0), g * CFrame.new(0, 1.35, -1.6), Color3.fromRGB(40, 40, 38), Enum.Material.Metal)
 	end
 	gunPit(-38, 112, 0); gunPit(38, 112, 0)
@@ -248,8 +250,14 @@ function C.Build(id)
 			P(F, "RuinWall", Vector3.new(1.2, h, r:NextNumber(6, 12)), cf(x, GY + h / 2, 120 + k * 11), Color3.fromRGB(140, 112, 92), Enum.Material.Brick, { Collide = true })
 		end
 	elseif th.extra == "Hedges" then
+		-- (11 Dec 2026) the camp's flanks are real bocage (Squads.Bocage: bank, ditch, hedge, pollards and oaks), in
+		-- three lengths each side with field openings of 6 studs; were flat green Grass boxes
+		local Bocage = require(game.ReplicatedStorage.Squads.Bocage)
 		for _, x in { -80, 80 } do
-			for z = 116, 188, 6 do P(F, "Hedge", Vector3.new(3.4, 3, 6.4), cf(x, GY + 1.5, z), Color3.fromRGB(56, 88, 42):Lerp(Color3.fromRGB(80, 110, 52), r:NextNumber()), Enum.Material.Grass) end
+			for _, seg in { { 113, 135 }, { 141, 163 }, { 169, 191 } } do
+				local a, b = cf(x, GY, seg[1]).Position, cf(x, GY, seg[2]).Position
+				Bocage.Segment(F, a, b, { Rng = Random.new(math.floor(x + seg[1])), Ditch = x < 0 and 1 or -1 })
+			end
 		end
 	end
 	return n

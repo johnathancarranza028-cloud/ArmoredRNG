@@ -11,6 +11,8 @@
 	                                telegraph poles and wires
 	     and a wooden fingerpost at every junction.
 	R.Run(areaName) -> summary (idempotent: rebuilds RoadDetail each time; extensions are only done once)
+  11 Dec 2026: an extension stops at the near edge of the road ahead, then R.Untangle runs, so road surfaces
+  never overlap; there are no Junction pads any more; puddles are opaque muddy water on top of the ruts.
 ]]
 local R = {}
 local Defs = require(game.ReplicatedStorage.Squads.AreaDefs)
@@ -42,13 +44,349 @@ local function setRect(r)
 	p.CFrame = CFrame.new((r.x0 + r.x1) / 2, p.Position.Y, (r.z0 + r.z1) / 2)
 end
 
+--[[
+	R.Untangle(areaName, opts) -> summary, report    (11 Dec 2026, road remodel step 0)
+	No two road surfaces may overlap (house rule): where they did, both tops sat at the same height and the
+	junction flickered and showed doubled edges. Untangle cuts every overlapping pair so the roads meet edge to
+	edge, keeping exactly the same paved area (same union, so pathing, the ride and the bocage plan see the same
+	road). For each overlapping pair it cuts the road that needs fewer new parts to clear the other (a road that
+	runs into a junction is cut back to the edge; at a crossing the lower-priority road is split: RoadLink after
+	Road, the shorter after the longer, a slanted road after a square one). Square cuts stay Parts; where a
+	slanted road meets another at an angle, the leftover triangle is a WedgePart lying flat (same name,
+	material, colour, collision and attributes as its road). Road surfaces get CastShadow false.
+	opts.area   a folder to work on instead of workspace.Areas[areaName] (tests)
+	opts.dry    count only, change nothing
+]]
+local EPS = 1e-4
+local function isRoadSurface(d)
+	if not isRoad(d) or d.Name == "RoadBlock" or d.Name:find("Wheel") then return false end
+	if d.ClassName == "Part" then return d.Shape == Enum.PartType.Block and math.abs(d.CFrame.UpVector.Y) > 0.999 end
+	-- a flat triangle of road left by an earlier Untangle (lying on its side: local X is vertical)
+	return d.ClassName == "WedgePart" and math.abs(d.CFrame.RightVector.Y) > 0.999
+end
+local function cross2(a, b) return a.X * b.Y - a.Y * b.X end
+local function polyArea(P) local s = 0; for i = 1, #P do s += cross2(P[i], P[i % #P + 1]) end; return s / 2 end
+local function ccw(P) if polyArea(P) < 0 then local Q = {}; for i = #P, 1, -1 do table.insert(Q, P[i]) end; return Q end; return P end
+-- the flat footprint of a road part (Part: 4 corners; flat WedgePart: its 3 corners)
+local function footprint(p)
+	local cf, s = p.CFrame, p.Size
+	local pts = {}
+	if p:IsA("WedgePart") then
+		-- lying flat: local X is vertical; the triangle is in local Y-Z, right angle at (-Y/2, +Z/2)
+		for _, c in { { -1, 1 }, { -1, -1 }, { 1, 1 } } do
+			local w = cf:PointToWorldSpace(Vector3.new(0, c[1] * s.Y / 2, c[2] * s.Z / 2))
+			table.insert(pts, Vector2.new(w.X, w.Z))
+		end
+	else
+		for _, c in { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } } do
+			local w = cf:PointToWorldSpace(Vector3.new(c[1] * s.X / 2, 0, c[2] * s.Z / 2))
+			table.insert(pts, Vector2.new(w.X, w.Z))
+		end
+	end
+	return ccw(pts)
+end
+local function topOf(p) return p:IsA("WedgePart") and (p.Position.Y + p.Size.X / 2) or (p.Position.Y + p.Size.Y / 2) end
+local function thickOf(p) return p:IsA("WedgePart") and p.Size.X or p.Size.Y end
+-- do two slabs (top, thickness) share more than a hair of height? (a road lying on a ground block only touches it)
+local function slabsMeet(ta, ha, tb, hb) return math.min(ta, tb) - math.max(ta - ha, tb - hb) > 0.005 end
+-- SAT penetration depth of two convex polygons (<= 0: apart or only touching)
+local function penetration(A, B)
+	local best = math.huge
+	for _, P in { A, B } do
+		for i = 1, #P do
+			local e = P[i % #P + 1] - P[i]
+			if e.Magnitude > EPS then
+				local n = Vector2.new(e.Y, -e.X).Unit
+				local a0, a1, b0, b1 = math.huge, -math.huge, math.huge, -math.huge
+				for _, q in A do local d = q:Dot(n); a0 = math.min(a0, d); a1 = math.max(a1, d) end
+				for _, q in B do local d = q:Dot(n); b0 = math.min(b0, d); b1 = math.max(b1, d) end
+				best = math.min(best, math.min(a1, b1) - math.max(a0, b0))
+			end
+		end
+	end
+	return best
+end
+-- keep the part of convex polygon P on the side where (x - p0)·n >= 0
+local function clipHalf(P, p0, n)
+	local out = {}
+	for i = 1, #P do
+		local a, b = P[i], P[i % #P + 1]
+		local da, db = (a - p0):Dot(n), (b - p0):Dot(n)
+		if da >= 0 then table.insert(out, a) end
+		if (da >= 0) ~= (db >= 0) then table.insert(out, a + (b - a) * (da / (da - db))) end
+	end
+	-- drop repeated points
+	local clean = {}
+	for i, q in out do if (q - out[(i - 2) % #out + 1]).Magnitude > 1e-5 then table.insert(clean, q) end end
+	return clean
+end
+local function minWidth(P)
+	local best = math.huge
+	for i = 1, #P do
+		local e = P[i % #P + 1] - P[i]
+		if e.Magnitude > EPS then
+			local n = Vector2.new(e.Y, -e.X).Unit
+			local a0, a1 = math.huge, -math.huge
+			for _, q in P do local d = q:Dot(n); a0 = math.min(a0, d); a1 = math.max(a1, d) end
+			best = math.min(best, a1 - a0)
+		end
+	end
+	return best
+end
+-- P minus Q, both convex: a list of disjoint convex pieces. Q's edges are used in order of how square they lie
+-- across P's length (u), so a road is cut straight across first and only then trimmed along its sides.
+local function subtract(P, Q, u)
+	local edges = {}
+	for i = 1, #Q do
+		local a, b = Q[i], Q[i % #Q + 1]
+		local e = b - a
+		if e.Magnitude > EPS then table.insert(edges, { a = a, n = Vector2.new(e.Y, -e.X).Unit, k = math.abs(e.Unit:Dot(u)) }) end
+	end
+	table.sort(edges, function(x, y) return x.k < y.k end)
+	local pieces, rem = {}, P
+	for _, e in edges do
+		local outside = clipHalf(rem, e.a, e.n)          -- outward normal side of a CCW edge
+		if #outside >= 3 and math.abs(polyArea(outside)) > 0.01 and minWidth(outside) > 0.02 then table.insert(pieces, ccw(outside)) end
+		rem = clipHalf(rem, e.a, -e.n)
+		if #rem < 3 or math.abs(polyArea(rem)) < 1e-6 then break end
+	end
+	return pieces
+end
+-- split a convex polygon (in its road's frame: x along u, y along v) into axis rectangles and right triangles
+local function decompose(P)
+	local xs = {}
+	for _, q in P do
+		local dup = false
+		for _, x in xs do if math.abs(x - q.X) < 1e-3 then dup = true break end end
+		if not dup then table.insert(xs, q.X) end
+	end
+	table.sort(xs)
+	-- snap every corner onto its slab line (fix 11 Dec): on a slanted road a cut edge that is square to the road
+	-- comes back from the CFrame maths a hair off square (x differs by ~1e-4). Unsnapped, the slab sample just
+	-- inside the end met that edge part-way down, so the slab's side line was wrong and a strip of road was lost.
+	do
+		local S = {}
+		for _, q in P do
+			local x = q.X
+			for _, sx in xs do if math.abs(sx - x) < 1e-3 then x = sx break end end
+			table.insert(S, Vector2.new(x, q.Y))
+		end
+		P = S
+	end
+	local function span(x)
+		local lo, hi = math.huge, -math.huge
+		for i = 1, #P do
+			local a, b = P[i], P[i % #P + 1]
+			if (a.X - x) * (b.X - x) <= 0 then
+				local y
+				if math.abs(b.X - a.X) < 1e-6 then
+					lo = math.min(lo, a.Y, b.Y); hi = math.max(hi, a.Y, b.Y)
+				else
+					y = a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X); lo = math.min(lo, y); hi = math.max(hi, y)
+				end
+			end
+		end
+		return lo, hi
+	end
+	local rects, tris = {}, {}
+	for i = 1, #xs - 1 do
+		local x0, x1 = xs[i], xs[i + 1]
+		-- sample just inside the slab so vertical edges at its ends don't widen it
+		local e = math.min(1e-4, (x1 - x0) / 4)
+		local b0, t0 = span(x0 + e); local b1, t1 = span(x1 - e)
+		-- extrapolate back to the slab ends (the edges are straight inside a slab)
+		local k = (x1 - x0) / (x1 - x0 - 2 * e)
+		local tb0, tb1 = b0 - (b1 - b0) * (e / (x1 - x0 - 2 * e)), b1 + (b1 - b0) * (e / (x1 - x0 - 2 * e))
+		local tt0, tt1 = t0 - (t1 - t0) * (e / (x1 - x0 - 2 * e)), t1 + (t1 - t0) * (e / (x1 - x0 - 2 * e))
+		b0, b1, t0, t1 = tb0, tb1, tt0, tt1
+		local rb, rt = math.max(b0, b1), math.min(t0, t1)
+		if rt >= rb - 1e-4 then
+			if rt - rb > 1e-3 then table.insert(rects, { x0 = x0, x1 = x1, y0 = rb, y1 = rt }) end
+			if math.abs(t0 - t1) > 1e-3 then
+				-- right angle under the higher end
+				if t1 > t0 then table.insert(tris, { Vector2.new(x1, rt), Vector2.new(x0, rt), Vector2.new(x1, t1) })
+				else table.insert(tris, { Vector2.new(x0, rt), Vector2.new(x1, rt), Vector2.new(x0, t0) }) end
+			end
+			if math.abs(b0 - b1) > 1e-3 then
+				if b1 < b0 then table.insert(tris, { Vector2.new(x1, rb), Vector2.new(x0, rb), Vector2.new(x1, b1) })
+				else table.insert(tris, { Vector2.new(x0, rb), Vector2.new(x1, rb), Vector2.new(x0, b0) }) end
+			end
+		else
+			-- a slanted sliver: two triangles, each split at its foot into two right triangles
+			local quad = { Vector2.new(x0, b0), Vector2.new(x1, b1), Vector2.new(x1, t1), Vector2.new(x0, t0) }
+			for _, T in { { quad[1], quad[2], quad[3] }, { quad[1], quad[3], quad[4] } } do
+				-- longest side as the base, foot of the altitude from the opposite corner
+				local bi, bl = 1, -1
+				for j = 1, 3 do local l = (T[j % 3 + 1] - T[j]).Magnitude; if l > bl then bi, bl = j, l end end
+				local A, B, C = T[bi], T[bi % 3 + 1], T[(bi + 1) % 3 + 1]
+				local d = (B - A).Unit
+				local F = A + d * (C - A):Dot(d)
+				if (F - A).Magnitude > 1e-3 then table.insert(tris, { F, A, C, slant = true }) end
+				if (B - F).Magnitude > 1e-3 then table.insert(tris, { F, B, C, slant = true }) end
+			end
+		end
+	end
+	-- merge neighbouring rectangles with the same side lines
+	local merged = {}
+	for _, r in rects do
+		local last = merged[#merged]
+		if last and math.abs(last.x1 - r.x0) < 1e-3 and math.abs(last.y0 - r.y0) < 1e-3 and math.abs(last.y1 - r.y1) < 1e-3 then last.x1 = r.x1
+		else table.insert(merged, { x0 = r.x0, x1 = r.x1, y0 = r.y0, y1 = r.y1 }) end
+	end
+	return merged, tris
+end
+
+function R.Untangle(areaName, opts)
+	opts = opts or {}
+	local report = {}
+	local area = opts.area or workspace.Areas:FindFirstChild(areaName)
+	if not area then return "no area" end
+	local holder = area:FindFirstChild("Ground") or area
+	-- working items: a convex footprint plus the road it came from and that road's frame
+	local items = {}
+	for _, d in holder:GetDescendants() do
+		if isRoadSurface(d) then
+			local cf, s = d.CFrame, d.Size
+			local u, v
+			if d:IsA("WedgePart") then u = Vector2.new(cf.LookVector.X, cf.LookVector.Z).Unit; v = Vector2.new(cf.UpVector.X, cf.UpVector.Z).Unit
+			elseif s.Z >= s.X then u = Vector2.new(cf.LookVector.X, cf.LookVector.Z).Unit; v = Vector2.new(cf.RightVector.X, cf.RightVector.Z).Unit
+			else u = Vector2.new(cf.RightVector.X, cf.RightVector.Z).Unit; v = Vector2.new(cf.LookVector.X, cf.LookVector.Z).Unit end
+			local square = math.abs(u.X) > 0.999 or math.abs(u.Y) > 0.999
+			local rank = (d.Name == "CampRoad" and 0 or (d.Name == "RoadLink" and 2 or 1)) + (square and 0 or 3)
+			table.insert(items, { poly = footprint(d), src = d, u = u, v = v, top = topOf(d), rank = rank,
+				len = math.max(s.X, s.Z), cut = false, uIsZ = d:IsA("Part") and s.Z >= s.X })
+		end
+	end
+	local function count(it, pieces)
+		-- parts needed to draw these pieces in the item's frame
+		local n = 0
+		for _, P in pieces do
+			local L = {}
+			for _, q in P do table.insert(L, Vector2.new(q:Dot(it.u), q:Dot(it.v))) end
+			local rs, ts = decompose(ccw(L))
+			n += #rs + #ts
+		end
+		return n
+	end
+	local overlaps0, stacked, guard = 0, 0, 0
+	for i = 1, #items do for j = i + 1, #items do
+		local a, b = items[i], items[j]
+		if penetration(a.poly, b.poly) > 0.01 then
+			if math.abs(a.top - b.top) < 0.05 then overlaps0 += 1
+			elseif slabsMeet(a.top, thickOf(a.src), b.top, thickOf(b.src)) then
+				-- different heights but the slabs still intersect: the lower one is cut (the higher one is what shows)
+				stacked += 1
+				table.insert(report, string.format("stacked %s/%s (top %.2f) and %s/%s (top %.2f)", a.src.Parent.Name, a.src.Name, a.top, b.src.Parent.Name, b.src.Name, b.top))
+			end
+		end
+	end end
+	local resolved = 0
+	while true do
+		guard += 1
+		if guard > 5000 then table.insert(report, "gave up after 5000 cuts") break end
+		local fa, fb
+		for i = 1, #items do
+			for j = i + 1, #items do
+				local a, b = items[i], items[j]
+				if not a.gone and not b.gone and slabsMeet(a.top, thickOf(a.src), b.top, thickOf(b.src)) and penetration(a.poly, b.poly) > 0.01 then fa, fb = a, b break end
+			end
+			if fa then break end
+		end
+		if not fa then break end
+		local pa = subtract(fa.poly, fb.poly, fa.u)
+		local pb = subtract(fb.poly, fa.poly, fb.u)
+		local ca, cb = count(fa, pa), count(fb, pb)
+		-- cut the one that needs fewer parts; on a tie the lower-priority road
+		local cutA
+		if math.abs(fa.top - fb.top) >= 0.05 then cutA = fa.top < fb.top
+		elseif ca ~= cb then cutA = ca < cb
+		elseif fa.rank ~= fb.rank then cutA = fa.rank > fb.rank
+		else cutA = fa.len <= fb.len end
+		local it, pieces = cutA and fa or fb, cutA and pa or pb
+		it.gone = true
+		for _, P in pieces do
+			table.insert(items, { poly = P, src = it.src, u = it.u, v = it.v, top = it.top, rank = it.rank, len = it.len, cut = true, uIsZ = it.uIsZ })
+		end
+		resolved += 1
+	end
+	if opts.dry then
+		return string.format("%s: %d road surfaces, %d overlapping pairs, %d stacked, %d cuts needed (dry run)", tostring(areaName), #items - resolved, overlaps0, stacked, resolved), report
+	end
+	-- write back: every road that was cut is replaced by its pieces
+	local bySrc, made, removed, wedges = {}, 0, 0, 0
+	for _, it in items do
+		if it.cut or it.gone then bySrc[it.src] = bySrc[it.src] or {}; if not it.gone then table.insert(bySrc[it.src], it) end end
+	end
+	local function copyProps(src, p)
+		p.Name = src.Name; p.Color = src.Color; p.Material = src.Material; p.MaterialVariant = src.MaterialVariant
+		p.Reflectance = src.Reflectance; p.Transparency = src.Transparency; p.Anchored = true
+		p.CanCollide = src.CanCollide; p.CanQuery = src.CanQuery; p.CanTouch = src.CanTouch; p.CastShadow = false
+		p.CollisionGroup = src.CollisionGroup; p.Locked = src.Locked
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		for k, val in src:GetAttributes() do p:SetAttribute(k, val) end
+		for _, t in src:GetTags() do p:AddTag(t) end
+	end
+	for src, list in bySrc do
+		local y, th = src:IsA("WedgePart") and src.Position.Y or src.Position.Y, thickOf(src)
+		local u, v = list[1] and list[1].u, list[1] and list[1].v
+		for _, it in list do
+			local L = {}
+			for _, q in it.poly do table.insert(L, Vector2.new(q:Dot(u), q:Dot(v))) end
+			local rs, ts = decompose(ccw(L))
+			local function world(q) local w = u * q.X + v * q.Y; return Vector3.new(w.X, y, w.Y) end
+			for _, r in rs do
+				local p = Instance.new("Part")
+				copyProps(src, p)
+				local c = world(Vector2.new((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))
+				local ul, vl = r.x1 - r.x0, r.y1 - r.y0
+				if src:IsA("Part") then
+					-- keep the road's own rotation, so its material texture runs the same way
+					p.Size = it.uIsZ and Vector3.new(vl, th, ul) or Vector3.new(ul, th, vl)
+					p.CFrame = CFrame.new(c) * src.CFrame.Rotation
+				else
+					local back = -Vector3.new(u.X, 0, u.Y)
+					p.Size = Vector3.new(vl, th, ul)
+					p.CFrame = CFrame.fromMatrix(c, Vector3.yAxis:Cross(back), Vector3.yAxis, back)
+				end
+				p.Parent = src.Parent; made += 1
+			end
+			for _, T in ts do
+				-- T[1] is the right-angle corner; T[2], T[3] the ends of its legs
+				local Q, A, B = world(T[1]), world(T[2]), world(T[3])
+				local la, lb = (A - Q).Magnitude, (B - Q).Magnitude
+				if la > 1e-3 and lb > 1e-3 then
+					local vZ = (Q - A).Unit; local vY = (B - Q).Unit
+					local vX = vY:Cross(vZ)
+					local w = Instance.new("WedgePart")
+					copyProps(src, w)
+					w.Size = Vector3.new(th, lb, la)
+					w.CFrame = CFrame.fromMatrix(Q + vY * lb / 2 - vZ * la / 2, vX, vY, vZ)
+					w.Parent = src.Parent; made += 1; wedges += 1
+				end
+			end
+		end
+		src:Destroy(); removed += 1
+	end
+	-- every road surface left: no shadow (a 0.2-stud slab only draws a dark line along one edge)
+	local shadowOff = 0
+	for _, d in holder:GetDescendants() do if isRoadSurface(d) and d.CastShadow then d.CastShadow = false; shadowOff += 1 end end
+	return string.format("%s: %d overlapping pairs, %d cuts, %d roads replaced by %d parts (%d wedges), %d shadows off",
+		tostring(areaName), overlaps0, resolved, removed, made, wedges, shadowOff), report
+end
+
 function R.Run(areaName)
 	local area = workspace.Areas:FindFirstChild(areaName)
 	if not area then return "no area" end
 	local style = STYLE[areaName] or "Country"
 	local rng = Random.new(#areaName * 131)
-	local roads = {}
-	for _, d in area.Ground:GetDescendants() do if isRoad(d) then table.insert(roads, rectOf(d)) end end
+	-- (11 Dec) roads come out of Untangle as square pieces plus flat wedge triangles: the strip and junction
+	-- maths below works on the square pieces; every surface (wedges too) counts for "is this end touching a road"
+	local roads, surfaces = {}, {}
+	local function collect()
+		roads, surfaces = {}, R.Footprints(area.Ground)
+		for _, f in surfaces do if f.src:IsA("Part") then table.insert(roads, rectOf(f.src)) end end
+	end
+	collect()
 	local blockers = {}
 	for _, n in { "Buildings", "Barricades", "Props", "Nature" } do local f = area:FindFirstChild(n); if f then table.insert(blockers, f) end end
 	local op = OverlapParams.new(); op.FilterType = Enum.RaycastFilterType.Include; op.FilterDescendantsInstances = blockers
@@ -68,17 +406,19 @@ function R.Run(areaName)
 				local ez = ax and (r.z0 + r.z1) / 2 or (e < 0 and r.z0 or r.z1)
 				local touching = false
 				local best, bestO
+				for _, f in surfaces do
+					if f.src ~= r.part and ex >= f.x0 - 0.5 and ex <= f.x1 + 0.5 and ez >= f.z0 - 0.5 and ez <= f.z1 + 0.5 and R.InPoly(f.poly, ex, ez, 0.5) then touching = true end
+				end
 				for j, o in roads do if j ~= i then
-					if ex >= o.x0 - 0.5 and ex <= o.x1 + 0.5 and ez >= o.z0 - 0.5 and ez <= o.z1 + 0.5 then touching = true end
 					local d
 					if ax then if ez >= o.z0 and ez <= o.z1 then d = e > 0 and (o.x0 - ex) or (ex - o.x1) end
 					else if ex >= o.x0 and ex <= o.x1 then d = e > 0 and (o.z0 - ez) or (ez - o.z1) end end
 					if d and d > 0 and (not best or d < best) then best, bestO = d, o end
 				end end
 				if not touching and best and best <= 90 then
-					-- run on to the middle of the road ahead
-					local o = bestO
-					local reach = best + (ax and (o.x1 - o.x0) or (o.z1 - o.z0)) / 2
+					-- run on to the near edge of the road ahead, never into it (11 Dec: running on to its middle made
+					-- two coplanar road tops over the junction, which flickered and broke the no-overlap rule)
+					local reach = best
 					local n = { x0 = r.x0, x1 = r.x1, z0 = r.z0, z1 = r.z1 }
 					if ax then if e > 0 then n.x1 += reach else n.x0 -= reach end
 					else if e > 0 then n.z1 += reach else n.z0 -= reach end end
@@ -96,6 +436,9 @@ function R.Run(areaName)
 			r.part:SetAttribute("Joined", true)
 		end
 	end
+	-- whatever was joined, no two road surfaces may overlap
+	local untangled = R.Untangle(areaName)
+	collect()
 
 	-- 2. detail
 	local dressing = area:FindFirstChild("Dressing")
@@ -111,15 +454,20 @@ function R.Run(areaName)
 		p.Parent = D; count += 1
 		return p
 	end
-	-- junction pads: where two roads overlap, one flush pad on top stops the surfaces fighting
+	-- junctions (11 Dec): the roads now meet edge to edge, so there is no overlap and no pad. A junction is where
+	-- two square pieces running different ways touch; its box is the crossing square (the one road's width by the
+	-- other's). Pieces of one road split by a crossing give the same square, so squares are kept once.
 	local junctions = {}
 	for i = 1, #roads do for j = i + 1, #roads do
 		local a, b = roads[i], roads[j]
-		local x0, x1, z0, z1 = math.max(a.x0, b.x0), math.min(a.x1, b.x1), math.max(a.z0, b.z0), math.min(a.z1, b.z1)
-		if x1 - x0 > 1 and z1 - z0 > 1 then
-			local top = math.max(a.top, b.top)
-			local pad = P("Junction", Vector3.new(x1 - x0, 0.04, z1 - z0), CFrame.new((x0 + x1) / 2, top + 0.005, (z0 + z1) / 2), a.part.Color, a.part.Material)
-			table.insert(junctions, { x0 = x0, x1 = x1, z0 = z0, z1 = z1, top = top, a = a, b = b })
+		if alongX(a) ~= alongX(b) and a.x0 <= b.x1 + 0.05 and b.x0 <= a.x1 + 0.05 and a.z0 <= b.z1 + 0.05 and b.z0 <= a.z1 + 0.05 then
+			local xr, zr = alongX(a) and b or a, alongX(a) and a or b      -- the road running along z gives the x range
+			local x0, x1, z0, z1 = xr.x0, xr.x1, zr.z0, zr.z1
+			local dup = false
+			for _, o in junctions do if math.abs(o.x0 - x0) < 0.5 and math.abs(o.x1 - x1) < 0.5 and math.abs(o.z0 - z0) < 0.5 and math.abs(o.z1 - z1) < 0.5 then dup = true break end end
+			if not dup and x1 - x0 > 1 and z1 - z0 > 1 then
+				table.insert(junctions, { x0 = x0, x1 = x1, z0 = z0, z1 = z1, top = math.max(a.top, b.top), a = a, b = b })
+			end
 		end
 	end end
 	-- along-road intervals that are free of crossings (for strips that must break at junctions)
@@ -127,12 +475,13 @@ function R.Run(areaName)
 		local ax = alongX(r)
 		local s0, s1 = ax and r.x0 or r.z0, ax and r.x1 or r.z1
 		local cuts = {}
-		for _, o in roads do if o ~= r then
-			local x0, x1, z0, z1 = math.max(r.x0, o.x0), math.min(r.x1, o.x1), math.max(r.z0, o.z0), math.min(r.z1, o.z1)
-			if x1 - x0 > 0.5 and z1 - z0 > 0.5 and alongX(o) ~= ax then
-				table.insert(cuts, ax and { x0 - 1, x1 + 1 } or { z0 - 1, z1 + 1 })
+		-- strips break 1.2 studs either side of a junction square (the verge strips reach 1.1 past a road's edge)
+		for _, j in junctions do
+			local x0, x1, z0, z1 = math.max(r.x0, j.x0 - 1.2), math.min(r.x1, j.x1 + 1.2), math.max(r.z0, j.z0 - 1.2), math.min(r.z1, j.z1 + 1.2)
+			if x1 - x0 > 0.05 and z1 - z0 > 0.05 then
+				table.insert(cuts, ax and { j.x0 - 1.2, j.x1 + 1.2 } or { j.z0 - 1.2, j.z1 + 1.2 })
 			end
-		end end
+		end
 		-- and wherever a building stands on the road, nothing is drawn under it
 		local cx, cz = (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2
 		local bStart
@@ -177,8 +526,7 @@ function R.Run(areaName)
 	local base = roads[1] and roads[1].part.Color or rgb(90, 80, 70)
 	local rut = base:Lerp(rgb(0, 0, 0), 0.28)
 	if areaName == "Paris" then
-		for _, r in roads do r.part.Material = Enum.Material.Cobblestone; r.part.Color = rgb(110, 106, 100) end
-		for _, j in D:GetChildren() do if j.Name == "Junction" then j.Material = Enum.Material.Cobblestone; j.Color = rgb(110, 106, 100) end end
+		for _, f in surfaces do f.src.Material = Enum.Material.Cobblestone; f.src.Color = rgb(110, 106, 100) end
 	end
 	for _, r in roads do
 		local ax = alongX(r)
@@ -203,7 +551,8 @@ function R.Run(areaName)
 				end
 				-- drains / manholes
 				for s = a + 6, b - 4, 22 do
-					local p = point(r, s, (rng:NextNumber() < 0.5 and -1 or 1) * (w / 2 - 0.9), 0.012)
+					-- (clear of the kerb, whose inner edge is 0.4 in from the road edge)
+					local p = point(r, s, (rng:NextNumber() < 0.5 and -1 or 1) * (w / 2 - 1.1), 0.012)
 					P("Manhole", Vector3.new(0.02, 1.2, 1.2), CFrame.new(p) * CFrame.Angles(0, 0, math.rad(90)), rgb(52, 50, 48), Enum.Material.DiamondPlate, Enum.PartType.Cylinder)
 				end
 				-- Leningrad's long avenues carry tram lines
@@ -235,25 +584,27 @@ function R.Run(areaName)
 				elseif style == "Desert" then
 					-- sand blown across the road
 					for _ = 1, math.floor((b - a) / 30) do
-						local p = point(r, rng:NextNumber(a + 3, b - 3), rng:NextNumber(-w / 2, w / 2), 0.01)
+						-- (on top of the ruts, 0.026-0.106; it used to sink 0.03 into the road slab)
+						local p = point(r, rng:NextNumber(a + 3, b - 3), rng:NextNumber(-w / 2 + 1.5, w / 2 - 1.5), 0.066)
 						P("SandDrift", Vector3.new(rng:NextNumber(3, 6), 0.08, rng:NextNumber(1.2, 2.5)), CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rgb(222, 198, 150), Enum.Material.Sand)
 					end
 				else
-					-- puddles in the ruts
+					-- puddles in the ruts: muddy water, opaque (as placed on the maps since v1956; 11 Dec: no more blue
+					-- glass), lying on top of the rut (rut top is road top + 0.024) instead of sunk into it
 					for _ = 1, math.floor((b - a) / 35) do
-						local p = point(r, rng:NextNumber(a + 3, b - 3), (rng:NextNumber() < 0.5 and -1 or 1) * w * 0.24, 0.02)
-						local pd = P("Puddle", Vector3.new(0.02, rng:NextNumber(1.2, 2.4), rng:NextNumber(2, 4)), CFrame.new(p) * CFrame.Angles(0, ax and math.rad(90) or 0, math.rad(90)), rgb(70, 82, 90), Enum.Material.Glass, Enum.PartType.Cylinder)
-						pd.Transparency = 0.25; pd.Reflectance = 0.15
+						local p = point(r, rng:NextNumber(a + 3, b - 3), (rng:NextNumber() < 0.5 and -1 or 1) * w * 0.24, 0.036)
+						P("Puddle", Vector3.new(0.02, rng:NextNumber(1.2, 2.4), rng:NextNumber(2, 4)), CFrame.new(p) * CFrame.Angles(0, ax and math.rad(90) or 0, math.rad(90)), rgb(66, 56, 42), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 					end
 				end
 			end
 			-- shell holes / patched potholes in the road on the hard-fought fronts
 			if style == "Ruins" or areaName == "Kursk" or areaName == "Leningrad" or areaName == "Bastogne" then
 				for _ = 1, math.floor((b - a) / 40) do
-					local p = point(r, rng:NextNumber(a + 3, b - 3), rng:NextNumber(-w * 0.3, w * 0.3), 0.012)
+					-- layered so nothing intersects: rut 0.004-0.024, puddle 0.026-0.046, rim 0.048-0.058, hole 0.060-0.080
+					local p = point(r, rng:NextNumber(a + 3, b - 3), rng:NextNumber(-w * 0.3, w * 0.3), 0.07)
 					local s = rng:NextNumber(1.6, 3)
 					P("ShellHole", Vector3.new(0.02, s, s), CFrame.new(p) * CFrame.Angles(0, 0, math.rad(90)), rgb(40, 36, 32), Enum.Material.Ground, Enum.PartType.Cylinder)
-					P("ShellRim", Vector3.new(0.01, s * 1.35, s * 1.35), CFrame.new(p - Vector3.new(0, 0.004, 0)) * CFrame.Angles(0, 0, math.rad(90)), base:Lerp(rgb(0, 0, 0), 0.12), Enum.Material.Ground, Enum.PartType.Cylinder)
+					P("ShellRim", Vector3.new(0.01, s * 1.35, s * 1.35), CFrame.new(p - Vector3.new(0, 0.017, 0)) * CFrame.Angles(0, 0, math.rad(90)), base:Lerp(rgb(0, 0, 0), 0.12), Enum.Material.Ground, Enum.PartType.Cylinder)
 					if style == "Ruins" then
 						for k = 1, 3 do P("Rubble", Vector3.new(0.6, 0.35, 0.5) * rng:NextNumber(0.7, 1.4), CFrame.new(p + Vector3.new(rng:NextNumber(-1.5, 1.5), 0.12, rng:NextNumber(-1.5, 1.5))) * CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), 0), rgb(130, 82, 64), Enum.Material.Brick, nil, true) end
 					end
@@ -308,7 +659,89 @@ function R.Run(areaName)
 		end
 	end
 	D.Parent = dressing
-	return string.format("%s (%s): %d roads, %d ends joined, %d junctions, %d detail parts", areaName, style, #roads, joined, #junctions, count)
+	return string.format("%s (%s): %d roads, %d ends joined, %d junctions, %d detail parts | %s", areaName, style, #roads, joined, #junctions, count, tostring(untangled))
 end
 
+--[[
+	Checks (11 Dec 2026, road remodel step 0)
+	R.Footprints(holder) -> list of { poly, top, thick, src } for every road surface under holder
+	R.Overlaps(list) -> overlapping pairs whose slabs intersect (coplanar or stacked), pairs only touching edge to edge don't count
+	R.Compare(before, after, step) -> lost, gained, sampled: grid points (every `step` studs) inside the old road union but
+		outside the new one, and the other way round
+]]
+function R.Footprints(holder)
+	local list = {}
+	for _, d in holder:GetDescendants() do
+		if isRoadSurface(d) then
+			local P = footprint(d)
+			local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
+			for _, q in P do x0 = math.min(x0, q.X); x1 = math.max(x1, q.X); z0 = math.min(z0, q.Y); z1 = math.max(z1, q.Y) end
+			table.insert(list, { poly = P, top = topOf(d), thick = thickOf(d), src = d, x0 = x0, x1 = x1, z0 = z0, z1 = z1 })
+		end
+	end
+	return list
+end
+function R.Overlaps(list, tol)
+	tol = tol or 0.01
+	local n, pairs = 0, {}
+	for i = 1, #list do for j = i + 1, #list do
+		local a, b = list[i], list[j]
+		if a.x0 < b.x1 and b.x0 < a.x1 and a.z0 < b.z1 and b.z0 < a.z1
+			and slabsMeet(a.top, a.thick, b.top, b.thick) and penetration(a.poly, b.poly) > tol then
+			n += 1
+			if #pairs < 12 then table.insert(pairs, string.format("%s/%s @(%.1f,%.1f) x %s/%s", a.src.Parent.Name, a.src.Name, a.src.Position.X, a.src.Position.Z, b.src.Parent.Name, b.src.Name)) end
+		end
+	end end
+	return n, pairs
+end
+-- inside a CCW polygon, with a tolerance in studs (tol > 0 counts points that far outside an edge)
+local function inPoly(P, x, z, tol)
+	tol = tol or 1e-4
+	for i = 1, #P do
+		local a, b = P[i], P[i % #P + 1]
+		local e = b - a
+		local m = e.Magnitude
+		if m > 1e-9 and (e.X * (z - a.Y) - e.Y * (x - a.X)) / m < -tol then return false end
+	end
+	return true
+end
+function R.Compare(before, after, step, tol)
+	step = step or 0.5
+	local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
+	for _, f in before do x0 = math.min(x0, f.x0); x1 = math.max(x1, f.x1); z0 = math.min(z0, f.z0); z1 = math.max(z1, f.z1) end
+	local lost, gained, sampled, rows = 0, 0, 0, 0
+	local where = {}
+	-- offset the grid a little so points don't land exactly on the many whole-stud edges
+	local z = z0 + step * 0.37
+	while z < z1 do
+		local rb, ra = {}, {}
+		for _, f in before do if z >= f.z0 and z <= f.z1 then table.insert(rb, f) end end
+		for _, f in after do if z >= f.z0 and z <= f.z1 then table.insert(ra, f) end end
+		local x = x0 + step * 0.61
+		while x < x1 do
+			local inB, inA = false, false
+			for _, f in rb do if x >= f.x0 and x <= f.x1 and inPoly(f.poly, x, z) then inB = true break end end
+			for _, f in ra do if x >= f.x0 - 0.1 and x <= f.x1 + 0.1 and inPoly(f.poly, x, z, tol) then inA = true break end end
+			if inB then sampled += 1 end
+			if inB and not inA then lost += 1; if #where < 6 then table.insert(where, string.format("(%.1f,%.1f)", x, z)) end end
+			if inA and not inB then
+				local reallyIn = false
+				for _, f in ra do if x >= f.x0 and x <= f.x1 and inPoly(f.poly, x, z, -(tol or 0)) then reallyIn = true break end end
+				local nearB = false
+				for _, f in rb do if x >= f.x0 - 0.1 and x <= f.x1 + 0.1 and inPoly(f.poly, x, z, tol) then nearB = true break end end
+				if reallyIn and not nearB then gained += 1 end
+			end
+			x += step
+		end
+		z += step
+		rows += 1
+		if rows % 40 == 0 then task.wait() end
+	end
+	return lost, gained, sampled, where
+end
+
+-- point in a road footprint (with a tolerance in studs), used by R.Run's "is this end touching a road"
+R.InPoly = inPoly
+-- (11 Dec 2026, step 2) the polygon helpers, for Tools.SunkenLanes (cutting lanes out of ground slabs) and RibbonData
+R.Geo = { subtract = subtract, decompose = decompose, footprint = footprint, ccw = ccw, penetration = penetration, polyArea = polyArea }
 return R

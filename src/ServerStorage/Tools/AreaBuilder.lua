@@ -7,6 +7,7 @@
 local B = {}
 local Defs = require(game.ReplicatedStorage.Squads.AreaDefs)
 local GateBuilder = require(script.Parent.GateBuilder)
+local Hog = require(game.ReplicatedStorage.Squads.Hedgehog)
 local GROUND_Y = 4
 B.THEMES = {
 	Beach   = { Ground = Color3.fromRGB(214, 196, 148), GroundMat = Enum.Material.Sand, Road = Color3.fromRGB(150, 128, 92), RoadMat = Enum.Material.Ground, Gate = "Wood", Sky = "Day" },
@@ -25,7 +26,28 @@ B.THEMES = {
 }
 
 -- ---------- context ----------
-function B.Begin(id: string)
+-- Guard (bug batch 1, 10 Dec 2026): Begin DESTROYS workspace.Areas.<id> and starts it again from nothing. It refuses
+--   * a front that borrows another front's map (AreaDefs `Map` set: UK and Japanese sub-fronts) - its Origin is
+--     the host map's, so a build would land on top of that map (UKArnhem -> Leningrad);
+--   * a map that already exists (workspace.Areas.<id>, or its baked data Squads.Maps.<id>) and was not built by
+--     FrontPipeline (attribute BuiltBy = "FrontPipeline" on either), unless forced: B.Begin(id, true), or
+--     B.Force = true (FrontPipeline sets it on its own fresh copy of the tools once its own check has passed).
+-- (Leningrad's map went missing before 5 Dec; a rebuild through here is one suspect, not proven.)
+function B.Refusal(id: string, force: boolean?)
+	local def = Defs.Get(id)
+	if not def or not def.Origin then return id .. ": not a front with its own map" end
+	if def.Map then return id .. " borrows the " .. tostring(def.Map) .. " map (AreaDefs Map); it has no map of its own to build" end
+	local old = workspace.Areas:FindFirstChild(id)
+	local data = game.ReplicatedStorage.Squads.Maps:FindFirstChild(id)
+	local mine = (old and old:GetAttribute("BuiltBy") == "FrontPipeline") or (data and data:GetAttribute("BuiltBy") == "FrontPipeline")
+	if (old or data) and not mine and not (force or B.Force) then
+		return (old and "Areas." or "Maps.") .. id .. " already exists and wasn't built by FrontPipeline (hand-built map); pass force to replace it"
+	end
+	return nil
+end
+function B.Begin(id: string, force: boolean?)
+	local why = B.Refusal(id, force)
+	if why then error("AreaBuilder.Begin refused: " .. why, 2) end
 	local def = Defs.Get(id)
 	local areas = workspace.Areas
 	local old = areas:FindFirstChild(id); if old then old:Destroy() end
@@ -62,7 +84,9 @@ function B.Ground(ctx, opts)
 	for _, e in { { -62, -116, 104, 6 }, { 62, -116, 104, 6 }, { -113, 0, 6, 240 }, { 113, 0, 6, 240 } } do
 		B.Part(ctx, "Boundary", "Berm", Vector3.new(e[3], 8, e[4]), B.CF(ctx, e[1], GROUND_Y + 2, e[2]), edge, th.GroundMat)
 	end
-	for _, e in { { -88, 150, 6, 96 }, { 88, 150, 6, 96 }, { 0, 199, 180, 6 } } do
+	-- (the camp's back berm ends at Z 200, the BorderS inner face: it was 6 deep to Z 202, 2 studs inside the
+	-- invisible wall - house rule: no overlapping parts; trimmed on all 23 maps 11 Dec 2026, Coder batch 7)
+	for _, e in { { -88, 150, 6, 96 }, { 88, 150, 6, 96 }, { 0, 198, 180, 4 } } do
 		B.Part(ctx, "Boundary", "Berm", Vector3.new(e[3], 8, e[4]), B.CF(ctx, e[1], GROUND_Y + 2, e[2]), edge, th.GroundMat)
 	end
 	-- outer silhouettes (distant terrain), deterministic
@@ -205,14 +229,29 @@ function B.Sandbags(ctx, x, z, len, yaw, h)
 	m.Parent = ctx.Barricades
 	return m
 end
-function B.Hedgehog(ctx, x, z, yaw)
-	local m = Instance.new("Model"); m.Name = "Hedgehog"
-	local c = B.CF(ctx, x, GROUND_Y + 1.1, z, yaw)
-	for k, a in { { 45, 0, 0 }, { 0, 0, 45 }, { 0, 90, 45 } } do
-		B.Part(ctx, m, "Beam", Vector3.new(0.35, 3.2, 0.35), c * CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3])), Color3.fromRGB(96, 70, 52), Enum.Material.CorrodedMetal)
-	end
-	m.Parent = ctx.Barricades
-	return m
+-- Czech hedgehogs (11 Dec 2026): the one shared, real design (Squads.Hedgehog: three arms at right angles, on three
+-- tips), and only on the fronts where they stood (Hog.ALLOWED, owner call): anywhere else this builds nothing
+-- (the Japanese fronts' Blockouts build log walls there themselves). Never a scattered single: a short staggered
+-- block of two rows across the yaw direction (3 + 2, centres 3.3 apart), unless opts.Single (one obstacle of the
+-- Omaha beach band, which was staggered and not continuous). The old one built two of its three bars on the
+-- same axis (an X on two tips).
+function B.Hedgehog(ctx, x, z, yaw, opts)
+	opts = opts or {}
+	local allow = Hog.Allowed(ctx.Id)
+	if not allow then return nil end
+	local o = { Snow = allow.Snow, Rust = allow.Rust }
+	if opts.Single then return Hog.Build(B.CF(ctx, x, GROUND_Y, z, yaw), allow.Variant, ctx.Barricades, o) end
+	local f = Instance.new("Folder"); f.Name = "HedgehogBelt"; f.Parent = ctx.Barricades
+	local c = B.CF(ctx, x, GROUND_Y, z, yaw)
+	Hog.Belt(f, c:PointToWorldSpace(Vector3.new(-3.3, 0, 0)), c:PointToWorldSpace(Vector3.new(3.3, 0, 0)), { Front = ctx.Id, Rows = 2, RowGap = 3.5, Rng = Random.new(ctx.Seed + math.floor(x * 13 + z * 7)) })   -- (its own Random: the builder's ctx.Rng stream stays as it was)
+	return f
+end
+-- a belt of hedgehogs across an approach: staggered rows (default 3) from (x0, z0) to (x1, z1)
+function B.HedgehogBelt(ctx, x0, z0, x1, z1, rows)
+	if not Hog.Allowed(ctx.Id) then return nil end
+	local f = Instance.new("Folder"); f.Name = "HedgehogBelt"; f.Parent = ctx.Barricades
+	Hog.Belt(f, W(ctx, Vector3.new(x0, GROUND_Y, z0)), W(ctx, Vector3.new(x1, GROUND_Y, z1)), { Front = ctx.Id, Rows = rows or 3, Rng = Random.new(ctx.Seed + math.floor(x0 * 13 + z0 * 7)) })
+	return f
 end
 function B.Wire(ctx, x, z, len, yaw)
 	local m = Instance.new("Model"); m.Name = "Wire"
@@ -227,7 +266,8 @@ end
 function B.Logs(ctx, x, z, len, yaw)
 	local m = Instance.new("Model"); m.Name = "LogWall"
 	for k = 0, 2 do
-		B.Part(ctx, m, "Log", Vector3.new(len, 0.7, 0.7), B.CF(ctx, x, GROUND_Y + 0.35 + k * 0.62, z, yaw) * CFrame.Angles(0, 0, 0), Color3.fromRGB(104, 80, 54), Enum.Material.Wood, Enum.PartType.Cylinder)
+		-- (logs resting on each other, 0.7 apart: they used to sink 0.08 into each other - no overlaps)
+		B.Part(ctx, m, "Log", Vector3.new(len - k * 0.3, 0.7, 0.7), B.CF(ctx, x, GROUND_Y + 0.35 + k * 0.7, z, yaw), Color3.fromRGB(104 - k * 6, 80 - k * 4, 54 - k * 3), Enum.Material.Wood, Enum.PartType.Cylinder)
 	end
 	m.Parent = ctx.Barricades
 	return m
@@ -279,27 +319,32 @@ function B.Tree(ctx, x, z, kind, scale)
 		B.Part(ctx, m, "Trunk", Vector3.new(0.8, h, 0.8), B.CF(ctx, x, GROUND_Y + h / 2, z), trunkCol, Enum.Material.Wood)
 		B.Part(ctx, m, "Crown", Vector3.new(6 * scale, 5 * scale, 6 * scale), B.CF(ctx, x, GROUND_Y + h + 1, z), leaf, Enum.Material.Grass, Enum.PartType.Ball)
 	end
-	-- trunks stop tanks; crowns don't
-	for _, q in m:GetChildren() do if q.Name ~= "Trunk" then q.CanCollide = false end end
+	-- nothing on a tree collides: tanks knock trees flat (SessionKit.TreeFell); the trunk still takes shells and
+	-- sight lines (CanQuery), the crown takes nothing
+	for _, q in m:GetChildren() do q.CanCollide = false; q.CanTouch = false end
 	m.Parent = ctx.Props
 	return m
 end
 -- a hedgerow (bocage): earth bank + bushes; tanks can't cross it, only gaps
+-- a bocage hedgerow (11 Dec 2026): the shared Squads.Bocage builder - a sloped earth bank with a ditch, a ragged
+-- hedge of real shrub models on top, oak standards and pollards every 9-20 studs, a tanks-only wall over the bank.
+-- Was a box bank under a row of green Ball parts (the "blob" hedges). Openings between segments are left by the
+-- callers (about 6 studs, owner call 11 Dec).
+local Bocage = require(game.ReplicatedStorage.Squads.Bocage)
+-- fronts with a baked bocage field network (Tools.BocageFields: Normandy, DDay since 11 Dec) get their hedges from it
+-- (FrontPipeline phase 4 "BocageNetwork", BocagePlan.Build), not from these loose segments
+local function hasNetwork(id)
+	local mod = script.Parent:FindFirstChild("BocageFields")
+	if not mod then return false end
+	local ok, t = pcall(require, mod)
+	return ok and type(t) == "table" and t[id] ~= nil
+end
 function B.Hedge(ctx, a: Vector2, b: Vector2)
-	local d = b - a; local len = d.Magnitude; local mid = (a + b) / 2
-	local yaw = math.deg(math.atan2(d.X, d.Y))
-	local m = Instance.new("Model"); m.Name = "Hedgerow"
-	B.Part(ctx, m, "Bank", Vector3.new(2.6, 2.2, len), B.CF(ctx, mid.X, GROUND_Y + 1.1, mid.Y, yaw), Color3.fromRGB(96, 80, 58), Enum.Material.Ground)
-	local r = Random.new(math.floor(a.X * 3 + b.Y * 5))
-	for k = 0, math.floor(len / 3) do
-		local t = (k + 0.5) / (math.floor(len / 3) + 1)
-		local p = a + d * t
-		local s = 3 + r:NextNumber() * 1.6
-		local bush = B.Part(ctx, m, "Bush", Vector3.new(s, s, s), B.CF(ctx, p.X, GROUND_Y + 2.6, p.Y), Color3.fromRGB(52, 86, 40):Lerp(Color3.fromRGB(80, 110, 50), r:NextNumber()), Enum.Material.Grass, Enum.PartType.Ball)
-		bush.CanCollide = false
-	end
-	m.Parent = ctx.Buildings
-	m:SetAttribute("Hedge", true)
+	if hasNetwork(ctx.Id) then return nil end
+	local tw = ctx.F and ctx.F:FindFirstChild("TankWalls")
+	if not tw and ctx.F then tw = Instance.new("Folder"); tw.Name = "TankWalls"; tw.Parent = ctx.F end
+	local m = Bocage.Segment(ctx.Buildings, W(ctx, Vector3.new(a.X, GROUND_Y, a.Y)), W(ctx, Vector3.new(b.X, GROUND_Y, b.Y)),
+		{ Rng = Random.new(math.floor(a.X * 3 + b.Y * 5)), TankWalls = tw })
 	return m
 end
 function B.Crater(ctx, x, z, r)

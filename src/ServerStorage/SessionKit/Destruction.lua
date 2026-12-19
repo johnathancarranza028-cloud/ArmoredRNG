@@ -186,21 +186,35 @@ local MATERIAL_HP = {
 }
 -- ground marks, terrain features and big set pieces never break
 local NOT_COVER = { Sea = true, Surf = true, LST = true, LandingCraft = true, RadioMast = true, Crater = true, Scorch = true,
-	Spoil = true, TrackMark = true, Trench = true, Drift = true, SnowMound = true, Rocks = true, Debris = true }
+	Spoil = true, TrackMark = true, Trench = true, Drift = true, SnowMound = true, Rocks = true, Debris = true,
+	Craters = true, ShellCrater = true }
 D.COVER_HP = COVER_HP
 local function own(p) pcall(function() p:SetNetworkOwner(Kit.Player) end) end
 function D.HitCover(part: BasePart, pos: Vector3, normal: Vector3, dir: Vector3, power: number)
 	local A = Battle.Area()
 	if not A then return false end
 	local function isCoverFolder(f) return f and f.Parent == A and COVER_FOLDERS[(f.Name:match("^(%a+)_%d+$") or f.Name)] end
-	local m = part
-	while m.Parent and not isCoverFolder(m.Parent) do
-		m = m.Parent
-		if m == A or m == workspace then return false end
+	-- find the object: climb to the cover folder, then take the first Model/part below it on the way back down.
+	-- Plain Folders that group objects inside a cover folder (Dressing.Craters, Dressing.BankHedge,
+	-- Props.AirfieldPlanes) are skipped: a Folder has no Size, and breaking it would blow away everything in it.
+	local chain = {}
+	local c = part
+	while c and not isCoverFolder(c.Parent) do
+		table.insert(chain, c)
+		c = c.Parent
+		if c == nil or c == A or c == workspace then return false end
 	end
-	if not m.Parent or NOT_COVER[m.Name] or m.Name:find("^Wreck") then return false end
+	if not c then return false end
+	table.insert(chain, c)
+	local m
+	for i = #chain, 1, -1 do
+		local x = chain[i]
+		if NOT_COVER[x.Name] then return false end
+		if x:IsA("Model") or x:IsA("BasePart") then m = x; break end
+	end
+	if not m or m.Name:find("^Wreck") then return false end
 	local size
-	if m:IsA("Model") then local _, s = m:GetBoundingBox(); size = s else size = m.Size end
+	if m:IsA("Model") then size = m:GetExtentsSize() elseif m:IsA("BasePart") then size = m.Size else return false end
 	if size.Magnitude > 90 then return false end
 	local hp = m:GetAttribute("CoverHP")
 	if hp == nil then
@@ -339,6 +353,22 @@ end
 local craterList = {}
 local MAX_CRATERS = 150
 local DIRT = Color3.fromRGB(78, 62, 46)
+-- (11 Dec 2026, road and crater remodel step 2) crater size from the round - calibre or bomb weight - and the
+-- soil, not from the blast power: Squads.CraterShape, shared with the client mesh
+local CS = require(game.ReplicatedStorage.Squads.CraterShape)
+local GroundSys = require(script.Parent.Ground)
+-- the crater palette's key: the player's own front when CraterShape has a palette for it (UKAlamein is fought on the
+-- Tunisia map, October 1942 desert, not Kasserine's February mud: 13 Dec 2026), else the map's name
+local ZMap = require(script.Parent.ZoneMap)
+local FLight = require(game.ReplicatedStorage.Squads.FrontLight)
+local function frontName()
+	local area = GROUND and GROUND.Parent and GROUND.Parent.Name or nil
+	local ok, id = pcall(FLight.FrontOf, ZMap.Area, ZMap.Campaign)
+	if ok and id and id ~= area and CS.Palettes[id] then return id end
+	return area
+end
+D.FrontKey = frontName
+D.CraterShape = CS
 local function bit(parent, size, cf, col, mat, ell, shadow)
 	local p = Instance.new("Part"); p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
 	p.CastShadow = shadow or false; p.Size = size; p.CFrame = cf; p.Color = col; p.Material = mat
@@ -357,13 +387,24 @@ end
 -- (Squads.CraterMesh, in CraterClient): a scorched bowl inside a heaped rim of fresh earth, fading out through
 -- an apron of thrown soil into the ground.
 local craterSeq = 0
-function D.Crater(pos: Vector3, R: number, groundPart: Instance?)
+-- info (optional, v2): { D = depth studs, Material = the ground's material (terrain), Yaw = the shell's line }
+-- (step 6, 11 Dec 2026) info.Map = true: one of the map's own craters (SessionKit.MapCraters, laid when the session
+-- arrives on a front): kept in its own list, outside the 150 cap, so the battle never wears the map's story away;
+-- info.V picks its shape. A battle shell landing in a map crater that is as big is absorbed like any other.
+local mapCraters = {}
+D.MapCraterList = mapCraters
+function D.Crater(pos: Vector3, R: number, groundPart: Instance?, info)
+	info = info or {}
 	-- already a crater here? leave it (a fresh one only when this blast is clearly bigger)
-	for _, c in craterList do
-		if c.Parent and (c:GetPivot().Position - pos).Magnitude < (c:GetAttribute("R") or 2) * 0.55 and (c:GetAttribute("R") or 0) >= R * 0.8 then return c end
+	if not info.Map then
+		for _, list in { craterList, mapCraters } do
+			for _, c in list do
+				if c.Parent and (c:GetPivot().Position - pos).Magnitude < (c:GetAttribute("R") or 2) * 0.55 and (c:GetAttribute("R") or 0) >= R * 0.8 then return c end
+			end
+		end
 	end
 	local gcol = (groundPart and groundPart:IsA("BasePart")) and groundPart.Color or Color3.fromRGB(110, 100, 80)
-	local gmat = (groundPart and groundPart:IsA("BasePart")) and groundPart.Material or Enum.Material.Ground
+	local gmat = info.Material or ((groundPart and groundPart:IsA("BasePart")) and groundPart.Material) or Enum.Material.Ground
 	local snow = gmat == Enum.Material.Snow or gmat == Enum.Material.Glacier
 	local sand = gmat == Enum.Material.Sand
 	local paved = gmat == Enum.Material.Cobblestone or gmat == Enum.Material.Pavement or gmat == Enum.Material.Asphalt or gmat == Enum.Material.Concrete or gmat == Enum.Material.Brick
@@ -372,26 +413,54 @@ function D.Crater(pos: Vector3, R: number, groundPart: Instance?)
 	local m = Instance.new("Model"); m.Name = "Crater"
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	m:SetAttribute("R", R)
-	m:SetAttribute("V", craterSeq % 6 + 1)                 -- which of the crater shapes
+	m:SetAttribute("D", info.D or R * 0.6)              -- bowl depth below the old ground (v2)
+	if info.Kg then m:SetAttribute("Kg", info.Kg) end
+	m:SetAttribute("V", info.V or (craterSeq % 6 + 1))     -- which of the crater shapes
+	if info.Map then m:SetAttribute("Map", true) end
+	m:SetAttribute("Front", frontName())                 -- (the palette key, for CraterClient)
 	m:SetAttribute("Ground", gcol); m:SetAttribute("Soil", soil); m:SetAttribute("Snow", snow)
 	local rng = Random.new()
-	m:SetAttribute("Yaw", rng:NextNumber(0, math.pi * 2))
+	-- (v2: the mesh's spoil fan is thrown out along local +X = (cos Yaw, 0, sin Yaw), the shell's line)
+	m:SetAttribute("Yaw", info.Yaw or rng:NextNumber(0, math.pi * 2))
 	local anchor = bit(m, Vector3.new(0.2, 0.2, 0.2), CFrame.new(pos), soil, Enum.Material.Ground)
 	anchor.Name = "At"; anchor.Transparency = 1
 	m.PrimaryPart = anchor
-	-- clods and (on a road) broken paving thrown round it
-	for _ = 1, math.floor(3 + R * 2.2) do
+	-- clods and (on a road) broken paving thrown round it - each set down on the ground where it lands (at the
+	-- burst's own height they hung in the air downhill of it: "floating craters")
+	local crp = RaycastParams.new(); crp.FilterType = Enum.RaycastFilterType.Include
+	crp.FilterDescendantsInstances = GROUND and { workspace.Terrain, GROUND } or { workspace.Terrain }
+	-- (crater look pass, VFX Artist, 11 Dec 2026: clods in the front's crater palette - moist lumps from the lip,
+	--  drier ones further out, subsoil lumps round a bomb crater - most of them broken, tilted lumps rather than
+	--  the flat ellipsoid "buttons" they were, thickest near the lip and thinning out to about 2.6 R; the same count)
+	local pal = CS.PaletteFor(frontName())
+	local deepSoil = R >= (CS.DEEP_R or 2.4) and pal.Sub or nil
+	local cmat = Enum.Material.Ground      -- (thrown earth, also on snow: the dark fan on the white)
+	for _ = 1, math.min(28, math.floor(3 + R * 2.2)) do
 		local a = rng:NextNumber(0, math.pi * 2)
-		local at = pos + Vector3.new(math.cos(a), 0, math.sin(a)) * R * rng:NextNumber(1.2, 2.3)
-		local sz = rng:NextNumber(0.2, 0.25 + R * 0.1)
+		local u = rng:NextNumber()
+		local dr = 1.15 + 1.45 * u ^ 1.6
+		local at = pos + Vector3.new(math.cos(a), 0, math.sin(a)) * R * dr
+		local gh = workspace:Raycast(at + Vector3.new(0, 4, 0), Vector3.new(0, -10, 0), crp)
+		if gh then at = gh.Position end
+		local sz = rng:NextNumber(0.2, 0.25 + R * 0.1) * (1.15 - 0.35 * u)
 		if paved and rng:NextNumber() < 0.5 then
-			bit(m, Vector3.new(sz * 1.2, sz * 0.35, sz), CFrame.new(at + Vector3.new(0, sz * 0.15, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), gcol:Lerp(Color3.new(0, 0, 0), 0.15), gmat, false, false)
+			bit(m, Vector3.new(sz * 1.2, sz * 0.35, sz), CFrame.new(at + Vector3.new(0, sz * 0.12, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), gcol:Lerp(Color3.new(0, 0, 0), 0.15), gmat, false, false)
 		else
-			bit(m, Vector3.new(sz, sz * 0.6, sz * 0.9), CFrame.new(at + Vector3.new(0, sz * 0.2, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0), soil:Lerp(gcol, 0.3), snow and Enum.Material.Snow or Enum.Material.Ground, true, false)
+			-- (lumps dry on top in the sun: Fresh to Dry, drier the further out; near-black Clod only as a tinge)
+			local col = pal.Fresh:Lerp(pal.Clod, rng:NextNumber(0, 0.35)):Lerp(pal.Dry or pal.Spoil, 0.2 + 0.55 * CS.smooth(0, 1, u) + rng:NextNumber(0, 0.15))
+			if deepSoil and rng:NextNumber() < 0.35 then col = deepSoil:Lerp(pal.Fresh, rng:NextNumber(0, 0.3)) end
+			if rng:NextNumber() < 0.4 then
+				-- a broken lump, tilted, half sunk
+				bit(m, Vector3.new(sz, sz * rng:NextNumber(0.55, 0.8), sz * rng:NextNumber(0.7, 1.0)), CFrame.new(at + Vector3.new(0, sz * 0.08, 0)) * CFrame.Angles(rng:NextNumber(-0.6, 0.6), rng:NextNumber(0, 6.28), rng:NextNumber(-0.6, 0.6)), col, cmat, false, false)
+			else
+				bit(m, Vector3.new(sz, sz * 0.6, sz * 0.9), CFrame.new(at + Vector3.new(0, sz * 0.1, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), col, cmat, true, false)
+			end
 		end
 	end
 	m.Parent = Kit.Junk()
-	table.insert(craterList, m)
+	table.insert(info.Map and mapCraters or craterList, m)
+	-- (step 3, 11 Dec 2026: the server's crater grid - tanks dip, tilt and crawl in it; rays go down into it)
+	pcall(GroundSys.AddCrater, m)
 	if #craterList > MAX_CRATERS then local old = table.remove(craterList, 1); if old then old:Destroy() end end
 	return m
 end
@@ -598,6 +667,10 @@ local function riseHeap(folder, b, base: number, T: number, d0: number)
 	for i, p in list do p.CFrame = cf0[i] - Vector3.new(0, per[i], 0) end
 	folder.Parent = b
 	animate(list, { k = "rise", T = T, d0 = d0 }, per, nil, cf0)
+	-- (G8, 11 Dec 2026: a heap spilled across a road may close it to tanks - SessionKit.CraterUse, once it has settled)
+	task.delay(T + 0.3, function()
+		if folder.Parent then pcall(function() require(script.Parent.CraterUse).AddRubble(folder) end) end
+	end)
 end
 
 local DUST = Color3.fromRGB(98, 92, 84)
@@ -991,10 +1064,29 @@ function D.Blast(pos: Vector3, normal: Vector3, power: number, dir: Vector3?, hi
 end
 
 -- crater under a blast, if it went off on (or just above) open ground
-local function craterAt(pos: Vector3, normal: Vector3, power: number, part: Instance?)
-	if power < 0.6 then return end
+-- round (v2, optional): { Cal = mm } or { Kg = bomb } (+ Fuze, AP, Mortar) - the size comes from it
+-- (Squads.CraterShape); without it (an older caller) the size is guessed from the blast power as before
+local function craterSpec(power, round, part, material, dir)
+	local mat = material or ((part and part:IsA("BasePart")) and part.Material) or nil
+	local info = { Material = material }
+	if dir and Vector3.new(dir.X, 0, dir.Z).Magnitude > 0.2 then info.Yaw = math.atan2(dir.Z, dir.X) end
+	if round then
+		local s = CS.size(round, CS.SoilFor(frontName(), mat))
+		info.D = s.D
+		info.Kg = type(round) == "table" and round.Kg or nil   -- (bombs: CraterUse's hull-down and road-block size test)
+		return s.R, info
+	end
 	local R = 0.7 + 0.85 * power
-	if part and isGround(part, normal) then D.Crater(pos, R, part) return end
+	info.D = R * 0.6
+	return R, info
+end
+local function craterAt(pos: Vector3, normal: Vector3, power: number, part: Instance?, round, dir)
+	if power < 0.6 then return end
+	if part and isGround(part, normal) then
+		local R, info = craterSpec(power, round, part, nil, dir)
+		D.Crater(pos, R, part, info)
+		return
+	end
 	-- a big one bursting on a tank, a wall's foot or a crate: is the ground right under it?
 	if power >= 1.4 then
 		local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include
@@ -1003,12 +1095,16 @@ local function craterAt(pos: Vector3, normal: Vector3, power: number, part: Inst
 		table.insert(inc, workspace.Terrain)
 		rp.FilterDescendantsInstances = inc
 		local h = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -4, 0), rp)
-		if h then D.Crater(h.Position, R * 0.9, h.Instance) end
+		if h then
+			local R, info = craterSpec(power, round, h.Instance, h.Instance:IsA("Terrain") and h.Material or nil, dir)
+			info.D *= 0.9
+			D.Crater(h.Position, R * 0.9, h.Instance, info)
+		end
 	end
 end
 D.CraterAt = craterAt
 
-function D.Hit(part: BasePart, pos: Vector3, normal: Vector3, dir: Vector3, power: number)
+function D.Hit(part: BasePart, pos: Vector3, normal: Vector3, dir: Vector3, power: number, round)
 	if not part or not part.Parent then return end
 	power = power or 1
 	dir = (dir and dir.Magnitude > 0.01) and dir or -normal
@@ -1016,7 +1112,7 @@ function D.Hit(part: BasePart, pos: Vector3, normal: Vector3, dir: Vector3, powe
 	-- big HE: structure, craters
 	if power >= BIG then
 		D.Blast(pos, normal, power, dir, part)
-		craterAt(pos, normal, power, part)
+		craterAt(pos, normal, power, part, round, dir)
 		if b then return end
 		if part.Parent and D.HitCover(part, pos, normal, dir, power) then return end
 		if part.Parent and not part.Anchored then part.AssemblyLinearVelocity += dir.Unit * 26 + Vector3.new(0, 14, 0) end
@@ -1090,14 +1186,23 @@ function D.Hit(part: BasePart, pos: Vector3, normal: Vector3, dir: Vector3, powe
 		part.AssemblyLinearVelocity = dir.Unit * 18 + Vector3.new(0, 12, 0)
 		Debris:AddItem(part, 12)
 	else
-		craterAt(pos, normal, power, part)
+		craterAt(pos, normal, power, part, round, dir)
 	end
 end
 -- a big blast with nothing particular struck (a direct hit on a tank, an air burst near the ground)
-function D.BigBlast(pos: Vector3, normal: Vector3, power: number, dir: Vector3?)
+function D.BigBlast(pos: Vector3, normal: Vector3, power: number, dir: Vector3?, round)
 	if (power or 0) < BIG then return end
 	D.Blast(pos, normal, power, dir, nil)
-	craterAt(pos, normal, power, nil)
+	craterAt(pos, normal, power, nil, round, dir)
 end
+
+-- the map's own craters (step 6): after this module has loaded (MapCraters requires it)
+task.defer(function()
+	local m = script.Parent:FindFirstChild("MapCraters")
+	if m then
+		local ok, err = pcall(require, m)
+		if not ok then warn("[MapCraters] " .. tostring(err)) end
+	end
+end)
 
 return D

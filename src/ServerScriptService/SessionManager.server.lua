@@ -62,7 +62,8 @@ local function freeSlot()
 end
 local function start(p)
 	local t0 = os.clock()
-	while p.Parent and not p:GetAttribute("ProfileLoaded") and os.clock() - t0 < 20 do task.wait(0.2) end
+	-- (20 s, or as long as Profiles is waiting for the player's last server to free their profile: ProfileWait)
+	while p.Parent and not p:GetAttribute("ProfileLoaded") and (os.clock() - t0 < 20 or p:GetAttribute("ProfileWait")) and os.clock() - t0 < 240 do task.wait(0.2) end
 	if not p.Parent or live[p] then return end
 	local k = freeSlot()
 	if not k then p:Kick("This server is full (" .. MAX_SESSIONS .. " commanders). Please join another one.") return end
@@ -106,6 +107,10 @@ local function stopOwn(p)
 		pcall(s.Kit.Stop)
 		local e = workspace:FindFirstChild("Enemies_" .. p.UserId); if e then e:Destroy() end
 		local a = sq:FindFirstChild("_Axis_" .. p.UserId); if a then a:Destroy() end
+		-- (his support: called-in tanks and AT guns, AA half-tracks, the ARV, MG nests and AA guns, dug-in cover -
+		--  nothing else removes them, so they stood on in the world without their session, 16 Dec 2026)
+		for _, n in { "_Support_", "_SupportAA_", "_Recovery_" } do local f = sq:FindFirstChild(n .. p.UserId); if f then f:Destroy() end end
+		for _, n in { "Support_", "DigIn_" } do local f = workspace:FindFirstChild(n .. p.UserId); if f then f:Destroy() end end
 		local mine = sq:FindFirstChild(p.Name); if mine then mine:Destroy() end
 		s.Folder:Destroy()
 	end

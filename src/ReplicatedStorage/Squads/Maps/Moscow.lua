@@ -143,7 +143,7 @@ Zones = {
 	{ id = "Solnechnogorsk", name = "Solnechnogorsk", x = 1072.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "YakhromaBridge", name = "Yakhroma Bridge", x = 1328.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "KrasnayaPolyana", name = "Krasnaya Polyana", x = 1200.0, y = 4.10, z = -168.0, home = false, troops = 4 },
-	{ id = "VolokolamskRoad", name = "Peshki", x = 994.0, y = 4.10, z = 36.0, home = false, troops = 3 },
+	{ id = "Peshki", name = "Peshki", x = 994.0, y = 4.10, z = 36.0, home = false, troops = 3 },
 	{ id = "Dubosekovo", name = "Dubosekovo", x = 1406.0, y = 4.10, z = 36.0, home = false, troops = 3 },
 	{ id = "Klin", name = "Klin", x = 994.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "Khimki", name = "Khimki", x = 1406.0, y = 4.10, z = -128.0, home = false, troops = 4 },

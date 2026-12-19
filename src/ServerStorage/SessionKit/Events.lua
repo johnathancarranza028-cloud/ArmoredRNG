@@ -18,9 +18,17 @@
                middle of the map, point by point (10 min). At each enemy point they stop at the point before it
                and give covering fire; once YOUR tanks capture it, they move up onto it. Reaching the middle
                point: +500. Every point past it: +150. Reaching the far end: +1000 more.
-  Studio testing: session folder attribute ForceEvent = "Artillery" | "CAS" | "Carpet" | "CarpetLight" | "CarpetHeavy" | "Convoy" | "Invasion" | "Advance".
+    WEATHER    (owner, 10 Dec 2026) the front's weather follows FrontLight's shared clock (changes at 12:00 and 00:00,
+               90 s blend). Each change of weather CLASS is announced like an event: card "wx" + feed line 105 s
+               before the boundary with a 60 s countdown to when it starts to bite, the card again without a clock
+               while it blends, gone 75 s after. Enemy air events never start into grounded weather (now or within
+               120 s); one already up turns back when a grounded blend starts. In poor sight (Vis < 0.8) the enemy
+               barrage fires only at tanks his units can see, otherwise at the ground you hold.
+  Studio testing: session folder attribute ForceEvent = "Artillery" | "CAS" | "Carpet" | "CarpetLight" | "CarpetHeavy" | "Convoy" | "Invasion" | "Advance",
+  or a weather class ("Fog", "Sandstorm", "Storm", "Snowstorm", "Rain", "Clear": sets workspace WeatherOverride).
 ]]
 local Kit = require(script.Parent.Kit)
+local TextCase = require(game.ReplicatedStorage.Squads:WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local Tracers = require(game.ReplicatedStorage.Squads:WaitForChild("Tracers"))
 local ZoneMap = require(script.Parent.ZoneMap)
 local Battle = require(script.Parent.Battle)
@@ -32,6 +40,8 @@ local Fighters = require(script.Parent.Fighters)
 local C = require(game.ReplicatedStorage.Squads.TankCatalog)
 local S = require(game.ReplicatedStorage.Squads.Support)
 local DN = require(game.ReplicatedStorage.Squads.DayNight)
+local FL = require(game.ReplicatedStorage.Squads.FrontLight)
+local WX = require(script.Parent.Weather)
 local Profiles = require(game.ServerStorage.Profiles)
 local Feed = game.ReplicatedStorage.Squads.SupplyFeed
 local FxR = game.ReplicatedStorage.Combat.Fx
@@ -61,8 +71,30 @@ local function ui(sub, ...) Kit.FireAll(FxR, "Event", sub, ...) end
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 local function yawOf(v) return math.atan2(-v.X, -v.Z) end
 local function award(n, why) if n > 0 then Kit.Pay(n, why) end end
-local function zname(z) local n = ZoneMap.Data.Zones[z] and ZoneMap.Data.Zones[z].name or ""; return (n ~= "" and n or "a sector"):upper() end
+local function zname(z) local n = ZoneMap.Data.Zones[z] and ZoneMap.Data.Zones[z].name or ""; return TextCase.upper(n ~= "" and n or "a sector") end
 local function running(g) return g == eventGen and Kit.Alive() and not ZoneMap.Cleared() end
+-- ---- weather (owner, 10 Dec 2026) ----
+-- grounded now or within `ahead` seconds (the director's look-ahead is 120 s; a running raid checks the next 45 s,
+-- i.e. whether a grounded blend has started)
+local function airGrounded(ahead)
+  local t = workspace:GetServerTimeNow()
+  local a, b = WX.At(t), WX.At(t + (ahead or 0))
+  if a.Grounded then return a.Word or a.Class end
+  if b.Grounded then return b.Word or b.Class end
+  return nil
+end
+E.AirGrounded = airGrounded
+-- a running enemy air event checks this between sorties: the weather is closing in -> it ends early, escort and all
+local turnedBack = {}
+local function turnBack(g)
+  if not airGrounded(45) then return false end
+  if turnedBack[g] ~= true then
+    turnedBack[g] = true
+    say("Enemy aircraft turning back - the weather is closing in.")
+    pcall(Fighters.BreakOff, "Axis")
+  end
+  return true
+end
 local function camp()
   local a = Kit.AreaFolder()
   local z = a and a:FindFirstChild("Zones")
@@ -89,6 +121,17 @@ local function inCamp(p)
   if not b then return false end
   local l = b.CFrame:PointToObjectSpace(p)
   return math.abs(l.X) <= b.Size.X / 2 + 6 and math.abs(l.Z) <= b.Size.Z / 2 + 6
+end
+-- (EnemyArmor marks our support vehicles safe in here, as SquadServer does the platoon)
+EA.InCamp = inCamp
+-- our men: the camp box itself, no margin (Fix15, 15 Dec 2026: a man in the camp is safe as a tank is - not
+-- seen, not shot at, holding his fire; the tanks' 6-stud margin would also cover dig-in work spots at the edge)
+local function inCampMen(p)
+  local a = Kit.AreaFolder()
+  local b = a and a:FindFirstChild("Zones") and a.Zones:FindFirstChild("BaseCampArea")
+  if not b then return false end
+  local l = b.CFrame:PointToObjectSpace(p)
+  return math.abs(l.X) <= b.Size.X / 2 and math.abs(l.Z) <= b.Size.Z / 2
 end
 -- your platoon's live tanks (not emplacements, not friendly AI); exposed = only those out of the safe camp
 -- (a co-op party: every member's platoon)
@@ -127,7 +170,7 @@ local function pickArmour(n)
   return out
 end
 -- open ground with a path to goal (somewhere a vehicle can drive off from)
-local function spawnSpot(start, goal, used)
+local function spawnSpot(start, goal, used, hullGap)
   local rp = worldParams()
   local op = Kit.OP(); op.FilterType = Enum.RaycastFilterType.Exclude; op.FilterDescendantsInstances = rp.FilterDescendantsInstances
   local tries = 0
@@ -141,7 +184,11 @@ local function spawnSpot(start, goal, used)
       if h and h.Instance and h.Instance.CanCollide and math.abs(h.Normal.Y) > 0.9 then
         local g = h.Position
         local spaced = true
-        for _, o in used do if flat(o - g).Magnitude < 9 then spaced = false break end end
+        for _, o in used do if flat(o - g).Magnitude < (hullGap and 11 or 9) then spaced = false break end end
+        -- (support tanks: 11 studs clear of every hull and emplacement on the field - they used to be set down
+        --  inside the platoon waiting at the camp assembly, or inside the tank called a moment before)
+        if spaced and hullGap then for t in Battle.Tanks do if not t.Destroyed and t.Pos and flat(t.Pos - g).Magnitude < 11 then spaced = false break end end end
+        if spaced and hullGap then for _, t in Battle.PlayerHulls or {} do if not t.Destroyed and t.Pos and flat(t.Pos - g).Magnitude < 11 then spaced = false break end end end
         if spaced then
           local clear = true
           for _, q in workspace:GetPartBoundsInBox(CFrame.new(g + Vector3.new(0, 2.8, 0)), Vector3.new(9, 3.4, 9), op) do
@@ -151,7 +198,9 @@ local function spawnSpot(start, goal, used)
             tries += 1
             local path = PFS:CreatePath({ AgentRadius = 3, AgentHeight = 4.5, AgentCanJump = false, WaypointSpacing = 5, Costs = { TankNoGo = 40, TankRiver = math.huge } })
             local ok = pcall(function() path:ComputeAsync(g, goal) end)
-            if ok and path.Status == Enum.PathStatus.Success then table.insert(used, g) return g end
+            local good = ok and path.Status == Enum.PathStatus.Success
+            path:Destroy()   -- (only the answer is needed: the Path used to stay in memory, 13 Dec 2026)
+            if good then table.insert(used, g) return g end
             if tries >= 10 then return nil end
           end
         end
@@ -178,11 +227,24 @@ end
 -- ================= ARTILLERY =================
 local SHELL = { Name = "150 mm shell", Cal = 150, Pen = 38, Drop = 0, Dmg = 60, HE = 2.4, HEAT = true }
 local function openTop(u) local sp = u.Spec; return sp and (sp.Type == "Light" or sp.Type == "TD" or sp.Type == "Truck" or sp.OpenTop) end
-local function hurtFriends(pos, r) for _, f in friendlies do if not f.Dead and f.Root and (f.Root.Position - pos).Magnitude < r then f.Hum.Health = 0 end end end
+-- the enemy's shells, bombs and rockets on our men: the same fall-off as ours on his (Battle.BlastDamage, owner
+-- 16 Dec 2026 "blast falls off with distance"). r: the old kill radius (everyone inside it died, nobody outside
+-- it was touched); a shell's blast radius is 1.6 x that, so it still kills to about r and wounds beyond. big (a
+-- bomb): r is its blast radius R. Foxhole cover and the camp's safety (DamageSoldier) count now too.
+local function hurtFriends(pos, r, big)
+  local R = big and r or r * 1.6
+  for _, f in friendlies do
+    if not f.Dead and f.Root then
+      local d = (f.Root.Position - pos).Magnitude
+      if d < R * Battle.BLAST_EDGE then Battle.DamageSoldier(f, Battle.BlastDamage(d, R, big), "blast", d) end
+    end
+  end
+end
 local function shellLands(pos, normal, part)
   Battle.Fx("Explosion", pos, normal, 6)
   Battle.Noise(pos, 90)
-  if part then pcall(Destruction.Hit, part, pos, normal, Vector3.new(0, -1, 0), 2.2) end
+  -- (the crater from the round, like every other shell: a 150 mm bowl, not one guessed from the blast - 12 Dec 2026)
+  if part then pcall(Destruction.Hit, part, pos, normal, Vector3.new(0, -1, 0), 2.2, { Cal = 150 }) end
   hurtFriends(pos, 7)
   local now = os.clock()
   for u in Battle.Tanks do
@@ -212,14 +274,34 @@ local function shellLands(pos, normal, part)
     end
   end
 end
+-- (weather: a tank of yours an enemy unit can see right now - in poor sight the guns only get those)
+local function axisSees(u)
+  local now = os.clock()
+  for o in Battle.Tanks do
+    if o.Side == "Axis" and not o.Destroyed and o.Known and o.Known[u] and now - o.Known[u] < 6 then return true end
+  end
+  return false
+end
 function E.Artillery(g)
-  if #myTanks() == 0 then return false end
-  ui("Banner", "art", "ENEMY ARTILLERY", "Barrage incoming - get your tanks out of the red circles!", Color3.fromRGB(255, 90, 70), 48)
-  say("ENEMY ARTILLERY: they have your positions ranged - watch for red circles and keep moving!")
+  -- (bug batch 1, 10 Dec 2026: this asked for ANY tank of yours, the ones parked in the safe camp included, so the
+  --  banner and feed line went up at spawn while every salvo skipped the camp - nothing could be hit. Only tanks
+  --  out of the camp can be shelled, so the barrage only starts when at least one is out.)
+  if #myTanks(true) == 0 then return false end
+  -- (weather, Weather Events Proposal 2.5: Vis < 0.8 - the observers can't see far, so the guns fire on spotted tanks
+  --  only, otherwise on the points you hold: registered targets)
+  local blind = WX.Now().Vis < 0.8
+  ui("Banner", "art", "ENEMY ARTILLERY", blind and "Barrage on your positions - they're firing blind in the fog: keep moving!" or "Barrage incoming - get your tanks out of the red circles!", Color3.fromRGB(255, 90, 70), 48)
+  say(blind and "ENEMY ARTILLERY: they can't see you in this weather - they're shelling the ground you hold and any tank they've spotted. Keep moving!"
+    or "ENEMY ARTILLERY: they have your positions ranged - watch for red circles and keep moving!")
   for k = 1, 6 do
     if not running(g) then break end
     local tgt
     local mine = myTanks(true)
+    if blind then
+      local seen = {}
+      for _, u in mine do if axisSees(u) then table.insert(seen, u) end end
+      mine = seen
+    end
     if #mine > 0 and math.random() < 0.8 then
       local u = mine[math.random(#mine)]
       tgt = u.Pos + Vector3.new(math.random(-4, 4), 0, math.random(-4, 4))
@@ -273,12 +355,17 @@ local BOMB = { Name = "250 kg bomb", Cal = 250, Pen = 70, Drop = 0, Dmg = 95, HE
 local CANNON = { Name = "aircraft cannon", Cal = 20, Pen = 24, Drop = 0, Dmg = 8, HE = 0.25 }
 local function camoParked(u) return math.abs(u.Speed or 0) < 0.5 and (u.CamoMul or 1) > 1 end
 local function friendlyFromPart(p) for _, f in friendlies do if not f.Dead and p:IsDescendantOf(f.Model) then return f end end end
-local function bombLands(pos, normal, part, R, power)
+-- what his bombs weigh, for the crater (as SupportServer's STORE_KG / CARPET_KG: the Support stores' own notes;
+-- the carpet classes are estimates)
+local STORE_KG = { UK = { Heavy = 454 }, Japan = { Heavy = 250 }, US = { Heavy = 227, Bomb = 227 }, Germany = { Heavy = 500, Light = 50 }, USSR = { Bomb = 250 } }
+local CARPET_KG = { Light = 100, Heavy = 500, Z = 1000, Tallboy = 5400 }
+local function storeKg(st) local t = st and STORE_KG[st.Nat or ""]; return (st and st.Kg) or (t and t[st.Gun or ""]) or 250 end
+local function bombLands(pos, normal, part, R, power, kg)
   R = R or 11
   Battle.Fx("Explosion", pos, normal, R)
   Battle.Noise(pos, 110)
-  if part then pcall(Destruction.Hit, part, pos, normal, Vector3.new(0, -1, 0), power or 4) end
-  hurtFriends(pos, R * 0.9)
+  if part then pcall(Destruction.Hit, part, pos, normal, Vector3.new(0, -1, 0), power or 4, { Kg = kg or 250 }) end
+  hurtFriends(pos, R, true)
   for u in Battle.Tanks do
     if u.Side == "Allied" and not u.Destroyed and u.Pos and u.Spec and u.Spec.Type and not u.InSafe then
       local d = flat(u.Pos - pos).Magnitude
@@ -308,7 +395,12 @@ local function airStrafe(fac, p, dir)
     task.delay(S.RocketDelay(r) + S.ROCKET_T, function()
       if not Kit.Alive() or (pl.Dead and pl.DeadT < os.clock() - S.ROCKET_T) then return end
       local h = skyDrop(S.RocketPoint(st, a, b, dir, r))
-      if h then Battle.Fx("Explosion", h.Position, h.Normal, 3.2); hurtFriends(h.Position, 4) end
+      if h then
+        Battle.Fx("Explosion", h.Position, h.Normal, 3.2); hurtFriends(h.Position, 4)
+        -- (his rockets leave their craters too, as ours do in SupportServer: a 60-lb / RS-82 class rocket, sized as
+        --  114 mm; Destruction only lays one on the ground - 12 Dec 2026)
+        pcall(Destruction.CraterAt, h.Position, h.Normal, 1.6, h.Instance, { Cal = 114 }, dir)
+      end
     end)
   end
   local n = math.max(st.Rounds, math.floor(len / 1.2))
@@ -333,7 +425,7 @@ local function airStrafe(fac, p, dir)
         local fr = not v and friendlyFromPart(hit.Instance)
         if v and v.Side == "Allied" and not v.Destroyed and v.Spec and v.Spec.Type then
           if openTop(v) or i % 2 == 0 then pcall(Battle.ShellHit, v, hit.Instance, hit.Position, u, CANNON, 30) end
-        elseif fr then fr.Hum:TakeDamage(60); hk = "Body"
+        elseif fr and not fr.InSafe then fr.Hum:TakeDamage(60 * Battle.CoverMul(fr, "air")); hk = "Body"
         elseif i % 4 == 0 then Battle.Fx("Explosion", to, hit.Normal, 1.2) end
       end
       Battle.Fx("MG", from, to, hk, i % 6 == 1, "Sec", Tracers.Color(fac, 12.7))
@@ -359,7 +451,7 @@ local function airBomb(fac, p, dir)
       -- (shot down before it let go: the bombs went down with it)
       if pl.Dead and pl.DeadT - t0 < d.Release then return end
       local h = skyDrop(d.Target)
-      if h then bombLands(h.Position, h.Normal, h.Instance, d.Store.R, d.Store.Power) end
+      if h then bombLands(h.Position, h.Normal, h.Instance, d.Store.R, d.Store.Power, storeKg(d.Store)) end
     end)
   end
   task.wait(bg.Release + bg.Fall + 0.5)
@@ -367,7 +459,8 @@ end
 local function casTarget()
   local pool, total = {}, 0
   for _, u in myTanks(true) do
-    local w = camoParked(u) and 0 or (math.abs(u.Speed or 0) > 1 and 3 or 1)
+    -- (under a settled camouflage net - SessionKit.DigIn: picked 1/15 as often as an uncovered parked tank, owner 14 Dec)
+    local w = camoParked(u) and 0 or (u.UnderNet and 1 / 15) or (math.abs(u.Speed or 0) > 1 and 3 or 1)
     if w > 0 then table.insert(pool, { u, w }); total += w end
   end
   if total == 0 then return nil end
@@ -377,7 +470,8 @@ local function casTarget()
 end
 function E.CAS(g)
   local fac = ENEMY_AIR[ZoneMap.Def.Enemy]
-  if not fac or #myTanks() == 0 then return false end
+  -- (bug batch 1: as the barrage - only when a tank is out of the safe camp; strikes only go at those)
+  if not fac or #myTanks(true) == 0 then return false end
   local DUR = 60
   ui("Banner", "cas", "ENEMY AIRCRAFT", "Moving tanks get spotted - park camouflaged tanks", Color3.fromRGB(255, 170, 60), DUR)
   if Fighters.Count("Allied") == 0 and math.random() < 0.15 then
@@ -392,16 +486,16 @@ function E.CAS(g)
   local t0 = os.clock()
   -- the spotters in the air call out every tank they can see
   task.spawn(function()
-    while running(g) and os.clock() - t0 < DUR do
+    while running(g) and os.clock() - t0 < DUR and turnedBack[g] ~= true do
       local foes = axisUnits(true)
       for _, u in myTanks() do
-        if not camoParked(u) then for _, e in foes do if e.Known then e.Known[u] = os.clock() end end end
+        if not camoParked(u) and not (u.UnderNet and math.random() >= 1 / 15) then for _, e in foes do if e.Known then e.Known[u] = os.clock() end end end
       end
       task.wait(1)
     end
   end)
   task.wait(4)
-  while running(g) and os.clock() - t0 < DUR - 6 do
+  while running(g) and os.clock() - t0 < DUR - 6 and not turnBack(g) do
     local u = casTarget()
     if u then
       local look = Vector3.new(-math.sin(u.Yaw or 0), 0, -math.cos(u.Yaw or 0))
@@ -484,9 +578,11 @@ function E.Carpet(g, forceKind, inRaid)
     if not running(g) then break end
     local w = d.Impact - (os.clock() - t0)
     if w > 0 then task.wait(w) end
+    -- (the front may have changed during the wait: no bombs on the next map - Tester v2520)
+    if not running(g) then break end
     local bp = bombers[d.Plane]
-    local h = not (bp and bp.Dead and bp.DeadT - t0 < d.Release) and skyDrop(d.Target)
-    if h then bombLands(h.Position, h.Normal, h.Instance, plan.Radius, plan.Power) end
+    local h = not (bp and bp.Dead and (bp.DeadT or -math.huge) - t0 < d.Release) and skyDrop(d.Target)
+    if h then bombLands(h.Position, h.Normal, h.Instance, plan.Radius, plan.Power, CARPET_KG[kind] or 250) end
   end
   task.wait(3)
   ui("BannerEnd", "carpet")
@@ -519,7 +615,8 @@ local function airPound(fac, p, dir)
     end
     pl.Dead = true; pl.DeadT = os.clock()
     local h = skyDrop(aim)
-    if h then bombLands(h.Position, h.Normal, h.Instance, st.R or 16, st.Power or 5.8) end
+    -- (a kamikaze Zero went in with a 250 kg bomb)
+    if h then bombLands(h.Position, h.Normal, h.Instance, st.R or 16, st.Power or 5.8, 250) end
     return
   end
   airStrafe(fac, p, dir)
@@ -527,7 +624,8 @@ local function airPound(fac, p, dir)
 end
 function E.AirRaid(g)
   local fac = ENEMY_AIR[ZoneMap.Def.Enemy]
-  if not fac or #myTanks() == 0 then return false end
+  -- (bug batch 1: only when a tank is out of the safe camp - nothing is aimed into the camp)
+  if not fac or #myTanks(true) == 0 then return false end
   local DUR = 80
   ui("Banner", "raid", "ENEMY AIR RAID", "Bombers, dive bombers and ground attack - scatter your tanks!", Color3.fromRGB(255, 80, 50), DUR)
   say("ENEMY AIR RAID! Three squadrons of enemy fighters are sweeping in ahead of a whole wave of bombers and ground attack.")
@@ -543,7 +641,7 @@ function E.AirRaid(g)
   local canCarpet = S.BomberFaction[ZoneMap.Def.Enemy] ~= nil
   local n = 6 + math.random(0, 1)
   for _ = 1, n do
-    if not running(g) then break end
+    if not running(g) or turnBack(g) then break end
     local w = { { "Bomb", 26 }, { "Strafe", 22 }, { "Pound", 24 } }
     if canCarpet and carpets == 0 then table.insert(w, { "Light", 18 }); table.insert(w, { "Heavy", 10 }) end
     local total = 0; for _, m in w do total += m[2] end
@@ -555,7 +653,9 @@ function E.AirRaid(g)
       task.wait(9)
     else
       -- on one of your tanks (the moving ones first), or ground you hold
-      local u = casTarget() or myTanks()[math.random(math.max(1, #myTanks()))]
+      -- (never one parked in the safe camp: nothing is aimed in there)
+      local out = myTanks(true)
+      local u = casTarget() or out[math.random(math.max(1, #out))]
       if u then
         local look = Vector3.new(-math.sin(u.Yaw or 0), 0, -math.cos(u.Yaw or 0))
         local dir = math.random() < 0.6 and look or Vector3.new(math.cos(math.random() * 6.283), 0, math.sin(math.random() * 6.283)).Unit
@@ -570,7 +670,7 @@ function E.AirRaid(g)
       task.wait(5 + math.random() * 4)
     end
   end
-  task.wait(15)
+  task.wait(turnedBack[g] == true and 4 or 15)
   ui("BannerEnd", "raid")
   return true
 end
@@ -809,13 +909,18 @@ local function atWeapon()
   return C.Guns.PTRD
 end
 local function setPose(f, p) if f.Pose ~= p then f.Pose = p; f.Model:SetAttribute("Pose", p) end end
+-- (each group's man 1 is its SMG leader; his fire, the leaderless rule and the enemy's SMG men: SessionKit.InfantryRoles,
+--  15 Dec 2026)
+local IR = require(script.Parent.InfantryRoles)
+IR.Init(say)
 local function spawnFriend(role, cf)
   local T = game.ServerStorage.EnemyTemplates
   local fac = ZoneMap.Def.Player
   local ft = T:FindFirstChild(FRIEND_TPL[fac] or "USSR") or T.USSR
   local pick = role
   if role == "AT" and fac == "Germany" and (tonumber(ZoneMap.Def.Year) or 1944) < 1944 and ft:FindFirstChild("AT_Early") then pick = "AT_Early" end
-  local m = (ft:FindFirstChild(pick) or ft:FindFirstChild(role)):Clone()
+  if role == "SMG" then pick = IR.Template(ft, fac, role, ZoneMap.Def.Year) end
+  local m = (ft:FindFirstChild(pick) or ft:FindFirstChild(role) or ft.Rifleman):Clone()
   m.Name = "Friendly" .. role
   m:PivotTo(cf + Vector3.new(0, 1.75, 0))
   for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CollisionGroup = Kit.I end end
@@ -824,6 +929,7 @@ local function spawnFriend(role, cf)
   m.Parent = workspace:FindFirstChild("Enemies_" .. Kit.UserId) or workspace
   m.HumanoidRootPart:SetNetworkOwner(nil)
   local f = { Model = m, Hum = m.Humanoid, Root = m.HumanoidRootPart, Role = role, NextShot = os.clock() + math.random() * 2, Gen = 0, Side = "Allied" }
+  IR.Equip(f)
   setPose(f, "Idle")
   f.Hum.WalkSpeed = 9
   -- real targets: enemy tanks see, hunt and shell them like any soldier
@@ -832,6 +938,7 @@ local function spawnFriend(role, cf)
   f.Hum.Died:Connect(function()
     f.Dead = true
     Battle.Allies[f] = nil
+    pcall(IR.Died, f)
     m:SetAttribute("Pose", "Dead")
     local hrp = m:FindFirstChild("HumanoidRootPart")
     if hrp then hrp.Anchored = true end
@@ -840,14 +947,31 @@ local function spawnFriend(role, cf)
   table.insert(friendlies, f)
   return f
 end
+-- (G4, 11 Dec 2026: our infantry take shell holes too - ringPoints hands out a crater's slots first; a man sent
+--  to one walks to the old ground over it, then is set down into the bowl, CraterUse.Sink, and lifted out to move)
+local GroundSys = require(script.Parent.Ground)
+local CraterUse = require(script.Parent.CraterUse)
+-- (our men in the player's foxholes duck and come back up: SessionKit.FoxholeAI, 15 Dec 2026)
+local FoxAI = require(script.Parent.FoxholeAI)
+FoxAI.Init(setPose)
+FoxAI.PopExtra = IR.PopDelay   -- (a leaderless group comes up from its holes 0.5 s later)
+local slotByKey = {}
+local function pkey(p) return string.format("%.2f|%.2f|%.2f", p.X, p.Y, p.Z) end
+local nKeys = 0
 local function fMove(f, pos, run)
+  -- (a man in a foxhole climbs out first, 1.4 s - CraterUse.Lift yields; a newer order made meanwhile wins)
   f.Gen += 1
   local g = f.Gen
+  CraterUse.Lift(f)
+  if f.Dead or f.Gen ~= g then return end
+  local slot = slotByKey[pkey(pos)]
+  if slot and slot.Rec.M.Parent then CraterUse.Reserve(slot, f); pos = slot.Walk else slot = nil end
   f.Moving = true; f.Hum.WalkSpeed = run and 12 or 7.5; setPose(f, run and "Run" or "Walk")
   local wps = { { Position = pos } }
   local path = PFS:CreatePath({ AgentRadius = 0.8, AgentHeight = 3.2, AgentCanJump = false, WaypointSpacing = 3 })
   local ok = pcall(function() path:ComputeAsync(f.Root.Position, pos) end)
   if ok and path.Status == Enum.PathStatus.Success then wps = path:GetWaypoints() end
+  path:Destroy()   -- (the waypoints are a copy: the Path used to stay in memory, 13 Dec 2026)
   for i, w in wps do
     if f.Dead or f.Gen ~= g then return end
     if i > 1 or #wps == 1 then
@@ -862,7 +986,16 @@ local function fMove(f, pos, run)
       end
     end
   end
-  if f.Gen == g and not f.Dead then f.Moving = false; setPose(f, "Idle") end
+  if f.Gen == g and not f.Dead then
+    f.Moving = false; setPose(f, "Idle")
+    -- (a foxhole: he watches over the parapet once in - Idle - unless he dived in under fire, FoxholeAI)
+    if slot and flat(f.Root.Position - slot.Walk).Magnitude < 2.5 and CraterUse.Sink(f, slot) then
+      if not slot.Foxhole then setPose(f, "Cover") end
+    elseif slot and slot.Want == f then
+      -- (didn't get there: give the slot back, or it stays promised to him and nobody - him included - takes it)
+      slot.Want = nil
+    end
+  end
 end
 -- the line of points from your camp to the far end, down the middle of the map
 local function advanceRoute()
@@ -896,10 +1029,27 @@ local function advanceRoute()
   while z and z ~= home do table.insert(route, 1, z); z = prev[z] end
   return route
 end
-local function ringPoints(centre, n)
+-- (coverR, DigIn Slice 2: the player's finished foxholes within it come first - an infantry group on DEFEND
+--  takes those within 25 studs of its spot, one on FOLLOW those within 20 of where it walks; CraterUse.ShellHoles)
+local function ringPoints(centre, n, coverR)
   local rp = worldParams()
   local out = {}
-  for k = 1, n do
+  -- shell holes near the spot first, on their wall facing the nearest point the enemy holds
+  local face, bd = Vector3.new(0, 0, -1), nil
+  for z = 1, ZoneMap.Count do
+    if ZoneMap.Owner(z) ~= "Allied" then
+      local d = flat(ZoneMap.FlagPos(z) - centre)
+      if d.Magnitude > 4 and (not bd or d.Magnitude < bd) then face, bd = d.Unit, d.Magnitude end
+    end
+  end
+  for _, slot in CraterUse.ShellHoles(centre, 16, face, "Allied", coverR) do
+    if #out >= n then break end
+    nKeys += 1
+    if nKeys > 400 then table.clear(slotByKey); nKeys = 0 end
+    slotByKey[pkey(slot.Pos)] = slot
+    table.insert(out, slot.Pos)
+  end
+  for k = #out + 1, n do
     local a = k / n * math.pi * 2 + math.random() * 0.4
     local r = 6 + (k % 3) * 3
     local p = centre + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
@@ -907,6 +1057,36 @@ local function ringPoints(centre, n)
     table.insert(out, h and h.Position or p)
   end
   return out
+end
+-- send the men of a group who aren't settled to the group's points: holes and shell holes first, each point to the
+-- nearest man still free. (Each man used to take point k by his place in the group; ringPoints lists only FREE
+-- slots, so once four men sat in a 5-hole site the free hole came first and went to man 1 - already in a hole -
+-- while the fifth got a ring point, or stayed put if he was within 7 studs of it: Animator, 15 Dec.)
+-- keepFn(f): he stays where he is. A man already at a slot's lip drops straight in.
+local function sendMen(men, centre, coverR, keepFn, runFar)
+  local need = {}
+  for _, f in men do
+    if not f.Dead and f.Root and not f.Moving and not keepFn(f) then table.insert(need, f) end
+  end
+  if #need == 0 then return end
+  for _, p in ringPoints(centre, #need, coverR) do
+    local bi, bd
+    for i, f in need do local d = flat(f.Root.Position - p).Magnitude; if not bd or d < bd then bi, bd = i, d end end
+    if not bi then break end
+    local f = table.remove(need, bi)
+    local slot = slotByKey[pkey(p)]
+    if slot and slot.Rec.M.Parent then
+      if f.Sunk ~= slot then
+        if flat(f.Root.Position - slot.Walk).Magnitude < 2.5 and not f.Sunk then
+          if CraterUse.Sink(f, slot) and not slot.Foxhole then setPose(f, "Cover") end
+        else
+          task.spawn(fMove, f, p, bd > runFar)
+        end
+      end
+    elseif bd > 7 then
+      task.spawn(fMove, f, p, bd > runFar)
+    end
+  end
 end
 function E.Advance(g)
   local fac = ZoneMap.Def.Player
@@ -924,8 +1104,7 @@ function E.Advance(g)
   if ZoneMap.Def.AdvanceTanks then pool = ZoneMap.Def.AdvanceTanks end
   local cp = camp()
   local first = ZoneMap.FlagPos(route[1])
-  local sf = workspace:FindFirstChild("Support_" .. Kit.UserId)
-  if not sf then sf = Instance.new("Folder"); sf.Name = "Support_" .. Kit.UserId; sf.Parent = workspace end
+  local sf = Kit.SupportUnits()      -- (Squads._Support_<id>: the client animates what's under Squads)
   local tanks, used = {}, {}
   for _ = 1, (ZoneMap.Def.AdvanceCount or 2) do
     local sp = spawnSpot(cp, first, used)
@@ -940,9 +1119,10 @@ function E.Advance(g)
   for k = 1, 8 do
     local off = Vector3.new(((k - 1) % 4 - 1.5) * 3, 0, math.floor((k - 1) / 4) * 3)
     local h = workspace:Raycast(cp + off + Vector3.new(0, 20, 0), Vector3.new(0, -40, 0), rpg)
-    local f = spawnFriend((k == 3 or k == 7) and "AT" or "Rifleman", CFrame.lookAt(h and h.Position or cp + off, first))
+    local f = spawnFriend(IR.RoleAt(k, 8) or ((k == 3 or k == 7) and "AT" or "Rifleman"), CFrame.lookAt(h and h.Position or cp + off, first))
     table.insert(squad, f)
   end
+  IR.Group(squad)
   local DUR = 600
   local rpts = { cp }
   for _, z in route do table.insert(rpts, ZoneMap.FlagPos(z)) end
@@ -960,7 +1140,8 @@ function E.Advance(g)
   local function moveAll(at, face, zone)
     local pts = ringPoints(at, #squad)
     for k, f in squad do
-      if not f.Dead and flat(f.Root.Position - pts[k]).Magnitude > 4 then task.spawn(fMove, f, pts[k], false) end
+      -- (a man already down in a shell hole by the spot stays in it)
+      if not f.Dead and not (f.Sunk and flat(f.Sunk.Pos - at).Magnitude < 18) and flat(f.Root.Position - pts[k]).Magnitude > 4 then task.spawn(fMove, f, pts[k], false) end
     end
     for k, u in tanks do
       if not u.Destroyed then
@@ -1073,6 +1254,7 @@ function E.Advance(g)
 end
 
 -- friendly infantry fight (a light simulation: real tracers, real hits on the enemy, chance-based losses)
+local FOX_YAW = math.rad(50)
 local function simStep()
   local now = os.clock()
   for i = #friendlies, 1, -1 do if friendlies[i].Dead or not friendlies[i].Model.Parent then table.remove(friendlies, i) end end
@@ -1084,17 +1266,38 @@ local function simStep()
   local AT = atWeapon()
   for _, f in friendlies do
     -- (men still riding a vehicle hold their fire - and turning one would drag the vehicle round with him)
-    if f.Root and not f.Riding then
+    -- (Fix15: in the base camp a man is safe - TankCombat drops him from its targets, Battle.DamageSoldier spares
+    --  him, and here he neither fires nor takes the incoming-fire roll. Before, enemy tanks watched sappers walk
+    --  through the camp, machine-gunned them there and had them in the sights the moment they stepped out)
+    if f.Root then f.InSafe = inCampMen(f.Root.Position) or nil end
+    if f.Root and not f.Riding and not f.InSafe then
       local p = f.Root.Position
       local eye = p + Vector3.new(0, 1.2, 0)
       local function los(q, model)
-        local h = workspace:Raycast(eye, q - eye, rp)
+        local h = GroundSys.Cast(eye, q - eye, rp)
         if not h then return true end
         if h.Instance:IsDescendantOf(f.Model) then return true end
         return (model and h.Instance:IsDescendantOf(model)) or (h.Position - q).Magnitude < 2
       end
-      local function faceTo(q) local d = flat(q - p); if d.Magnitude > 0.1 and not f.Moving then f.Root.CFrame = CFrame.lookAt(p, p + d) end end
-      if now >= f.NextShot then
+      local function faceTo(q)
+        local d = flat(q - p)
+        if d.Magnitude <= 0.1 or f.Moving then return end
+        -- (in a foxhole he turns at most FOX_YAW from the way the hole faces: further, the rifle would go through its walls)
+        local sl = f.Sunk
+        if sl and sl.Foxhole then
+          local fc = flat(sl.CF.LookVector)
+          local a = math.atan2(fc:Cross(d).Y, fc:Dot(d))
+          a = math.clamp(a, -FOX_YAW, FOX_YAW)
+          d = CFrame.fromAxisAngle(Vector3.yAxis, a):VectorToWorldSpace(fc)
+        end
+        f.Root.CFrame = CFrame.lookAt(p, p + d)
+      end
+      -- (reloads: an empty magazine, or the end of a reload - InfantryRoles; in a foxhole FoxholeAI starts it)
+      IR.Tick(f, now, f.Sunk and f.Sunk.Foxhole)
+      local down = FoxAI.Down(f)
+      -- (dig-in sappers - NoFire - are builders only: they never shoot, so they never earn kill pay; they can
+      --  still be hit, below. Owner, 14 Dec 2026)
+      if now >= f.NextShot and not f.NoFire and not down and IR.Ready(f) then
         if f.Role == "AT" then
           local best, bd
           for _, v in vehicles do
@@ -1112,6 +1315,7 @@ local function simStep()
               local from = mz and mz.WorldPosition or eye
               local t = (at - from).Magnitude / 70
               f.Model:SetAttribute("ShotT", workspace:GetServerTimeNow())
+              IR.LauncherFired(f, 1, now)   -- (the next one readied: ReloadT; our men are kept supplied)
               Battle.Fx("Rocket", from, at, t)
               task.delay(t, function()
                 if not best.Destroyed then
@@ -1120,40 +1324,47 @@ local function simStep()
                 end
               end)
             else
-              Battle.Fx("MG", eye, at, "Spark", true, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Enemy, 7.62))
+              Battle.Fx("MG", eye, at, "Spark", true, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Player, 7.62))
               task.delay(0.25, function() if not best.Destroyed then pcall(Battle.ShellHit, best, nil, at, (at - eye).Unit, AT, bd) end end)
             end
           end
         else
+          -- (an SMG leader reaches 25 studs, a rifle 55; a Garand fires faster: InfantryRoles)
           local best, bd
+          local reach, smg = IR.Reach(f), IR.IsSMG(f)
           for _, s in foes do
             local d = (s.Root.Position - p).Magnitude
-            if d < 55 and (not bd or d < bd) and los(s.Root.Position + Vector3.new(0, 0.5, 0), s.Model) then best, bd = s, d end
+            if d < reach and (not bd or d < bd) and los(s.Root.Position + Vector3.new(0, 0.5, 0), s.Model) then best, bd = s, d end
           end
           if not best then
             for _, v in vehicles do
               if v.Spec.Soft or v.Spec.Type == "AT" then
                 local d = (v.Pos - p).Magnitude
-                if d < 55 and (not bd or d < bd) and los(v.Pos + Vector3.new(0, 1, 0), v.Model) then best, bd = v, d end
+                if d < reach and (not bd or d < bd) and los(v.Pos + Vector3.new(0, 1, 0), v.Model) then best, bd = v, d end
               end
             end
           end
           if best then
-            f.NextShot = now + 1.4 + math.random() * 1.2
+            f.NextShot = now + IR.Every(f)
             local tp = best.Root and best.Root.Position or best.Pos + Vector3.new(0, 1, 0)
             faceTo(tp); if not f.Moving then setPose(f, "Aim") end
-            if best.Root then
+            FoxAI.Shot(f)
+            if smg then
+              if best.Root then IR.Burst(f, best, bd, eye, tp) else IR.BurstSoft(f, best, eye, tp) end
+            elseif best.Root then
+              IR.Shot(f)
               local hit = math.random() < ((best.Pose == "Cover" or best.InBuilding) and 0.12 or 0.25)
-              Battle.Fx("MG", eye, hit and tp or tp + Vector3.new(math.random() * 3 - 1.5, math.random() * 2, math.random() * 3 - 1.5), hit and "Body" or "Spark", false, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Enemy, 7.62))
+              Battle.Fx("MG", eye, hit and tp or tp + Vector3.new(math.random() * 3 - 1.5, math.random() * 2, math.random() * 3 - 1.5), hit and "Body" or "Spark", false, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Player, 7.62))
               if hit then Battle.DamageSoldier(best, 55) end
             else
-              Battle.Fx("MG", eye, tp, "Spark", false, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Enemy, 7.62))
+              IR.Shot(f)
+              Battle.Fx("MG", eye, tp, "Spark", false, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Player, 7.62))
               if math.random() < 0.3 then
                 best.Health = math.max(0, best.Health - 3); best.Model:SetAttribute("Health", math.floor(best.Health + 0.5))
                 if best.Health <= 0 and best.OnDestroyed then best.OnDestroyed(best) end
               end
             end
-            Battle.Noise(p, 45)
+            if not smg then Battle.Noise(p, 45) end
           elseif not f.Moving and f.Pose ~= "Idle" then setPose(f, "Idle") end
         end
       end
@@ -1162,19 +1373,28 @@ local function simStep()
       local threat, src = 0, nil
       for _, s in foes do
         if threat >= 5 then break end
-        if (s.Root.Position - p).Magnitude < 60 and los(s.Root.Position + Vector3.new(0, 0.8, 0), s.Model) then threat += 1; src = s.Root.Position + Vector3.new(0, 0.8, 0) end
+        local sd = (s.Root.Position - p).Magnitude
+        if sd < 60 and los(s.Root.Position + Vector3.new(0, 0.8, 0), s.Model) then threat += IR.Threat(s, sd); src = s.Root.Position + Vector3.new(0, 0.8, 0) end
       end
       for _, v in vehicles do
         if not v.Spec.Soft and (v.Pos - p).Magnitude < 70 and los(v.Pos + Vector3.new(0, 1.5, 0), v.Model) then threat += 1.5; src = v.Pos + Vector3.new(0, 1.8, 0) end
       end
+      local fox = f.Sunk and f.Sunk.Foxhole
+      local chance = 0
       if threat > 0 then
-        if not f.Moving and (f.Pose == "Idle" or f.Pose == "Aim") and now >= f.NextShot - 0.6 then setPose(f, math.random() < 0.5 and "Cover" or "Peek") end
-        local chance = math.min(0.18, 0.025 * threat) * (f.Moving and 1 or 0.6)
+        -- (a man in a foxhole ducks by FoxholeAI's rules, not at random)
+        if not fox and not f.NoFire and not f.Moving and (f.Pose == "Idle" or f.Pose == "Aim") and now >= f.NextShot - 0.6 then setPose(f, math.random() < 0.5 and "Cover" or "Peek") end
+        chance = math.min(0.18, 0.025 * threat) * (f.Moving and 1 or 0.6)
         if math.random() < chance then
-          f.Hum:TakeDamage(45)
-          if src then Battle.Fx("MG", src, p, "Body", false, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Enemy, 7.62)) end
+          -- (a man in one of the player's foxholes takes a quarter, and nothing while ducked: Battle.CoverMul)
+          local mul = Battle.CoverMul(f, "small")
+          f.Hum:TakeDamage(45 * mul)
+          if mul < 1 and workspace:GetAttribute("FoxLog") then print("[DmgLog] incoming fire on", f.Model and f.Model.Name, "-", 45 * mul, "foxhole x" .. mul, "hp", f.Hum.Health) end
+          if src then Battle.Fx("MG", src, mul > 0 and p or p + Vector3.new(0, 0.9, 0), mul > 0 and "Body" or "Spark", false, "Sec", Tracers.Color(ZoneMap.Def and ZoneMap.Def.Enemy, 7.62)) end
         end
       end
+      f.Threat = threat
+      if fox then FoxAI.Step(f, now, threat, chance) end
     end
   end
 end
@@ -1238,8 +1458,7 @@ function E.InfantryAssault(target: Vector3, owner)
   local id = S.AssaultVehicle(fac, year)
   if not C.Tanks[id] then return false, "No carrier for your nation here" end
   local cp = camp()
-  local sf = workspace:FindFirstChild("Support_" .. Kit.UserId)
-  if not sf then sf = Instance.new("Folder"); sf.Name = "Support_" .. Kit.UserId; sf.Parent = workspace end
+  local sf = Kit.SupportUnits()
   local sp = spawnSpot(cp, target, {})
   if not sp then return false, "There's no way through to there from camp" end
   local d0 = flat(target - sp)
@@ -1251,9 +1470,10 @@ function E.InfantryAssault(target: Vector3, owner)
   local squad = {}
   local rpg = worldParams()
   for k = 1, 6 do
-    local f = spawnFriend(k == 3 and "AT" or "Rifleman", CFrame.new(sp + Vector3.new(0, 4, 0)))
+    local f = spawnFriend(IR.RoleAt(k, 6) or (k == 3 and "AT" or "Rifleman"), CFrame.new(sp + Vector3.new(0, 4, 0)))
     table.insert(squad, f)
   end
+  IR.Group(squad)
   seatRiders(u, squad)
   -- (the vehicle knocked out under them: some go down with it, the rest bail out and carry on on foot)
   local prevDie = u.OnDestroyed
@@ -1354,13 +1574,23 @@ function E.InfantryAssault(target: Vector3, owner)
 end
 
 -- ================= UNITS: light tank support / infantry groups (the Offensive "Unit" orders) =================
--- Each commander can have up to Support Max of each out: a light tank (Support.LightTankFor) or a group of five
--- men. Order FOLLOW (no spot): they keep up with his platoon, a little behind it, each in its own place;
--- DEFEND (a spot): they go and hold it. Calling one more at the limit re-tasks those already out.
+-- Each commander can have up to Support Max of each out: a support tank (Support.SupportTankFor) or a group of
+-- five men. Order FOLLOW (no spot): they trail his platoon; DEFEND (a spot): they go and hold it. Calling one
+-- more at the limit re-tasks those already out.
+-- (Support-drive fix, 6 Dec 2026: one slot pool for every tank kind - a light and a medium used to share slot 1
+--  and the same spot; FOLLOW now forms up behind the platoon's REAR tank along its heading, not 12 studs behind
+--  the middle of every tank it has (which put slots inside the rear wing); DEFEND stands on our side of the
+--  spot facing the enemy; every spot is snapped clear of hulls, our gun positions and walls (EA.FindSpot); a
+--  tank that stalls escalates instead of re-planning the same route for ever.)
 local units = {}      -- list of { Kind, Owner, Order = "Follow"|"Defend", At, Tank = u, Men = { f }, Slot }
 -- (the tank orders: light, medium, heavy, experimental - Support.TankUnit)
 local TANK_UNIT = S.TankUnit or { LightTank = true }
 local TANK_WORD = { LightTank = "LIGHT TANK", MediumTank = "MEDIUM TANK", HeavyTank = "HEAVY TANK", ExpTank = "EXPERIMENTAL TANK" }
+-- (heavier tanks keep further back: overwatch over the platoon's heads)
+local KIND_BACK = { LightTank = 0, MediumTank = 0, HeavyTank = 6, ExpTank = 8 }
+local ROW_GAP = 12          -- studs between rows of the echelon (about 85-100 m on the map's scale)
+local SIDE_GAP = 5.5        -- each side of the platoon's track
+local REGOAL = 15           -- a new spot only when the wanted one has moved this far
 local function unitAlive(x)
   if TANK_UNIT[x.Kind] then return x.Tank and not x.Tank.Destroyed end
   for _, f in x.Men do if not f.Dead then return true end end
@@ -1381,44 +1611,207 @@ function E.UnitCount(kind, owner)
   for _, x in units do if x.Kind == kind and x.Owner == owner and unitAlive(x) then n += 1 end end
   return n
 end
--- where unit x should be right now
-local function unitGoal(x)
-  if x.Order == "Defend" and x.At then
-    -- (round the point, each in its own spot)
-    local a = (x.Slot or 1) * 1.3
-    local r = TANK_UNIT[x.Kind] and 9 or 4
-    return x.At + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), nil
+-- the spot the ones of this kind out are holding (nil: they follow, or none are out) - for +1 MORE
+function E.UnitOrder(kind, owner)
+  for _, x in units do
+    if x.Kind == kind and x.Owner == owner and unitAlive(x) then return x.Order == "Defend" and x.At or nil end
   end
-  local tk = ownerTanks(x.Owner)
-  local cp = camp()
-  if #tk == 0 then return cp, nil end
-  local c = Vector3.zero
-  for _, t in tk do c += t.Pos end
-  c /= #tk
-  local back = flat(cp - c); back = back.Magnitude > 1 and back.Unit or Vector3.new(0, 0, 1)
-  local side = back:Cross(Vector3.yAxis)
-  local k = (x.Slot or 1)
-  local lat = ((k % 2 == 0) and 1 or -1) * (6 + math.floor((k - 1) / 2) * 7)
-  local behind = TANK_UNIT[x.Kind] and 12 or 18
-  return c + back * behind + side * lat, flat(c - cp)
+  return nil
+end
+-- what the HQ unit cards show (MenuClient.UnitCard): player attributes U_<kind> = how many are out, UO_<kind> =
+-- their order ("" following, else the name of the point they hold)
+local UNIT_KINDS = { "Infantry", "LightTank", "MediumTank", "HeavyTank", "ExpTank" }
+local function syncUnits()
+  for _, q in Kit.Each() do
+    for _, kind in UNIT_KINDS do
+      local n, ord = 0, nil
+      for _, x in units do
+        if x.Kind == kind and x.Owner == q and unitAlive(x) then
+          n += 1
+          if not ord then
+            local zd = x.Order == "Defend" and x.At and ZoneMap.Data.Zones[ZoneMap.ZoneAt(x.At)]
+            ord = (x.Order == "Defend" and x.At) and ((zd and zd.name) or "a point") or ""
+          end
+        end
+      end
+      if q:GetAttribute("U_" .. kind) ~= n then q:SetAttribute("U_" .. kind, n) end
+      if n == 0 then ord = nil end
+      if q:GetAttribute("UO_" .. kind) ~= ord then q:SetAttribute("UO_" .. kind, ord) end
+    end
+  end
+end
+-- what the support follows: the commander's own tank if he's driving one, otherwise the biggest knot of his
+-- tanks out of camp (all of them when they're all home). Its heading: where the moving ones are going, or from
+-- the camp toward it. Rear: the rearmost tank of the knot, measured along that heading.
+local function platoonFrame(owner)
+  local tk = ownerTanks(owner)
+  if #tk == 0 then return nil end
+  local out = {}
+  for _, t in tk do if not (t.InSafe or inCamp(t.Pos)) then table.insert(out, t) end end
+  local set = #out > 0 and out or tk
+  local lead
+  for _, t in set do if t.Possessed then lead = t end end
+  if not lead then
+    local bn = -1
+    for _, a in set do
+      local n = 0
+      for _, b in set do if flat(a.Pos - b.Pos).Magnitude < 40 then n += 1 end end
+      if n > bn then lead, bn = a, n end
+    end
+  end
+  local knot, c = {}, Vector3.zero
+  for _, b in set do if flat(lead.Pos - b.Pos).Magnitude < 40 then table.insert(knot, b); c += b.Pos end end
+  c /= #knot
+  local h = Vector3.zero
+  for _, b in knot do if math.abs(b.Speed or 0) > 1 then h += Vector3.new(-math.sin(b.Yaw), 0, -math.cos(b.Yaw)) end end
+  -- (all home in camp: the platoon parks BEHIND the assembly point, so camp -> platoon pointed back into the
+  --  camp and put the follow slots in front of it, in its way out. At home it faces the nearest flag the
+  --  enemy holds, as DEFEND does.)
+  if h.Magnitude < 0.5 and #out == 0 then
+    local bd
+    for i = 1, ZoneMap.Count do
+      if ZoneMap.Owner(i) ~= "Allied" then
+        local d = flat(ZoneMap.FlagPos(i) - c)
+        if d.Magnitude > 4 and (not bd or d.Magnitude < bd) then h, bd = d, d.Magnitude end
+      end
+    end
+  end
+  if h.Magnitude < 0.5 then h = flat(c - camp()) end
+  if h.Magnitude < 1 then h = Vector3.new(-math.sin(lead.Yaw or 0), 0, -math.cos(lead.Yaw or 0)) end
+  h = h.Unit
+  local rear, wide = math.huge, 0
+  local right = h:Cross(Vector3.yAxis)
+  for _, b in knot do rear = math.min(rear, flat(b.Pos - c):Dot(h)); wide = math.max(wide, math.abs(flat(b.Pos - c):Dot(right))) end
+  return { C = c, H = h, Right = right, Rear = c + h * rear, Y = lead.Pos.Y, Home = #out == 0, Wide = wide }
+end
+-- slot k of the echelon behind the platoon: pairs, one each side of its track, a row every ROW_GAP studs
+function E.FollowSpot(owner, k, extraBack)
+  local F = platoonFrame(owner)
+  if not F then return camp(), nil end
+  local row = math.floor((k - 1) / 2)
+  local side = (k % 2 == 1) and -1 or 1
+  local p = F.Rear - F.H * (13 + row * ROW_GAP + (extraBack or 0)) + F.Right * side * SIDE_GAP
+  -- (the platoon parked at home: behind it is the back of the camp, and in front is its way out - wait on its
+  --  flanks, level with it, until it moves out)
+  if F.Home then p = F.C + F.Right * side * (F.Wide + 9) - F.H * row * 10 end
+  return Vector3.new(p.X, F.Y, p.Z), F.H
+end
+-- the highest tank slot this commander has out (the mobile AA forms up behind them)
+function E.TankSlots(owner)
+  local n = 0
+  for _, x in units do if x.Owner == owner and TANK_UNIT[x.Kind] and unitAlive(x) then n = math.max(n, x.Slot or 1) end end
+  return n
+end
+-- DEFEND: our side of the spot, facing the nearest ground the enemy holds; side by side, 12 studs apart, the
+-- second pair a little further back and out
+local DEF = { { -1, 0 }, { 1, 0 }, { -2, 0.9 }, { 2, 0.9 }, { 0, 1.6 }, { -3, 1.8 }, { 3, 1.8 }, { 0, 2.8 } }
+-- from a spot toward the nearest ground the enemy holds (from the camp, if he holds none)
+local function enemyDir(at)
+  local best, bd
+  for i = 1, ZoneMap.Count do
+    if ZoneMap.Owner(i) ~= "Allied" then
+      local d = flat(ZoneMap.FlagPos(i) - at).Magnitude
+      if d > 4 and (not bd or d < bd) then best, bd = i, d end
+    end
+  end
+  local h = best and flat(ZoneMap.FlagPos(best) - at) or flat(at - camp())
+  return h.Magnitude > 0.1 and h.Unit or Vector3.new(0, 0, -1)
+end
+local function defendSpot(at, k)
+  local h = enemyDir(at)
+  local o = DEF[(k - 1) % #DEF + 1]
+  return at + h:Cross(Vector3.yAxis) * o[1] * 6 - h * o[2] * 7, h
+end
+-- infantry groups holding one spot: each on its own patch, side by side across the enemy's way in (the
+-- first on the spot, then left, right, and a little back) - five groups sent to one point used to share one
+-- 6-12 stud ring, 25 men on top of each other (16 Dec 2026)
+local INF_SPREAD = { { 0, 0 }, { -1, 0.3 }, { 1, 0.3 }, { -2, 0.8 }, { 2, 0.8 } }
+local INF_GAP = 16
+-- where unit x should be right now (the raw spot; snapped clear by unitStep)
+local function unitGoal(x)
+  local k = x.Slot or 1
+  if x.Order == "Defend" and x.At then
+    if TANK_UNIT[x.Kind] then return defendSpot(x.At, k) end
+    -- (infantry: round the spot itself, or a patch beside it when other groups hold it too)
+    local i, n = 0, 0
+    for _, y in units do
+      if y ~= x and not TANK_UNIT[y.Kind] and y.Owner == x.Owner and y.Order == "Defend" and y.At == x.At and unitAlive(y) then
+        n += 1
+        if (y.Slot or 0) < k then i += 1 end
+      end
+    end
+    if n == 0 then return x.At, nil end
+    local h = enemyDir(x.At)
+    local o = INF_SPREAD[i % #INF_SPREAD + 1]
+    local p = x.At + h:Cross(Vector3.yAxis) * o[1] * INF_GAP - h * o[2] * INF_GAP
+    local hit = workspace:Raycast(p + Vector3.new(0, 20, 0), Vector3.new(0, -40, 0), worldParams())
+    return hit and hit.Position or p, h
+  end
+  if TANK_UNIT[x.Kind] then return E.FollowSpot(x.Owner, k, KIND_BACK[x.Kind]) end
+  -- infantry groups walk on the platoon's flanks, a little behind its rear
+  local F = platoonFrame(x.Owner)
+  if not F then return camp(), nil end
+  local side = (k % 2 == 1) and -1 or 1
+  local p = F.Rear - F.H * 8 + F.Right * side * (15 + math.floor((k - 1) / 2) * 6)
+  return Vector3.new(p.X, F.Y, p.Z), F.H
+end
+-- the spots the other support tanks have taken (so two never snap onto the same ground)
+local function takenSpots(x)
+  local t = {}
+  for _, y in units do
+    if y ~= x and TANK_UNIT[y.Kind] and y.Tank and not y.Tank.Destroyed and y.Goal then table.insert(t, { Pos = y.Goal, Yaw = y.GoalYaw or 0 }) end
+  end
+  return t
+end
+-- stalled: 8 s without getting anywhere -> re-plan along the path-finder's own waypoints (no short cuts);
+-- 16 s -> a different spot; 24 s -> back off, swing away, and plan again
+local function unitUnstick(x, u)
+  local now = os.clock()
+  if u.Destroyed or not u.EvGoal then return end
+  if (u.Arrived and not u.RetryGoal) or (u.MakeWayUntil or 0) > now or u.Yielding then u.EvLast, u.EvT = u.Pos, now return end
+  if flat(u.Pos - u.EvLast).Magnitude > 4 then u.EvLast, u.EvT, u.EvTries = u.Pos, now, 0 return end
+  if now - u.EvT < 8 then return end
+  u.EvT = now
+  u.EvTries = (u.EvTries or 0) + 1
+  if u.EvTries == 1 then
+    u.NoPullUntil = now + 20
+    EA.MoveTo(u, u.EvGoal, u.EvYaw); u.Arrived = false
+  elseif u.EvTries == 2 then
+    x.Bump = (x.Bump or 0) + 1; x.Goal = nil
+  else
+    u.ReverseUntilE = now + 1.5; u.RevTurn = math.random() < 0.5 and 1 or -1; u.NoPullUntil = now + 20
+    u.EvTries = 0
+  end
 end
 local function unitStep(x)
   if not unitAlive(x) then return end
   local goal, face = unitGoal(x)
   if TANK_UNIT[x.Kind] then
     local u = x.Tank
-    unstick(u)
-    if flat(goal - u.Pos).Magnitude > 10 and (not x.Goal or flat(goal - x.Goal).Magnitude > 8 or u.Arrived) then
-      x.Goal = goal
-      drive(u, goal, (face and face.Magnitude > 1) and yawOf(face) or u.Yaw)
-    end
-  else
-    local pts = ringPoints(goal, #x.Men)
-    for k, f in x.Men do
-      if not f.Dead and f.Root and not f.Moving and flat(f.Root.Position - pts[k]).Magnitude > 7 then
-        task.spawn(fMove, f, pts[k], flat(f.Root.Position - pts[k]).Magnitude > 25)
+    local now = os.clock()
+    unitUnstick(x, u)
+    -- (pulling aside for a platoon tank, or repositioning after a hit from the flank: let it finish)
+    if (u.MakeWayUntil or 0) > now then return end
+    if u.RelocT and now - u.RelocT < 25 then return end
+    local yaw = (face and face.Magnitude > 0.5) and yawOf(face) or u.Yaw
+    local far = not x.Raw or flat(goal - x.Raw).Magnitude > REGOAL
+    if far or not x.Goal then
+      -- (snapped clear of hulls, our gun positions and walls; a stalled tank's `Bump` widens the search)
+      local spot = EA.FindSpot(u, goal, yaw, takenSpots(x), 10 + (x.Bump or 0) * 6) or goal
+      x.Raw = goal
+      if not x.Goal or flat(spot - x.Goal).Magnitude > 3 then
+        x.Goal, x.GoalYaw = spot, yaw
+        drive(u, spot, yaw)
       end
+    elseif u.Arrived and not u.Path and not u.RetryGoal and flat(x.Goal - u.Pos).Magnitude > 6 then
+      drive(u, x.Goal, x.GoalYaw)
     end
+    local st = (u.MakeWayUntil or 0) > now and "Giving way" or (u.Arrived and not u.Path) and (x.Order == "Defend" and "Holding" or "Following") or (u.Yielding and "Giving way") or "Moving up"
+    if u.Model:GetAttribute("State") ~= st and u.Model:GetAttribute("State") ~= "Repositioning" then u.Model:SetAttribute("State", st) end
+  else
+    local coverR = x.Order == "Defend" and 25 or 20
+    -- (a man down in a foxhole stays while it's within coverR of the group's spot, a shell hole within 18)
+    sendMen(x.Men, goal, coverR, function(f) return f.Sunk and flat(f.Sunk.Pos - goal).Magnitude < (f.Sunk.Foxhole and coverR + 2 or 18) end, 25)
   end
 end
 function E.RetaskUnits(kind, owner, at)
@@ -1426,34 +1819,51 @@ function E.RetaskUnits(kind, owner, at)
   for _, x in units do
     if x.Kind == kind and x.Owner == owner and unitAlive(x) then
       n += 1
-      x.Order = at and "Defend" or "Follow"; x.At = at; x.Goal = nil
+      x.Order = at and "Defend" or "Follow"; x.At = at; x.Goal = nil; x.Raw = nil; x.Bump = nil
       if x.Men then for _, f in x.Men do f.Gen += 1; f.Moving = false end end
-      pcall(unitStep, x)
+      -- (a tank backing off after a hit from the flank sat out every order for 25 s: the new one wins)
+      if x.Tank then x.Tank.RelocT = nil end
     end
   end
+  -- (every goal set first, so groups sharing the new spot each take their own patch of it)
+  for _, x in units do
+    if x.Kind == kind and x.Owner == owner and unitAlive(x) then pcall(unitStep, x) end
+  end
+  pcall(syncUnits)
   return n
 end
+-- (spots tanks were set down on in the last 20 s: two called back to back used to appear inside each other)
+local recentSpawns = {}
 function E.CallUnit(kind, at, owner)
   local fac = ZoneMap.Def and ZoneMap.Def.Player or "US"
   local cp = camp()
   local goalFor = at or cp
-  local sf = workspace:FindFirstChild("Support_" .. Kit.UserId)
-  if not sf then sf = Instance.new("Folder"); sf.Name = "Support_" .. Kit.UserId; sf.Parent = workspace end
-  -- a free slot (their place in the formation / round the point)
+  local sf = Kit.SupportUnits()
+  -- a free slot: one pool for every tank kind (a light and a medium used to both be slot 1, on the same spot)
   local used = {}
-  for _, x in units do if x.Kind == kind and x.Owner == owner and unitAlive(x) then used[x.Slot or 0] = true end end
+  local tankKind = TANK_UNIT[kind] ~= nil
+  for _, x in units do
+    if x.Owner == owner and unitAlive(x) and ((TANK_UNIT[x.Kind] ~= nil) == tankKind) then used[x.Slot or 0] = true end
+  end
   local slot = 1; while used[slot] do slot += 1 end
   local x = { Kind = kind, Owner = owner, Order = at and "Defend" or "Follow", At = at, Slot = slot, Men = {} }
   if TANK_UNIT[kind] then
     local id = S.SupportTankFor(kind, fac, ZoneMap.Def and ZoneMap.Def.Year)
     if not (id and C.Tanks[id]) then return false, "No " .. (TANK_WORD[kind] or "tank"):lower() .. " in reserve here" end
-    local sp = spawnSpot(cp, goalFor, {})
+    local now = os.clock()
+    for i = #recentSpawns, 1, -1 do if now - recentSpawns[i].T > 20 then table.remove(recentSpawns, i) end end
+    local taken = {}
+    for _, r in recentSpawns do table.insert(taken, r.P) end
+    local sp = spawnSpot(cp, goalFor, taken, true)
     if not sp then return false, "No way out of camp for it" end
+    table.insert(recentSpawns, { P = sp, T = now })
     local d0 = flat(goalFor - sp)
     local u = EA.Spawn(id, CFrame.new(sp) * CFrame.Angles(0, d0.Magnitude > 1 and yawOf(d0) or 0, 0), { Side = "Allied", Folder = sf })
     if not u then return false, "The " .. (TANK_WORD[kind] or "tank"):lower() .. " couldn't be brought up" end
     highlight(u.Model, Color3.fromRGB(110, 255, 110)); u.Model:SetAttribute("Friendly", true)
+    u.Model:SetAttribute("SupportUnit", kind)     -- (ZoneServer: a support tank counts at the flag)
     u.Buyer = owner
+    u.Convoy = true          -- (EnemyArmor: road manners - Convoy, KeepOut)
     x.Tank = u
     say((TANK_WORD[kind] or "TANK") .. " - a " .. (u.Short or id) .. (at and " is moving up to hold the point." or " is falling in with your platoon."))
   else
@@ -1461,13 +1871,15 @@ function E.CallUnit(kind, at, owner)
     for k = 1, 5 do
       local off = Vector3.new(((k - 1) % 3 - 1) * 3, 0, math.floor((k - 1) / 3) * 3)
       local h = workspace:Raycast(cp + off + Vector3.new(0, 20, 0), Vector3.new(0, -40, 0), rpg)
-      local f = spawnFriend(k == 3 and "AT" or "Rifleman", CFrame.lookAt(h and h.Position or cp + off, goalFor))
+      local f = spawnFriend(IR.RoleAt(k, 5) or (k == 3 and "AT" or "Rifleman"), CFrame.lookAt(h and h.Position or cp + off, goalFor))
       table.insert(x.Men, f)
     end
+    IR.Group(x.Men)
     say("INFANTRY - a group of five" .. (at and " is going up to hold the point." or " is following your tanks."))
   end
   table.insert(units, x)
   pcall(unitStep, x)
+  pcall(syncUnits)
   return true
 end
 task.spawn(function()
@@ -1482,6 +1894,7 @@ task.spawn(function()
         if not ok then warn("[Events] unit: " .. tostring(err)) end
       end
     end
+    pcall(syncUnits)
   end
 end)
 -- (a new front: what was out stays behind)
@@ -1512,6 +1925,11 @@ local function tanksOutOf(q)
 end
 local function start(name, stack)
   if (active and not stack) or not E[name] then return false end
+  -- (weather: no enemy aircraft take off into grounded weather, now or within 120 s)
+  if BOMBING_RUN[name] then
+    local gw = airGrounded(120)
+    if gw then print("[Events] " .. name .. " grounded by the weather (" .. gw .. ")"); return false, gw end
+  end
   if not active then active = name; Kit.EventActive = name end
   runningEv[name] = (runningEv[name] or 0) + 1
   local g = eventGen
@@ -1558,7 +1976,8 @@ end
 local function roll(half)
   if not eligible() then return end
   local hits = {}
-  local hasAir = ZoneMap.Def and ENEMY_AIR[ZoneMap.Def.Enemy] ~= nil
+  -- (weather: grounded now or within 120 s - the air events don't roll, and their chance isn't handed on)
+  local hasAir = ZoneMap.Def and ENEMY_AIR[ZoneMap.Def.Enemy] ~= nil and not airGrounded(120)
   for name, c in CHANCE do
     -- (an enemy with no air force here never rolls an air event)
     if (not c.Full or half % 2 == 0) and math.random() < c.P and (hasAir or not AIR_EVENTS[name]) then table.insert(hits, name) end
@@ -1588,8 +2007,9 @@ ZoneMap.Changed:Connect(function()
   table.clear(runningEv)
   active = nil
   Kit.EventActive = nil
-  for _, id in { "art", "cas", "convoy", "inv", "adv", "carpet", "raid" } do ui("BannerEnd", id) end
+  for _, id in { "art", "cas", "convoy", "inv", "adv", "carpet", "raid", "wx" } do ui("BannerEnd", id) end
   ui("RouteEnd", "convoy"); ui("RouteEnd", "adv")
+  table.clear(turnedBack)
   for _, f in friendlies do Battle.Allies[f] = nil; if f.Model then f.Model:Destroy() end end
   table.clear(friendlies)
   pcall(clearUnits)
@@ -1603,6 +2023,70 @@ task.spawn(function()
     if half ~= last then last = half; roll(half) end
   end
 end)
+-- ================= weather announcer =================
+-- (owner, 10 Dec 2026; Weather Events Proposal 1.3) B = the boundary (12:00 / 00:00, or a scheduled override):
+-- B - 105 s the card + feed line with a 60 s countdown to the blend; B - 45 s the card without a clock while it
+-- blends; B + 75 s gone. Only a change of CLASS is announced (Clear -> Overcast is just the light changing).
+-- A change nobody could see coming (the admin pinned the weather) gets the card at once, without a countdown.
+-- (Pin: the WeatherOverride already announced through the instant path. A pin is announced once while it
+--  stands, however many steps see the change; a new WeatherOverride value, or a move to another front, clears it.)
+local wx = { Pending = nil, Last = nil, Done = nil, Pin = nil, PinWarned = nil }
+local function wxEnd() if wx.Pending then ui("BannerEnd", "wx") end; wx.Pending = nil end
+local function wxAnnounce(fid, fromS, toS, B, t)
+  local title, sub, col, feed = FL.BannerFor(fid, fromS, toS)
+  wx.Pending = { B = B, Title = title, Sub = sub, Col = col, Stage = 1, To = FL.ClassOf(toS) }
+  local left = B - 45 - t
+  if left > 1 then
+    ui("Banner", "wx", title, sub, col, math.ceil(left))
+  else
+    wx.Pending.Stage = 2
+    ui("Banner", "wx", title, sub, col)
+  end
+  say(feed)
+  print(string.format("[Events] %s / %s: weather %s -> %s (%s)", player.Name, tostring(fid), FL.ClassOf(fromS), FL.ClassOf(toS), title))
+end
+local function wxStep()
+  if workspace:GetAttribute("FidOff_Weather") or not ZoneMap.Def or ZoneMap.Def.Tutorial then wxEnd(); wx.Last = nil return end
+  local t = workspace:GetServerTimeNow()
+  local fid, row = WX.Front()
+  if not fid then return end
+  local cur = FL.Gameplay(fid, t, row)
+  local p = wx.Pending
+  -- (a change coming up replaces whatever card is up: a scheduled one can follow straight after an instant one)
+  local B, fc, tc, fs, ts = FL.NextChange(fid, t, row)
+  -- (the same boundary within a second counts as the same change: compared exactly, float wobble in B re-announced it)
+  local function same(x) return x ~= nil and math.abs(x - B) < 1 end
+  if B and fc ~= tc and t >= B - 105 and t < B + 30 and not same(wx.Done) and not (p and same(p.B)) then
+    wx.Done = B
+    wxAnnounce(fid, fs, ts, B, t)
+  elseif wx.Last and cur.Class ~= wx.Last and not (p and p.To == cur.Class) then
+    -- (pinned by the admin / a test: no warning was possible. Replaces any card still up.)
+    local pin = workspace:GetAttribute("WeatherOverride")
+    if pin == nil or wx.Pin ~= pin then
+      wx.Pin = pin
+      local A, Bs, mix = FL.StateAt(row, fid, t)
+      local dom = mix < 0.5 and A or Bs
+      wxAnnounce(fid, { Class = wx.Last }, dom, t + 45, t)
+    elseif not wx.PinWarned then
+      -- (the same pin seen changing again: say so once, so the cause shows in the Output, but no second card)
+      wx.PinWarned = true
+      warn(string.format("[Events] weather: %s already announced for pin %s (was %s) - not repeated", cur.Class, tostring(pin), tostring(wx.Last)))
+    end
+  elseif p then
+    if p.Stage == 1 and t >= p.B - 45 then p.Stage = 2; ui("Banner", "wx", p.Title, p.Sub, p.Col) end
+    if t >= p.B + 75 then wxEnd() end
+  end
+  wx.Last = cur.Class
+end
+task.spawn(function()
+  while Kit.Alive() do
+    task.wait(2)
+    local ok, err = pcall(wxStep)
+    if not ok then warn("[Events] weather: " .. tostring(err)) end
+  end
+end)
+ZoneMap.Changed:Connect(function() wx.Pending = nil; wx.Last = nil; wx.Done = nil; wx.Pin = nil; wx.PinWarned = nil end)
+Kit.Bind(workspace:GetAttributeChangedSignal("WeatherOverride"), function() wx.Pin = nil; wx.PinWarned = nil; task.defer(function() pcall(wxStep) end) end)
 -- admin panel
 -- (admin: a carpet raid of a chosen weight)
 function E.CarpetLight(g) return E.Carpet(g, "Light") end
@@ -1611,6 +2095,10 @@ function E.Start(name)
   -- (the admin panel: events stack - summon as many as you like, on top of whatever's running)
   if not E[name] then return false, "unknown event" end
   if ZoneMap.Cleared() then return false, "this front is already cleared" end
+  if BOMBING_RUN[name] then
+    local gw = airGrounded(120)
+    if gw then return false, "Enemy aircraft are grounded by the weather (" .. gw .. ")" end
+  end
   local before = runningEv[name] or 0
   start(name, true)
   task.wait(0.25)
@@ -1639,8 +2127,17 @@ if game:GetService("RunService"):IsStudio() then
     local n = Kit.Folder:GetAttribute("ForceEvent")
     if typeof(n) == "string" and n ~= "" then
       Kit.Folder:SetAttribute("ForceEvent", nil)
+      -- (a weather class: pins the weather for the whole server, like the admin panel)
+      if FL.Classes[string.upper(n)] then workspace:SetAttribute("WeatherOverride", string.upper(n)) return end
       start(n, true)
     end
   end)
 end
+-- (dig-in sappers, SessionKit.DigIn, 14 Dec 2026: friendly riflemen who never count toward a capture; and the enemy
+--  air's target pick, for its Studio test)
+function E.SpawnHelper(role, cf) local f = spawnFriend(role, cf); f.NoCapture = true; return f end
+function E.MoveMan(f, pos, run) fMove(f, pos, run) end
+E.SetPose = setPose
+E.Camp = camp
+function E.CasPick() return casTarget() end
 return E

@@ -24,7 +24,9 @@ rule.Size = UDim2.fromOffset(0, 2); rule.BorderSizePixel = 0; rule.BackgroundCol
 rule.BackgroundTransparency = 1; rule.Parent = holder
 local subtitle = label(holder, "", 76, 22, Enum.Font.GothamMedium, Color3.fromRGB(205, 198, 178))
 
-local function spaced(s: string) return (s:upper():gsub(".", "%0 "):sub(1, -2)) end
+-- (UTF-8-aware: string.upper left accented letters small, and spacing byte by byte split a two-byte letter)
+local TextCase = require(Squads:WaitForChild("TextCase"))
+local function spaced(s: string) return TextCase.spaced(s) end
 local showing = false
 local function show()
 	if showing then return end

@@ -4,6 +4,7 @@ local Kit = require(script.Parent.Kit)
 local ZoneMap = require(script.Parent.ZoneMap)
 local EnemyArmor = require(script.Parent.EnemyArmor)
 local Profiles = require(game.ServerStorage.Profiles)
+-- (the Vienna recon report is gone - owner, 5 Dec 2026: spotting shows the enemy instead, through cover)
 local function activate()
 	task.wait(1.5)
 	if not Kit.Alive() then return end
@@ -16,6 +17,6 @@ local function activate()
 	end
 	Profiles.Arrived(ZoneMap.Area, Kit.Player)
 end
-ZoneMap.Changed:Connect(function() task.spawn(activate) end)
-task.spawn(activate)
+-- (once per arrival: it used to run at load and again on AreaServer's start-up Changed - two deploys)
+ZoneMap.OnArrive(activate)
 return true

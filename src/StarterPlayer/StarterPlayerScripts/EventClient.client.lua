@@ -15,6 +15,11 @@ local pg = player:WaitForChild("PlayerGui")
 local Fx = game.ReplicatedStorage:WaitForChild("Combat"):WaitForChild("Fx")
 
 local gui = Instance.new("ScreenGui"); gui.Name = "Events"; gui.ResetOnSpawn = false; gui.IgnoreGuiInset = true; gui.DisplayOrder = 40; gui.Parent = pg
+-- (bug batch 1, 10 Dec 2026: the event cards, INCOMING labels and result flash sat on top of Legendary films. While
+--  a film or crate scene plays (player attribute InCutscene) the whole layer is off; the cards keep running - their
+--  clocks and BannerEnd still apply - and whatever is still up shows again when the film ends.)
+local function filmGate() gui.Enabled = player:GetAttribute("InCutscene") ~= true end
+player:GetAttributeChangedSignal("InCutscene"):Connect(filmGate); filmGate()
 local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.AnchorPoint = Vector2.new(0.5, 0)
 holder.Position = UDim2.new(0.5, 0, 0, 92); holder.Size = UDim2.fromOffset(520, 200); holder.AutomaticSize = Enum.AutomaticSize.Y; holder.Parent = gui
 local list = Instance.new("UIListLayout"); list.Padding = UDim.new(0, 6); list.HorizontalAlignment = Enum.HorizontalAlignment.Center; list.Parent = holder
@@ -23,6 +28,12 @@ task.spawn(function()
   while true do
     local g = pg:FindFirstChild("Garage"); local sm = pg:FindFirstChild("SquadMap"); local mp = sm and sm:FindFirstChild("MapPanel", true)
     holder.Visible = not ((g and (g:GetAttribute("Open") or g:GetAttribute("InFactory"))) or (mp and mp.Visible))
+    -- (while a support call-in is being aimed its instructions banner sits at the top (y 64-110): the cards
+    -- move down below it instead of covering it)
+    local st = pg:FindFirstChild("SupportTargeting"); local bn = st and st:FindFirstChildWhichIsA("TextLabel")
+    -- (both guis ignore the top-bar inset, so the banner's own offset is in the same space as the cards')
+    local y = (bn and bn.Visible) and (bn.Position.Y.Offset + bn.AbsoluteSize.Y + 8) or 92
+    if holder.Position.Y.Offset ~= y then holder.Position = UDim2.new(0.5, 0, 0, y) end
     task.wait(0.25)
   end
 end)
@@ -104,6 +115,7 @@ end
 
 -- ---------- artillery circles ----------
 local circles = {}
+local MERGE_X, MERGE_Y = 150, 34   -- (screen px: INCOMING labels closer than this share one label)
 local labelHost = Instance.new("Frame"); labelHost.BackgroundTransparency = 1; labelHost.Size = UDim2.fromScale(1, 1); labelHost.Parent = gui
 local function circle(pos, r, secs)
   local g = ground(pos)
@@ -147,6 +159,10 @@ RunService.RenderStepped:Connect(function()
   local now = os.clock()
   for _, b in banners do if b.Ends then b.Clock.Text = fmt(b.Ends - now) end end
   local cam = workspace.CurrentCamera
+  -- (round 5e: a barrage drops many circles close together and their INCOMING labels piled up into an
+  -- unreadable heap. Labels whose screen spots fall within MERGE_X x MERGE_Y of a label already shown are
+  -- folded into it: the soonest impact keeps its label and shows how many circles it stands for)
+  local shown = {}
   for i = #circles, 1, -1 do
     local c = circles[i]
     local left = c.Ends - now
@@ -155,10 +171,24 @@ RunService.RenderStepped:Connect(function()
     else
       c.Ring.Transparency = 0.35 + 0.35 * (0.5 + 0.5 * math.sin(now * (left < 2 and 18 or 8)))
       local v, on = cam:WorldToViewportPoint(c.Pos + Vector3.new(0, 3, 0))
-      c.Label.Visible = on
-      c.Label.Position = UDim2.fromOffset(v.X, v.Y)
-      c.Label.Text = string.format("INCOMING  %.0f", math.ceil(left))
+      c.Label.Visible = false
+      if on then table.insert(shown, { C = c, X = v.X, Y = v.Y, Left = left }) end
     end
+  end
+  table.sort(shown, function(a, b) return a.Left < b.Left end)
+  local heads = {}
+  for _, s in shown do
+    local into
+    for _, h in heads do
+      if math.abs(h.X - s.X) < MERGE_X and math.abs(h.Y - s.Y) < MERGE_Y then into = h break end
+    end
+    if into then into.N += 1 else s.N = 1; table.insert(heads, s) end
+  end
+  for _, h in heads do
+    local l = h.C.Label
+    l.Visible = true
+    l.Position = UDim2.fromOffset(h.X, h.Y)
+    l.Text = h.N > 1 and string.format("INCOMING x%d  %.0f", h.N, math.ceil(h.Left)) or string.format("INCOMING  %.0f", math.ceil(h.Left))
   end
   for _, f in routes do
     for _, c in f:GetChildren() do

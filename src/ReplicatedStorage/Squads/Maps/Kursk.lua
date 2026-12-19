@@ -129,9 +129,38 @@ Grid = {
 },
 Zones = {
 	{ id = "Camp", name = "Staging Camp", x = 3000.0, y = 4.10, z = 134.0, home = true },
-	{ id = "KolkhozFields", name = "Kolkhoz Fields", x = 3000.0, y = 4.10, z = 70.0, home = false, troops = 4 },
-	{ id = "OktyabrskyFarm", name = "Oktyabrsky Farm", x = 2942.0, y = 4.10, z = 38.0, home = false, troops = 3 },
-	{ id = "PselFord", name = "Psel Ford", x = 3058.0, y = 4.10, z = 38.0, home = false, troops = 2 },
+	{ id = "KolkhozFields", name = "Kolkhoz Fields", x = 3000.0, y = 4.10, z = 70.0, home = false, troops = 4,
+		-- AUTO's first-point hold spots in cover, world {x, z} (First Fight round 4, owner 6 Dec 2026): balka floor
+		-- behind Bank_East, then the pocket west of the flag. Round 5: re-spaced 15+ studs apart with clear lanes from the flag (tanks jammed at 10-12). (AreaBuilder / AreaExpand / AreaApproach re-bakes drop this.)
+		-- Round 5e (owner, 6 Dec 2026): {3022, 62} is the east counting spot - the balka floor (y -2, Sunken_Balka), 23 studs
+		-- from the flag and inside the zone, reached down the balka from the north-east without crossing the open flag.
+		-- Round 5f: its third number, 10, is the longest hull that can use it - the balka floor there is 8-9 studs wide
+		-- with ~33-degree banks, and a 12.8-stud SU-152 shuttled on the east bank lip (3033-3035, 57-65) unable to turn
+		-- down into it (SessionKit.AutoHold: longer hulls never claim it).
+		-- Tester fix (11 Dec 2026, Director): the three balka spots are gone - {3036, 70} and {3043, 84} sat on its east
+		-- wall (ground y 0.5 / -0.8, ~30 degrees) and {3022, 62} on its floor; AUTO tanks rocked at the 25.8-degree
+		-- pitch clamp for 10-40 s climbing out. The balka is now an anti-tank ditch the AI stays out of (RouteCost
+		-- Ditch_Balka_*, label TankNoGo). Replacement east spots on level ground are the owner's call (Open Work).
+		hold = { {2988, 67}, {2988, 82} },
+		-- the free mortar smoke call for the road crossing (First Fight round 5, owner 6 Dec 2026; SessionKit.MortarSmoke):
+		-- the road (z 32..44), the screen line on the enemy side (z 27, on the road banks), a light northerly (a game
+		-- choice, not a sourced wind), the mortars behind camp; Soviet 82 mm, 6 tubes x 2, white phosphorus: grows in
+		-- ~2 s, opaque ~20 s, fades ~10 s, rises fast (Historian, historian-r5-mortars.md). Re-bakes drop this too.
+		bound = { roadZ = {32, 44}, screenZ = 27, wind = {0.05, 0.3}, from = {3000, 215}, look = "WP",
+			tubes = 6, rounds = 2, grow = 2, opaque = 20, fade = 10, rise = 1, cloudR = 7.5 } },
+	{ id = "OktyabrskyFarm", name = "Oktyabrsky State Farm", x = 2942.0, y = 4.10, z = 38.0, home = false, troops = 3,
+		-- AUTO's hold after the road crossing (First Fight round 5b, owner 6 Dec 2026): 4 spots surveyed in Play, seen by 2-4 vs 6 on the flag, all see the flag, all inside CAP_R and the zone, lanes from the flag clear. (Re-bakes drop this.)
+		hold = { {2954, 62}, {2970, 38}, {2930, 26}, {2918, 38} } },
+	{ id = "PselFord", name = "Psel Ford", x = 3058.0, y = 4.10, z = 38.0, home = false, troops = 2,
+		-- AUTO's hold after the road crossing (First Fight round 5b, owner 6 Dec 2026): 4 spots surveyed in Play, seen by 1-4 enemy guns vs 5-7 on the flag, all see the flag, all inside CAP_R and the zone. (AreaBuilder / AreaExpand / AreaApproach re-bakes drop this.)
+		-- Set A (owner, 13 Dec 2026; Level Designer's raycast survey): the old spots sat on the T-34 wreck (3046, 62), in the
+		-- gap by the pole (3070, 54) and on the road by the Pz III (3046, 42)
+		-- Set A2 (Level Designer, 13 Dec): (3038, 45) faced the flag through the Pz III's start (3042, 41.9) -> (3032, 40);
+		-- (3086, 60) -> (3090, 60), clear of gap 1's corridor. backoff: where a tank with no spot waits (AutoHold.BackOff)
+		-- Tank pit (Builder, 14 Dec 2026: Earthworks.TankPit1, floor y 2.5, 10.5 long, ramp from the west): {x, z, max hull
+		-- length, face = {dx, dz}} - the hull faces east whatever the flag; turreted tanks only. Hull exposure 0.39 vs 6.0 on the flag.
+		-- (in down the ramp from its head 13.5 studs west, out in reverse: SquadServer pits(), 14 Dec)
+		hold = { {3032, 40}, {3077.65, 25.2, 10, face = {1, 0}}, {3090, 60}, {3098, 54} }, backoff = {3096, 72} },
 	{ id = "RailwayEmbankment", name = "Railway Embankment", x = 3000.0, y = 4.10, z = 8.0, home = false, troops = 3 },
 	{ id = "TrenchLine", name = "Trench Line", x = 2938.0, y = 4.10, z = -30.0, home = false, troops = 2 },
 	{ id = "Prokhorovka", name = "Prokhorovka", x = 3062.0, y = 4.10, z = -30.0, home = false, troops = 3 },
@@ -143,9 +172,9 @@ Zones = {
 	{ id = "Teploye", name = "Teploye", x = 2872.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "BelgorodRoad", name = "Belgorod Road", x = 3128.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "Hill2266", name = "Hill 226.6", x = 3000.0, y = 4.10, z = -168.0, home = false, troops = 4 },
-	{ id = "Prokhorovka", name = "Ponyri", x = 2794.0, y = 4.10, z = 36.0, home = false, troops = 3 },
-	{ id = "Hill2522", name = "Olkhovatka Heights", x = 3206.0, y = 4.10, z = 36.0, home = false, troops = 3 },
-	{ id = "OktyabrskyFarm", name = "Teterevino", x = 2794.0, y = 4.10, z = -128.0, home = false, troops = 4 },
+	{ id = "Ponyri", name = "Ponyri", x = 2794.0, y = 4.10, z = 36.0, home = false, troops = 3 },
+	{ id = "Samodurovka", name = "Samodurovka", x = 3206.0, y = 4.10, z = 36.0, home = false, troops = 3 },
+	{ id = "Teterevino", name = "Teterevino", x = 2794.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "PselRiver", name = "Psel River", x = 3206.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "PonyriEmbankment", name = "Ponyri Embankment", x = 2888.0, y = 4.10, z = -254.0, home = false, troops = 4 },
 	{ id = "SnovaBridge", name = "Snova Bridge", x = 3112.0, y = 4.10, z = -254.0, home = false, troops = 4 }

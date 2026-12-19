@@ -21,10 +21,20 @@ end
 -- that blocks sight lines through it - both ways - while it lasts. It billows up to full size over `Grow`
 -- seconds after it lands (`Delay` after the call: the grenade's flight), holds, then thins out over its
 -- last 6 seconds. Everything that decides who can see whom (tank crews, AT guns, infantry) asks SmokeBlocks.
+-- (round 5, MortarSmoke: optional `drift` - studs/s the cloud moves with the wind from the moment it lands, so the
+--  sphere that blocks stays under the drifting cloud you see - and `fade`, the seconds it thins over, default 6)
+-- (weather, owner 10 Dec 2026: the life is x the weather's Smoke - rain washes a screen out, wind tears it, still
+--  foggy air holds it; Weather Events Proposal 2.5. The cloud's c.Life is what to send the client, so what blocks is
+--  what you see. `raw` = the caller has already scaled it: MortarSmoke scales its whole plan)
 Battle.Smoke = {}
-function Battle.AddSmoke(p: Vector3, r: number, life: number, delay: number?, grow: number?)
+local WxOK, Wx
+function Battle.AddSmoke(p: Vector3, r: number, life: number, delay: number?, grow: number?, drift: Vector3?, fade: number?, raw: boolean?)
+	if not raw then
+		if WxOK == nil then WxOK, Wx = pcall(require, script.Parent.Weather) end
+		if WxOK then life *= Wx.Now().Smoke end
+	end
 	local t0 = os.clock() + (delay or 0)
-	local c = { P = p, R = r, T0 = t0, T1 = t0 + life, Grow = grow or 2.5 }
+	local c = { P = p, R = r, T0 = t0, T1 = t0 + life, Grow = grow or 2.5, V = drift, Fade = fade, Life = life }
 	table.insert(Battle.Smoke, c)
 	return c
 end
@@ -32,10 +42,18 @@ local function smokeR(c, now)
 	if now < c.T0 then return 0 end
 	local r = c.R * math.min(1, (now - c.T0) / c.Grow)
 	local left = c.T1 - now
-	if left < 6 then r *= math.max(0, left / 6) end
+	local fd = c.Fade or 6
+	if left < fd then r *= math.max(0, left / fd) end
 	return r
 end
 Battle.SmokeRadius = smokeR
+-- where a cloud's centre is now (a drifting one has moved downwind since it landed)
+local function smokeP(c, now)
+	local v = c.V
+	if v then return c.P + v * math.max(0, now - c.T0) end
+	return c.P
+end
+Battle.SmokeCentre = smokeP
 -- does a cloud stand between a and b? (the closest point of the sight line to the cloud's centre lies inside
 -- its dense core - the outer fringe of a cloud is thin enough to see a shape through)
 function Battle.SmokeBlocks(a: Vector3, b: Vector3): boolean
@@ -52,8 +70,9 @@ function Battle.SmokeBlocks(a: Vector3, b: Vector3): boolean
 		else
 			local r = smokeR(c, now) * 0.85
 			if r > 0.5 then
-				local t = L2 > 1e-6 and math.clamp((c.P - a):Dot(ab) / L2, 0, 1) or 0
-				if (a + ab * t - c.P).Magnitude < r then return true end
+				local cp = smokeP(c, now)
+				local t = L2 > 1e-6 and math.clamp((cp - a):Dot(ab) / L2, 0, 1) or 0
+				if (a + ab * t - cp).Magnitude < r then return true end
 			end
 			i += 1
 		end
@@ -121,6 +140,7 @@ end
 Battle.ArmorMult = { Front = 0.2, Side = 0.75, Rear = 1.1, Top = 1.25 }
 function Battle.DamageTank(u, hitPos: Vector3, dir: Vector3, base: number, source: string?)
 	if not u or u.Destroyed then return end
+	if u.InSafe then Battle.Fx("Spark", hitPos, -dir, 2) return end     -- base camp is a safe zone (as ShellHit)
 	if Kit.GodMode and u.Side == "Allied" then Battle.Fx("Spark", hitPos, -dir, 2) return end   -- admin god mode
 	local facing = Battle.HitFacing(u, dir)
 	local mult = Battle.ArmorMult[facing]
@@ -159,6 +179,11 @@ local Modules = require(game.ServerStorage.Combat.Modules)
 Battle.Modules = Modules
 local Crew = require(game.ServerStorage.Combat.Crew)
 Battle.Crew = Crew
+local Interior = require(game.ServerStorage.Combat.Interior)
+Battle.Interior = Interior
+-- a crewed armoured vehicle is killed by what happens inside it - its crew, its ammunition, a fire - not worn
+-- down: a penetration takes only this share of the round's damage off its structure (Health)
+Battle.STRUCTURE = 0.4
 -- ---------------- inside the tank: running gear, compartments, ammunition ----------------
 local GEAR_WORDS = { "track", "wheel", "link", "sprocket", "idler", "roller", "bogie", "tread", "suspension" }
 function Battle.IsRunningGear(u, part: BasePart): boolean
@@ -211,6 +236,47 @@ function Battle.Compartment(u, pos: Vector3, r)
 	-- the driver's and hull gunner's end
 	return { Name = "Front", Ammo = rearDrive and 0.35 or 0.2 }
 end
+-- a round that struck the running gear: does it carry on into the hull behind? Tracks are ~20 mm of manganese
+-- steel (25 mm on heavies), road wheels ~12 mm, both spaced well off the hull side, taken at the angle the round
+-- strikes them. HE (and HEAT) bursts on them. What's left of a solid round's penetration goes on, its filler (APHE)
+-- spent on the track. Returns { Part, Pos, Gun } for the hull hit, or nil.
+-- an HE (or hollow-charge) round, which bursts on whatever it strikes - not a solid shot from a gun that also has HE
+function Battle.IsHERound(gun)
+	if gun.HEShell or gun.Shell == "HE" or gun.HEAT then return true end
+	-- (a gun fired with no shell chosen whose round is plainly HE: a howitzer, its penetration a fraction of its bore)
+	return gun.Shell == nil and (gun.HE or 0) >= 1 and (gun.Pen or 0) < (gun.Cal or 0) * 0.5
+end
+function Battle.GearThrough(u, part: BasePart, pos: Vector3, dir: Vector3, gun)
+	-- (gun.HE is the GUN's blast rating, on every round it fires - only an HE shell is an HE shell)
+	if Battle.IsHERound(gun) then return nil end
+	local m = u.Model
+	if not m then return nil end
+	local n = part.Name:lower()
+	local heavy = (u.Spec and (u.Spec.Health or 0) >= 900) or false
+	local t = (n:find("wheel") or n:find("roller") or n:find("bogie") or n:find("idler")) and 12 or (heavy and 25 or 20)
+	local right = (CFrame.Angles(0, u.Yaw or 0, 0)).RightVector
+	local cos = math.max(0.25, math.abs(dir.Unit:Dot(right)))
+	local eff = t / cos
+	local left = (gun.Pen or 0) - eff
+	if left <= 5 then return nil end
+	-- the hull side behind: the first part of the vehicle along the round's path that isn't running gear
+	local hull = u._HullParts
+	if not hull or (u._HullPartsT or 0) < os.clock() - 30 then
+		hull = {}
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and p.Transparency < 1 and not Battle.IsRunningGear(u, p) and not p.Name:find("Hitbox") then table.insert(hull, p) end
+		end
+		u._HullParts, u._HullPartsT = hull, os.clock()
+	end
+	local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = hull
+	local h = workspace:Raycast(pos - dir.Unit * 0.05, dir.Unit * 6, rp)
+	if not h then return nil end
+	local g2 = table.clone(gun)
+	g2.Pen = left
+	-- (an APHE fuse is set off by the track plate: its charge bursts in the gap, so what reaches the hull is a solid slug)
+	if g2.Filler and g2.Filler > 0 and not g2.HEShell then g2.Filler = 0 end
+	return { Part = h.Instance, Pos = h.Position, Gun = g2 }
+end
 function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, dist: number, shooter)
 	if not u or u.Destroyed then return end
 	if u.InSafe then Battle.Fx("Spark", pos, -dir, 2) return end     -- base camp is a safe zone
@@ -218,18 +284,35 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 	if type(gun) == "string" then gun = Catalog.Guns[gun] end
 	if not gun then return end
 	dir = dir.Unit
+	-- where the hit came from (Seregelyes fix 2, owner 5 Dec 2026): on the player's tanks, every hit (bounces
+	-- included) makes the HUD (ThreatHUD) draw a red arc toward the shooter (driven tank only; no marker on the gun).
+	-- (The crew turning on that gun is TankCombat.Sense, from LastShooter below.)
+	if shooter and shooter.Side ~= u.Side then
+		local sp = shooter.Pos or (shooter.Root and shooter.Root.Position)
+		if u.Side == "Allied" and u.Model and sp then
+			local name = (shooter.Spec and shooter.Spec.Short) or shooter.Short
+			if not name and shooter.Model then name = shooter.Model:GetAttribute("ATName") end
+			local lob = shooter.LobHit and os.clock() - shooter.LobHit < 0.25
+			u.Model:SetAttribute("HitFromPos", sp)
+			u.Model:SetAttribute("HitFromName", name or "Enemy")
+			u.Model:SetAttribute("HitIndirect", lob and true or false)
+			u.Model:SetAttribute("HitFromT", workspace:GetServerTimeNow())
+		end
+	end
 	if shooter and shooter.PenBonus and (dist or 50) < 60 then gun = table.clone(gun); gun.Pen *= shooter.PenBonus end
 	if shooter and shooter.PenMul and shooter.PenMul ~= 1 then gun = table.clone(gun); gun.Pen *= shooter.PenMul end
 	if shooter and shooter.AmbushReady then
 		shooter.AmbushReady = false
 		gun = table.clone(gun); gun.Dmg *= 1 + (shooter.AmbushBonus or 0)
 	end
-	-- a round into the running gear (track, road wheels, sprocket, idler) is stopped by it: the track can be
-	-- broken, but the hull, the crew and the ammunition behind it are untouched
+	-- a round into the running gear (track, road wheels, sprocket, idler) hits it like spaced armour (as in War
+	-- Thunder): the track can be broken, HE bursts on it, and a solid round that still has the penetration to
+	-- spare goes on through into the hull side behind it, at that much less penetration (see gearThrough below)
 	if part and not (u.Spec and (u.Spec.Static or u.Spec.Soft)) and Battle.IsRunningGear(u, part) then
+		local thru = Battle.GearThrough(u, part, pos, dir, gun)
 		local above0 = pos + Vector3.new(0, 2.6, 0)
 		local big = (gun.Cal or 20) >= 20
-		local he = (gun.HE or 0) >= 1 or gun.HEShell
+		local he = Battle.IsHERound(gun)
 		Battle.Fx("NonPen", pos, -dir, gun.Cal, part)
 		if he then Battle.Fx("Explosion", pos, -dir, math.max(0.5, gun.HE or 0.5)) end
 		Battle.Noise(pos, 50)
@@ -243,11 +326,16 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 			end
 			Modules.Damage(u, "Track")
 			local wheels = Modules.Convertible and Modules.Convertible(u)
-			Battle.Text(above0, string.format("TRACK HIT · %s track broken%s", side == "L" and "left" or "right", wheels and " (running on wheels)" or ""), Color3.fromRGB(255, 200, 120))
-		else
+			if not thru then Battle.Text(above0, string.format("TRACK HIT · %s track broken%s", side == "L" and "left" or "right", wheels and " (running on wheels)" or ""), Color3.fromRGB(255, 200, 120)) end
+		elseif not thru then
 			Battle.Text(above0, "TRACK HIT · no damage", OUT_COL.NoPen)
 		end
-		return { Outcome = "NoPen", Damage = 0, Plate = "Track", PlateId = "Track", Face = "Side", Eff = 0, Angle = 0, Gear = true, TrackBroken = broke }
+		if not thru then
+			return { Outcome = "NoPen", Damage = 0, Plate = "Track", PlateId = "Track", Face = "Side", Eff = 0, Angle = 0, Gear = true, TrackBroken = broke }
+		end
+		-- through the track and into the hull side: carry on as a hit there
+		part, pos, gun = thru.Part, thru.Pos, thru.Gun
+		if broke then Battle.Text(above0 + Vector3.new(0, 0.8, 0), "TRACK HIT · track broken", Color3.fromRGB(255, 200, 120)) end
 	end
 	local r = Armor.Resolve(u, part, pos, dir, gun, dist or 50)
 	if workspace:GetAttribute("ArmorLog") then
@@ -256,6 +344,20 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 			u.Short or u.TankId or "?", tostring(gun.Name), who, dist or 0, r.Face or "", r.Plate or "", r.Thickness or 0,
 			math.floor((r.Angle or 0) + 0.5), tostring(r.Eff), tostring(r.PenValue), r.Outcome, r.Damage or 0, u.Health, part and part.Name or "nil"))
 	end
+	-- SHATTER: an uncapped shot (AP, APBC, APHE) that only just gets through a plate at an angle breaks up on it;
+	-- a tungsten core (APCR, APDS) breaks up on a steep slope. Capped rounds (APC, APCBC) hold together.
+	local crewed = u.Crew ~= nil and not (u.Spec and (u.Spec.Static or u.Spec.Soft))
+	if r.Outcome == "Pen" and r.PenValue and r.Eff and not gun.HEAT and not gun.HEShell then
+		local ratio = r.Eff / math.max(1, r.PenValue)
+		local ang = r.Angle or 0
+		local shatter = (gun.CanShatter and ratio > 0.82 and ang > 20 and math.random() < 0.35)
+			or ((gun.Family == "APCR" or gun.Family == "APDS") and ang > 45 and math.random() < 0.4)
+		if shatter then
+			r.Outcome = "NoPen"; r.Shatter = true
+			r.Damage = math.min(r.Damage or 0, (gun.Dmg or 40) * 0.08)
+		end
+	end
+	if crewed and r.Outcome == "Pen" and r.Damage then r.Damage *= Battle.STRUCTURE end
 	-- a shell striking the gun barrel itself bends or holes it, whatever the armour did
 	local onBarrel = part and (part.Name == "Barrel" or part.Name:find("Barrel") ~= nil or part.Name:find("Gun") ~= nil) and not part.Name:find("Machine")
 	if onBarrel and gun.Cal >= 20 and u.Health > 0 and math.random() < 0.55 * (u.SpallMul or 1) then
@@ -273,14 +375,18 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 	end
 	if r.Outcome == "NoPen" then
 		Battle.Fx("NonPen", pos, r.Normal, gun.Cal, part)
-		local msg = string.format("%sNO PENETRATION · %s %d mm", gun.Shell and (gun.Shell .. " · ") or "", r.Plate, r.Eff)
+		local lbl = gun.RoundLabel or gun.Shell
+		local msg = r.Shatter and string.format("%sSHATTERED on the %s (%d mm)", lbl and (lbl .. " · ") or "", r.Plate, r.Eff)
+			or string.format("%sNO PENETRATION · %s %d mm", lbl and (lbl .. " · ") or "", r.Plate, r.Eff)
 		if r.OpenTopBlast then msg = string.format("HE BURST INTO OPEN TOP  -%d", math.floor(r.Damage + 0.5))
 		elseif r.Damage >= 1 then msg ..= string.format("  (shock -%d)", math.floor(r.Damage + 0.5)) end
 		Battle.Text(above, msg, OUT_COL.NoPen)
 		if (gun.HE or 0) >= 1 then Battle.Fx("Explosion", pos, r.Normal, gun.HE) end
 	else
 		Battle.Fx("Pen", pos, r.Normal, gun.Cal, part)
-		Battle.Text(above, string.format("%s%s %s -%d", gun.Shell and (gun.Shell .. " · ") or "", r.Weak and "WEAK SPOT!" or "PENETRATED ·", r.Plate, math.floor(r.Damage + 0.5)), r.Weak and OUT_COL.Weak or OUT_COL.Pen)
+		local lbl = gun.RoundLabel or gun.Shell
+		Battle.Text(above, string.format("%s%s %s%s", lbl and (lbl .. " · ") or "", r.Weak and "WEAK SPOT!" or "PENETRATED ·", r.Plate,
+			crewed and "" or string.format(" -%d", math.floor(r.Damage + 0.5))), r.Weak and OUT_COL.Weak or OUT_COL.Pen)
 	end
 	Battle.Noise(pos, 60)
 	-- a dug-in assault gun holding its position shrugs some of it off
@@ -299,7 +405,66 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 	--   HEAT: the jet and its spall - one or two men and whatever module is in line.
 	--   HE that gets through a thin plate bursts inside like a big APHE.
 	local burst, burstG = false, 0
-	if r.Outcome == "Pen" and not (u.Spec and (u.Spec.Static or u.Spec.Soft)) then
+	if r.Outcome == "Pen" and crewed then
+		-- THE INTERIOR (Combat.Interior): the round and its fragments - spall cone, core, or the burst of its
+		-- charge after the fuse delay - traced through the crew's seats, the modules, the racks and fuel tanks
+		local now = os.clock()
+		local fill = gun.Filler or 0
+		if fill > 0 and not gun.HEShell and (r.Eff or 0) < 15 then
+			r.NoFuse = true
+			Battle.Text(above + Vector3.new(0, 1.1, 0), "OVERPENETRATION - fuse didn't start", Color3.fromRGB(220, 220, 200))
+		elseif fill > 0 then
+			burst, burstG = true, fill
+		end
+		r.Behind = burst and "Burst" or (gun.Family or gun.Shell or "AP")
+		local X = Interior.Resolve(u, pos, dir, gun, r)
+		r.XRay = X
+		local up = above + Vector3.new(0, 1.2, 0)
+		if burst then
+			local hc = CFrame.new(u.Pos) * CFrame.Angles(0, u.Yaw or 0, 0)
+			local inside = hc:PointToWorldSpace(Vector3.new(0, ((u.HullSize and u.HullSize.Y) or 3) * 0.55, 0))
+			pcall(Battle.Fx, "Explosion", inside, Vector3.yAxis, math.clamp(0.6 + burstG / 400, 0.6, 2.2))
+			-- (the charge tears at the structure too)
+			local extra = math.clamp(burstG / 14, 2, 30)
+			u.Health = math.max(0, u.Health - extra)
+			u.Model:SetAttribute("Health", math.floor(u.Health + 0.5))
+			Battle.Text(above + Vector3.new(0, 1.1, 0), string.format("%s BURST INSIDE", gun.RoundName or "SHELL"), Color3.fromRGB(255, 120, 60))
+		end
+		-- the modules the fragments reached (an engine hit can set it alight: petrol far more than diesel)
+		if #X.Modules > 0 and u.Health > 0 then
+			local names = {}
+			for _, k in X.Modules do
+				local wreck = k == "Engine" and Modules.Has(u, "Engine")
+				Modules.Damage(u, k)
+				table.insert(names, ((Modules.NAMES and Modules.NAMES[k]) or k) .. (wreck and " wrecked" or ""))
+				if k == "Engine" and math.random() < (u._Diesel and 0.08 or 0.22) then X.Fire = true end
+			end
+			Battle.Text(up, table.concat(names, ", ") .. " hit", Color3.fromRGB(255, 190, 110))
+		end
+		-- a low hit on the side can part the track on its way in
+		if (r.PlateId == "SideLow" or r.PlateId == "Lower") and u.Health > 0 and math.random() < 0.3 then
+			local l = (CFrame.new(u.Pos) * CFrame.Angles(0, u.Yaw or 0, 0)):PointToObjectSpace(pos)
+			local side = l.X < 0 and "L" or "R"
+			if not Modules.Has(u, "Track") then
+				u.Model:SetAttribute("TrackSide", side)
+				u.Model:SetAttribute("TrackEnd", l.Z < 0 and "F" or "R")
+			end
+			Modules.Damage(u, "Track")
+		end
+		-- fire: it burns until the crew puts it out, eating at the structure and threatening the men (TankCombat)
+		if X.Fire and u.Health > 0 then
+			u.BurnUntil = math.max(u.BurnUntil or 0, now + (u._Diesel and 7 or 11))
+			u.Model:SetAttribute("Burning", workspace:GetServerTimeNow() + (u.BurnUntil - now))
+			Battle.Text(up + Vector3.new(0, 1.1, 0), "FIRE!", Color3.fromRGB(255, 150, 70))
+		end
+		-- the crew the fragments reached
+		if #X.Crew > 0 and u.Health > 0 then
+			local _, lost = Crew.Hit(u, X.Crew, #X.Crew, up + Vector3.new(0, 2.2, 0), Battle)
+			if lost then u.Health = 0; u.Model:SetAttribute("Health", 0); u.DeathReason = u.DeathReason or "CREW KNOCKED OUT" end
+		end
+		-- the ammunition: set off by a fragment in the racks
+		if X.Ammo then u.AmmoRacked = true; u.Health = 0; u.Model:SetAttribute("Health", 0); u.LastHitDir = dir; u.DeathReason = "AMMO RACK DETONATED" end
+	elseif r.Outcome == "Pen" and not (u.Spec and (u.Spec.Static or u.Spec.Soft)) then
 		local sh = gun.Shell or (gun.HEAT and "HEAT") or "AP"
 		local fill = gun.Filler or 0
 		if (sh == "APHE" or sh == "HE") and fill > 0 then
@@ -325,8 +490,8 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 	-- where it went in, in the hull's own frame: which compartment is behind that spot
 	local Z = r.Outcome == "Pen" and Battle.Compartment(u, pos, r) or nil
 	r.Compartment = Z and Z.Name
-	-- crew / component hits on a penetration
-	if r.Outcome == "Pen" and u.Health > 0 then
+	-- crew / component hits on a penetration (vehicles without the crewed interior: towed guns, and any other)
+	if r.Outcome == "Pen" and u.Health > 0 and not crewed then
 		local now = os.clock()
 		-- spall liners: fewer internal hits; an APHE shell bursting inside: more (by how much explosive it carried)
 		local sp = (u.SpallMul or 1) * (gun.ModuleMul or 1) * (burst and math.clamp(1 + burstG / 120, 1.15, 2.2) or 1)
@@ -403,7 +568,7 @@ function Battle.ShellHit(u, part: BasePart?, pos: Vector3, dir: Vector3, gun, di
 	end
 	-- ammunition rack: a penetration into the fighting compartment or turret can set off the stowed rounds.
 	-- Big shells are likelier to do it, and a penetration that kills often does.
-	if r.Outcome == "Pen" and not (u.Spec and u.Spec.Soft) and r.PlateId ~= "Rear" then
+	if r.Outcome == "Pen" and not (u.Spec and u.Spec.Soft) and r.PlateId ~= "Rear" and not crewed then
 		local sp = u.SpallMul or 1
 		local big = math.clamp((gun.Cal or 50) / 75, 0.4, 1.6)
 		local racked = false
@@ -464,8 +629,29 @@ function Battle.CrewHit(u, pos: Vector3)
 end
 
 -- ---------------- infantry ----------------
-function Battle.DamageSoldier(s, dmg: number)
-	if workspace:GetAttribute("NestLog") then print("[DmgLog]", s and s.Model and s.Model:GetFullName(), "dead", s and s.Dead, "hp", s and s.Hum and s.Hum.Health, "-", dmg) end
+-- a man down in one of the player's foxholes (DigIn infantry cover, CraterUse slot .Foxhole; approved design,
+-- Slice 2b 14 Dec 2026): small arms and MG x0.25, HE splinters from a burst more than 3 studs off x0.5; a burst
+-- within 3 studs (a hit on the hole) and anything else (crushing, a heavy bomb's blast) in full.
+-- kind: "small" (bullets, MG, an aircraft's guns) or "blast" (with the burst's distance); nil = no cover
+-- Ducked (FoxholeAI: s.FoxDown, below the parapet; owner-approved 15 Dec 2026): flat small arms x0, splinters
+-- x0.3; an aircraft's guns (kind "air", from well above) stay x0.25; a burst within 3 studs still in full.
+Battle.FOX_SMALL, Battle.FOX_SPLINTER, Battle.FOX_DIRECT = 0.25, 0.5, 3
+Battle.FOX_DUCK_SMALL, Battle.FOX_DUCK_SPLINTER = 0, 0.3
+function Battle.CoverMul(s, kind, dist)
+	local sl = s and s.Sunk
+	if not (sl and sl.Foxhole and sl.By == s) then return 1 end
+	local down = s.FoxDown
+	if kind == "small" then return down and Battle.FOX_DUCK_SMALL or Battle.FOX_SMALL end
+	if kind == "air" then return Battle.FOX_SMALL end
+	if kind == "blast" and (dist or 0) > Battle.FOX_DIRECT then return down and Battle.FOX_DUCK_SPLINTER or Battle.FOX_SPLINTER end
+	return 1
+end
+function Battle.DamageSoldier(s, dmg: number, kind: string?, dist: number?)
+	-- (our men in the base camp are as safe as our tanks there: Events sets InSafe - Fix15, 15 Dec 2026)
+	if s and s.InSafe then return end
+	local mul = Battle.CoverMul(s, kind, dist)
+	dmg *= mul
+	if workspace:GetAttribute("NestLog") or (mul < 1 and workspace:GetAttribute("FoxLog")) then print("[DmgLog]", s and s.Model and s.Model:GetFullName(), "dead", s and s.Dead, "hp", s and s.Hum and s.Hum.Health, "-", dmg, kind, mul < 1 and ((s.FoxDown and "ducked " or "") .. "foxhole x" .. mul) or "") end
 	if s and not s.Dead and s.Hum then
 		s.Hum:TakeDamage(dmg)
 		-- wounded, not killed: he staggers from the hit (SoldierAnim plays it from HitT)
@@ -473,6 +659,34 @@ function Battle.DamageSoldier(s, dmg: number)
 	end
 end
 
+-- the invisible boxes that keep tanks off the map's wrecks (parts with attribute Collider: a wreck's Blocker /
+-- GunBlocker, the old barricade boxes under them). Driving still meets them; shells and sight lines look past
+-- them to the wreck's own shape (owner 11 Dec 2026: "the hit box to be accurate on the tank"). One list per
+-- map copy (a new arrival is a new copy); a salvaged wreck's destroyed boxes just drop out of the world.
+local colList, colFrom = {}, {}
+function Battle.Colliders()
+	local d, b, p = Kit.Map("Dressing"), Kit.Map("Barricades"), Kit.Map("Props")
+	if colFrom[1] == d and colFrom[2] == b and colFrom[3] == p then return colList end
+	colFrom = { d, b, p }
+	local out = {}
+	for _, f in colFrom do
+		for _, x in f:GetDescendants() do if x:IsA("BasePart") and x:GetAttribute("Collider") then table.insert(out, x) end end
+	end
+	colList = out
+	return out
+end
+
+-- a field wall (DigIn, log and earth) stops bullets, splinters, HE and HEAT and blocks sight, but a tank's
+-- kinetic round (AP, APHE, APCR) goes through it (approved design, Slice 2b 14 Dec 2026). DigIn keeps the
+-- standing sections here; a main-gun shot with such a round adds them to its ray's ignore list.
+Battle.APPass = Battle.APPass or {}      -- [section Model] = true
+function Battle.KineticParams(rp, gun, shell)
+	if not next(Battle.APPass) or not gun or gun.HEShell or shell == "HEAT" or shell == "HE" then return rp end
+	local list = rp.FilterDescendantsInstances
+	for x in Battle.APPass do if x.Parent then table.insert(list, x) end end
+	rp.FilterDescendantsInstances = list
+	return rp
+end
 -- params for shells/bullets: ignore zone markers, nav markers, glass (handled separately) and the shooter
 function Battle.ShotParams(ignore: { Instance })
 	local rp = Kit.RP()
@@ -488,13 +702,38 @@ function Battle.ShotParams(ignore: { Instance })
 		end
 	end
 	for _, x in ignore do table.insert(list, x) end
+	for _, x in Battle.Colliders() do table.insert(list, x) end
 	rp.FilterDescendantsInstances = list
 	return rp
 end
 
 -- high explosive: kills infantry nearby (behind-cover check), damages buildings, light damage to tanks
-function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: BasePart?, dir: Vector3?, power: number?)
+-- round (optional, 11 Dec 2026): what burst - { Cal = mm } for a shell, { Kg = kg } for a bomb (+ Fuze/AP/Mortar);
+-- the crater is sized from it (Squads.CraterShape) instead of from the blast power
+-- (Battle.BlastFns: fn(pos, radius, round, power) for every burst - SessionKit.DigIn's walls lose a section to HE of
+--  75 mm and up within 2 studs, Slice 2 14 Dec 2026)
+Battle.BlastFns = Battle.BlastFns or {}
+-- what a burst does to a man in the open, by his distance d from it (radius: the round's blast radius - 5.5
+-- studs for a 75 mm HE shell, TankCombat). Owner 16 Dec 2026, "blast falls off with distance": it was a flat
+-- 200 (dead) anywhere inside the radius and 60 out to 1.6 x radius, so one shell killed every man within
+-- 5.5 studs - both of a pair of sappers 4 studs apart. Now only a close burst kills: 200 inside 0.3 x radius,
+-- then falling off with the cube of the distance to 15 at the edge (1.6 x radius). Men have 100 health, so it
+-- kills out to about 0.6 x radius (3.3 studs for a 75) and wounds beyond. A heavy bomb (big) keeps its
+-- blast wave: 400 inside 0.65 x radius (in Explode), then 200 falling off with the square to 40 at the edge.
+-- The same for our men and the enemy's; foxhole cover (CoverMul) still applies on top.
+Battle.BLAST_CORE, Battle.BLAST_EDGE, Battle.BLAST_MIN = 0.3, 1.6, 15
+function Battle.BlastDamage(d: number, radius: number, big: boolean?)
+	local r = math.max(radius, 0.1)
+	if big then
+		local f = math.clamp((d - 0.65 * r) / ((Battle.BLAST_EDGE - 0.65) * r), 0, 1)
+		return 40 + 160 * (1 - f) ^ 2
+	end
+	local f = math.clamp((d - Battle.BLAST_CORE * r) / ((Battle.BLAST_EDGE - Battle.BLAST_CORE) * r), 0, 1)
+	return Battle.BLAST_MIN + (200 - Battle.BLAST_MIN) * (1 - f) ^ 3
+end
+function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: BasePart?, dir: Vector3?, power: number?, round)
 	Destruction = Destruction or require(script.Parent.Destruction)
+	for _, fn in Battle.BlastFns do local ok, err = pcall(fn, pos, radius, round, power); if not ok then warn("[Battle] blast hook: " .. tostring(err)) end end
 	Battle.Fx("Explosion", pos, normal, radius)
 	Battle.Noise(pos, 90)
 	local rp = Battle.ShotParams({})
@@ -505,6 +744,9 @@ function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: 
 	-- (an aircraft bomb is a different thing from a shell: its blast wave goes round corners, brings walls down on
 	--  the men behind them and fills trenches - power 4+ is a heavy bomb, Project Z's are 7)
 	local big = (power or 1) >= 4
+	-- (the behind-cover ray goes down into crater bowls and stops at their lips: a man in a shell hole is shielded
+	--  from a burst outside it, and not from one inside it or overhead - SessionKit.Ground, G4 11 Dec 2026)
+	local GroundSys = require(script.Parent.Ground)
 	for s in eachMan() do
 		if not s.Dead and s.Root then
 			local d = (s.Root.Position - pos).Magnitude
@@ -515,19 +757,25 @@ function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: 
 				-- is the blast blocked by a wall? (looked for from just above the burst, so the bomb's own crater
 				--  floor, or the roof it went off on, doesn't count as cover)
 				local from = pos + normal * 1.5
-				local to = s.Root.Position - from
-				local hit = workspace:Raycast(from, to, rp)
-				local blocked = hit and not hit.Instance:IsDescendantOf(s.Model) and (hit.Position - s.Root.Position).Magnitude > 1.5
+				-- (a man set down in a shell hole crouches in it: his body, not his standing chest, is what the blast must reach)
+				local body = s.Sunk and s.Root.Position - Vector3.new(0, 0.6, 0) or s.Root.Position
+				local to = body - from
+				local hit = GroundSys.Cast(from, to, rp)
+				-- (Ground.Cast gives a plain table, with Crater, only for a ray that met a crater's profile; otherwise a
+				--  RaycastResult, and reading a field it hasn't threw - 'Crater is not a valid member of RaycastResult' -
+				--  for a man in a hole whose cover ray stopped near him, which ended the whole burst there: nobody after him
+				--  in the loop, no gun crew, no building was hurt. Foxhole men, DigIn Slice 2b Play 14 Dec 2026)
+				local blocked = hit and not hit.Instance:IsDescendantOf(s.Model) and ((hit.Position - body).Magnitude > 1.5 or (s.Sunk and type(hit) == "table" and hit.Crater == true))
 				if big and d < radius * 0.65 then
 					Battle.DamageSoldier(s, 400)                        -- no cover inside a heavy bomb's blast
 				elseif not blocked or d < 1.2 then
-					if d < radius then Battle.DamageSoldier(s, 200) else Battle.DamageSoldier(s, big and 110 or 60) end
+					Battle.DamageSoldier(s, Battle.BlastDamage(d, radius, big), "blast", d)
 				elseif d < radius * 0.45 then
 					-- a shell bursting right on the cover he's behind: the cover is no use at that range
-					Battle.DamageSoldier(s, 150)
+					Battle.DamageSoldier(s, 150, "blast", d)
 				elseif big then
 					-- behind cover from a heavy bomb: buried, concussed or cut by what the wall became
-					if d < radius then Battle.DamageSoldier(s, math.random() < 0.6 and 200 or 70) else Battle.DamageSoldier(s, 35) end
+					if d < radius then Battle.DamageSoldier(s, math.random() < 0.6 and 200 or 70, "blast", d) else Battle.DamageSoldier(s, 35, "blast", d) end
 				end
 			elseif d < radius * 4 + 6 and Battle.OnNearMiss then
 				-- close enough to feel it: a man caught in the open throws himself flat
@@ -552,7 +800,7 @@ function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: 
 				if dmg >= 1 then
 					v.Health = math.max(0, v.Health - dmg)
 					if v.Model then v.Model:SetAttribute("Health", math.floor(v.Health + 0.5)) end
-					v.LastHit = os.clock()
+					v.LastHit = os.clock(); v.LastHitDir = v.Pos - pos   -- (the way the blast came: SquadServer's back-off needs it)
 					Battle.Text(v.Pos + Vector3.new(0, 3, 0), string.format("Blast  -%d", dmg), Color3.fromRGB(255, 200, 120))
 					if v.Health <= 0 and v.OnDestroyed then v.OnDestroyed(v, v.LastShooter) end
 				end
@@ -573,7 +821,7 @@ function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: 
 				if dmg >= 1 then
 					v.Health = math.max(0, v.Health - dmg)
 					v.Model:SetAttribute("Health", math.floor(v.Health + 0.5))
-					v.LastHit = now
+					v.LastHit = now; v.LastHitDir = v.Pos - pos
 					local at = v.Pos + Vector3.new(0, (v.HullSize and v.HullSize.Y or 2.5) + 1.2, 0)
 					if math.random() < f * 0.5 then
 						if v.Crew then
@@ -591,8 +839,8 @@ function Battle.Explode(pos: Vector3, normal: Vector3, radius: number, hitPart: 
 			end
 		end
 	end
-	if hitPart then Destruction.Hit(hitPart, pos, normal, dir or -normal, power or 1)
-	else pcall(Destruction.BigBlast, pos, normal, power or 1, dir) end
+	if hitPart then Destruction.Hit(hitPart, pos, normal, dir or -normal, power or 1, round)
+	else pcall(Destruction.BigBlast, pos, normal, power or 1, dir, round) end
 end
 
 -- the burnt-out hulls dressing the map (Dressing / Barricades "Wreck" models): solid to every driving tank,

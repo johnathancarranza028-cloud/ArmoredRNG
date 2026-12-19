@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	SU-100Y - Moscow, November 1941. The Germans are at the gates. Dusk over a snowbound factory yard on the edge of
 	the city: workers in padded coats, a red banner on the gate, searchlights fingering the clouds. The great steel
@@ -66,13 +67,17 @@ return function(S, X)
 	-- the road in front: churned snow, a tram line, tank traps (hedgehogs) pushed aside, lamp posts, people
 	S.P("Road", Vector3.new(400, 0.1, 18), CFrame.new(O + Vector3.new(0, 0.05, GZ - 24)), Color3.fromRGB(150, 146, 150), Enum.Material.Snow)
 	for _, sz in { -2, 2 } do S.P("Rut", Vector3.new(400, 0.12, 1.4), CFrame.new(O + Vector3.new(0, 0.07, GZ - 24 + sz)), Color3.fromRGB(110, 104, 106), Enum.Material.Mud) end
+	-- (the real Soviet "ezh" of rolled I-beams, snow on the flanges: Squads.Hedgehog. Two staggered rows each side,
+	--  dragged off the carriageway to let the column through. 11 Dec 2026: was three girders that didn't meet.)
+	local Hog = require(script.Parent:WaitForChild("Hedgehog"))
 	local function hedgehog(p)
-		for k = 0, 2 do
-			local r = CFrame.new(p + Vector3.new(0, 1.0, 0)) * CFrame.Angles(k == 0 and math.rad(55) or 0, k * math.rad(60), k == 1 and math.rad(55) or 0)
-			S.P("Girder", Vector3.new(0.35, 0.35, 3.2), r, Color3.fromRGB(56, 52, 50), Enum.Material.Metal)
-		end
+		Hog.Build(CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), "Soviet", S.folder, { Snow = true, Collide = false })
 	end
-	for _, x in { -40, -32, -24, 24, 30, 38 } do hedgehog(O + Vector3.new(x + rng:NextNumber(-2, 2), 0, GZ - 36 + rng:NextNumber(-2, 2))) end
+	for _, x in { -40, -32, -24, 24, 30, 38 } do
+		local jx, jz = rng:NextNumber(-2, 2), rng:NextNumber(-2, 2)
+		hedgehog(O + Vector3.new(x + jx * 0.4, 0, GZ - 36 + jz * 0.3))
+		hedgehog(O + Vector3.new(x + jx * 0.4 + 3.6, 0, GZ - 39.6 + jz * 0.3))
+	end
 	local BLK = { Cols = { Color3.fromRGB(176, 160, 130), Color3.fromRGB(150, 140, 130), Color3.fromRGB(196, 186, 160) }, FMin = 3, FMax = 5, Pitched = true, Snow = true, Holes = 0.3 }
 	K.street(O + Vector3.new(-140, 0, GZ - 52), O + Vector3.new(-26, 0, GZ - 52), Vector3.new(0, 0, 1), BLK)
 	K.street(O + Vector3.new(26, 0, GZ - 52), O + Vector3.new(140, 0, GZ - 52), Vector3.new(0, 0, 1), BLK)
@@ -100,17 +105,17 @@ return function(S, X)
 		local base = O + Vector3.new(rng:NextNumber(-160, 160), 0, GZ + rng:NextNumber(-260, 160))
 		local top = base + Vector3.new(rng:NextNumber(-40, 40), rng:NextNumber(150, 220), rng:NextNumber(-40, 40))
 		local col = rng:NextNumber() < 0.5 and Color3.fromRGB(255, 120, 90) or Color3.fromRGB(255, 220, 120)
-		task.spawn(function() for _ = 1, 5 do task.spawn(S.tracer, base, top + Vector3.new(rng:NextNumber(-8, 8), 0, rng:NextNumber(-8, 8)), col, 260, 0.35); task.wait(0.12) end end)
+		SCN.spawn(function() for _ = 1, 5 do SCN.spawn(S.tracer, base, top + Vector3.new(rng:NextNumber(-8, 8), 0, rng:NextNumber(-8, 8)), col, 260, 0.35); task.wait(0.12) end end)
 		if rng:NextNumber() < 0.6 then
 			local fp = top + Vector3.new(rng:NextNumber(-60, 60), rng:NextNumber(-20, 30), rng:NextNumber(-60, 60))
-			task.delay(0.6, function() S.flash(fp, 10, Color3.fromRGB(255, 200, 140), 0.1); S.smoke(fp, 6, 6, Color3.fromRGB(30, 28, 28), 2, 6, Vector3.yAxis, 180) end)
-			task.delay(1.4, function() S.sound(SND.Boom, (S.camCF * CFrame.new(0, 30, -60)).Position, 0.25, 1.3, false, 200) end)
+			SCN.delay(0.6, function() S.flash(fp, 10, Color3.fromRGB(255, 200, 140), 0.1); S.smoke(fp, 6, 6, Color3.fromRGB(30, 28, 28), 2, 6, Vector3.yAxis, 180) end)
+			SCN.delay(1.4, function() S.sound(SND.Boom, (S.camCF * CFrame.new(0, 30, -60)).Position, 0.25, 1.3, false, 200) end)
 		end
 		if rng:NextNumber() < 0.25 then
 			local bp = O + Vector3.new(rng:NextNumber(-260, 260), 0, GZ - rng:NextNumber(150, 420))
 			S.flash(bp + Vector3.new(0, 6, 0), 24, Color3.fromRGB(255, 170, 100), 0.2)
 			S.smoke(bp, 12, 10, Color3.fromRGB(70, 60, 58), 8, 9, Vector3.yAxis, 40)
-			task.delay(1.2, function() S.sound(SND.Tail, (S.camCF * CFrame.new(0, 0, -40)).Position, 0.45, 0.7, false, 200) end)
+			SCN.delay(1.2, function() S.sound(SND.Tail, (S.camCF * CFrame.new(0, 0, -40)).Position, 0.45, 0.7, false, 200) end)
 		end
 	end)
 	K.battlefield({ At = O + Vector3.new(0, 0, GZ - 30), R0 = 0, R1 = 120, Craters = 8, Debris = 26, Columns = 5, Dir = Vector3.new(0, 0, -1), Ash = false, Snow = true,
@@ -223,7 +228,7 @@ return function(S, X)
 	-- (the Kirov Works is in Leningrad, where it was built; in 1941 the one SU-100Y stood in the workshops of the
 	-- Kubinka armour proving ground west of Moscow, and was sent out from there to fight for the city)
 	K.card({ "KUBINKA, OUTSIDE MOSCOW", "November 1941 - the Germans are at the gates" }, 5)
-	task.spawn(function() S.camMove(a0, a1, 6.5, "linear") end)
+	SCN.spawn(function() S.camMove(a0, a1, 6.5, "linear") end)
 	S.wait(5.4)
 	local l = say("done")
 	S.wait(l * 0.7)
@@ -248,7 +253,7 @@ return function(S, X)
 	local c0 = CFrame.lookAt(O + Vector3.new(9, 1.4, GZ - 26), O + Vector3.new(0, 4.5, GZ))
 	local c1 = CFrame.lookAt(O + Vector3.new(6, 1.3, GZ - 21), O + Vector3.new(0, 4.2, GZ + 6))
 	S.camCF = c0
-	task.spawn(function() S.camMove(c0, c1, 8, "linear") end)
+	SCN.spawn(function() S.camMove(c0, c1, 8, "linear") end)
 	S.wait(0.6)
 	l = say("open")
 	S.wait(l * 0.7)
@@ -260,7 +265,7 @@ return function(S, X)
 			Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(230, 232, 240)),
 			Size = S.NS(0, 0.6, 1, 2.6), Transparency = S.NS(0, 0.78, 1, 1), Lifetime = NumberRange.new(1.2, 2.4), Speed = NumberRange.new(2, 5),
 			SpreadAngle = Vector2.new(60, 60), Acceleration = Vector3.new(1, -0.5, -1), LightInfluence = 1 })
-		e.Rate = 14; e.Enabled = true; task.delay(3.5, function() e.Enabled = false end)
+		e.Rate = 14; e.Enabled = true; SCN.delay(3.5, function() e.Enabled = false end)
 	end
 	S.wait(1.8)
 	-- the engine fires: a cough, a cloud of black exhaust, the roar filling the yard
@@ -306,14 +311,14 @@ return function(S, X)
 	drv.want = 0; drv.acc = 3
 	S.wait(1.0)
 	crane()
-	S.sound(SND.Gear, T.Base.Position, 0.5, 0.5, false, 50)
+	S.sound("rbxassetid://9116684830", T.Base.Position, 0.5, 0.5, false, 50) -- one metal clunk as it stops (not SND.Gear, which is now the turret motor)
 	S.wait(1.2)
 
 	-- 4. THE GUN COMES UP: under the barrel, looking up its length into the searchlights
 	l = say("load")
 	S.fov(40)
 	S.focus(8, 10)
-	local whine = S.sound(SND.Gear, T.Base.Position + Vector3.new(0, 3, 0), 0.45, 0.4, true, 40)
+	local whine = S.sound(SND.Gear, T.Base.Position + Vector3.new(0, 3, 0), 0, 0.4, true, 40) -- silent: the gun was elevated by hand
 	if R then
 		local p0 = R.Pitch
 		local pt = 0
@@ -346,7 +351,7 @@ return function(S, X)
 	S.shake = math.max(S.shake, 2.4)
 	local DUSK0 = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient, FogColor = Lighting.FogColor }
 	Lighting.Ambient = Color3.fromRGB(240, 200, 150); Lighting.OutdoorAmbient = Color3.fromRGB(255, 210, 160); Lighting.FogColor = Color3.fromRGB(220, 170, 120)
-	game:GetService("TweenService"):Create(Lighting, TweenInfo.new(2.2, Enum.EasingStyle.Quad), DUSK0):Play()
+	SCN.tween(Lighting, TweenInfo.new(2.2, Enum.EasingStyle.Quad), DUSK0)
 	for _, A in men do A.pose({ LS = A3(140, 0, 30), RS = A3(140, 0, -30), LE = A3(110, 0, 0), RE = A3(110, 0, 0), Waist = A3(20, 0, 0), Neck = A3(20, 0, 0) }) end
 	S.slow(0.22)
 	S.wait(0.32)
@@ -356,7 +361,7 @@ return function(S, X)
 	S.slow(1)
 	S.scoreTo(1.5, 1.2)
 	md = (d1 * Vector3.new(1, 0, 1)).Unit + Vector3.new(0, 0.09, 0)
-	task.spawn(function() S.tracer(m1, m1 + md * 600 + Vector3.new(0, 80, 0), Color3.fromRGB(255, 140, 80), 500, 0.6) end)
+	SCN.spawn(function() S.tracer(m1, m1 + md * 600 + Vector3.new(0, 80, 0), Color3.fromRGB(255, 140, 80), 500, 0.6) end)
 	S.wait(1.3)
 
 	-- 6. THE STREET: wide, the machine in the road under the banner, smoke rolling off it; far off over the
@@ -365,7 +370,7 @@ return function(S, X)
 	S.focus(60, 50)
 	local s0 = CFrame.lookAt(O + Vector3.new(24, 3, GZ - 44), T.Base.Position + Vector3.new(-6, 4, 10))
 	S.camCF = s0
-	task.spawn(function() S.camMove(s0, CFrame.lookAt(O + Vector3.new(20, 4, GZ - 50), T.Base.Position + Vector3.new(-6, 4.5, 10)), 6, "linear") end)
+	SCN.spawn(function() S.camMove(s0, CFrame.lookAt(O + Vector3.new(20, 4, GZ - 50), T.Base.Position + Vector3.new(-6, 4.5, 10)), 6, "linear") end)
 	for _, A in men do A.pose({ RS = A3(170, 0, -10), RE = A3(10, 0, 0), LS = A3(20, 0, 8), Neck = A3(-14, 0, 0) }) end
 	say("ura")
 	S.sound("rbxassetid://9114360476", O + Vector3.new(0, 2, GZ), 0.8, 1, false, 60)
@@ -373,7 +378,7 @@ return function(S, X)
 	S.wait(2.0)
 	local far = O + Vector3.new(30, 0, GZ - 900)
 	S.flash(far + Vector3.new(0, 30, 0), 70, Color3.fromRGB(255, 170, 100), 0.4)
-	task.delay(1.6, function() S.sound(SND.Boom, (S.camCF * CFrame.new(0, 10, -80)).Position, 0.6, 0.6, false, 300) end)
+	SCN.delay(1.6, function() S.sound(SND.Boom, (S.camCF * CFrame.new(0, 10, -80)).Position, 0.6, 0.6, false, 300) end)
 	S.wait(1.6)
 	l = say("again")
 	S.wait(l + 1.0)
@@ -383,7 +388,7 @@ return function(S, X)
 	S.sound(SND.Boom, m2, 1, 0.55, false, 900)
 	S.shockwave(Vector3.new(m2.X, O.Y, m2.Z) + d2 * 4, 30, Color3.fromRGB(230, 232, 240), 2.4)
 	Lighting.Ambient = Color3.fromRGB(240, 200, 150); Lighting.OutdoorAmbient = Color3.fromRGB(255, 210, 160)
-	game:GetService("TweenService"):Create(Lighting, TweenInfo.new(1.6, Enum.EasingStyle.Quad), DUSK0):Play()
+	SCN.tween(Lighting, TweenInfo.new(1.6, Enum.EasingStyle.Quad), DUSK0)
 	S.shake = math.max(S.shake, 1.2)
 	S.wait(1.4)
 
@@ -392,7 +397,7 @@ return function(S, X)
 	S.fov(48)
 	S.focus(80, 60)
 	local h0 = CFrame.lookAt(O + Vector3.new(-26, 16, GZ + 26), T.Base.Position + Vector3.new(0, 2, -20))
-	task.spawn(function() S.camMove(h0, CFrame.lookAt(O + Vector3.new(-36, 30, GZ + 44), T.Base.Position + Vector3.new(0, 2, -34)), 6, "out") end)
+	SCN.spawn(function() S.camMove(h0, CFrame.lookAt(O + Vector3.new(-36, 30, GZ + 44), T.Base.Position + Vector3.new(0, 2, -34)), 6, "out") end)
 	S.wait(1.0)
 	K.card({ "The SU-100Y went straight to the front at Moscow.", "It was the only one ever built." }, 4)
 	S.wait(4.4)

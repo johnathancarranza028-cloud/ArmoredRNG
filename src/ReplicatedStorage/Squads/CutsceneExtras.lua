@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneExtras - shared helpers for the late-2026 legendary films (Crocodile onward): camera moves on splines,
 	a tank following a smooth path, the light changing, ground mist, a shelled-ground salvo, crows, a fill light, an
@@ -46,7 +47,7 @@ return function(S, X, K)
 			S.camCF = CFrame.lookAt(E.spline(ev(ps), k), E.spline(ev(ts), k))
 		end
 	end
-	function E.cranef(...) local a = { ... }; task.spawn(function() E.crane(table.unpack(a)) end) end
+	function E.cranef(...) local a = { ... }; SCN.spawn(function() E.crane(table.unpack(a)) end) end
 	-- a camera riding with a tank: offsets in its own frame (returns stop)
 	function E.ride(T, camL, lookL)
 		S.camGen = (S.camGen or 0) + 1
@@ -58,7 +59,7 @@ return function(S, X, K)
 		return S.every(function() S.camCF = CFrame.lookAt(pos, (T.Base * CFrame.new(lookL or Vector3.new(0, 2, 0))).Position) end)
 	end
 	function E.rack(d0, d1, r0, r1, T)
-		task.spawn(function()
+		SCN.spawn(function()
 			local t = 0
 			while t < T do t += RunService.RenderStepped:Wait() * S.speed(); local k = E.smooth(math.min(1, t / T)); S.focus(d0 + (d1 - d0) * k, r0 + (r1 - r0) * k) end
 		end)
@@ -111,7 +112,7 @@ return function(S, X, K)
 	function E.fill(pos, bright, range, col, dur)
 		local p = S.P("Fill", Vector3.one * 0.2, CFrame.new(pos)); p.Transparency = 1
 		local l = Instance.new("PointLight"); l.Color = col or Color3.fromRGB(200, 208, 224); l.Range = range or 8; l.Brightness = bright or 2; l.Shadows = false; l.Parent = p
-		if dur then task.delay(dur, function() if p.Parent then p:Destroy() end end) end
+		if dur then SCN.delay(dur, function() if p.Parent then p:Destroy() end end) end
 		return l, p
 	end
 	-- ======================= air =======================
@@ -142,14 +143,14 @@ return function(S, X, K)
 		return em
 	end
 	-- ======================= fire and shells =======================
-	function E.gunFlash(p, dir, k)
+	-- an enemy gun firing (usually far off, at the hero): the battlefield's muzzle blast (S.gunBlast) at its calibre
+	-- (default 75 mm) and, given the enemy tank, its muzzle brake; the report rolls in a moment later
+	function E.gunFlash(p, dir, k, cal, tank)
 		k = k or 1
 		dir = dir or Vector3.new(0, 0.15, 1)
-		S.flash(p, 7 * k, Color3.fromRGB(255, 210, 150), 0.14)
-		S.fire(p, math.floor(12 * k), 1.8 * k, 26, 0.2, dir, 25)
-		S.smoke(p, math.floor(16 * k), 2.6 * k, Color3.fromRGB(176, 172, 166), 5, 5, dir + Vector3.new(0, 0.2, 0), 40)
+		S.gunBlast(p, dir, k, { Cal = cal or 75, Tank = tank, Dust = false, Shake = false, Smoke = 0.7 })
 		local d = (S.camCF.Position - p).Magnitude
-		task.delay(math.min(1.2, d / 340), function() S.sound(SND.Boom, p, 0.9, 0.85 + rng:NextNumber(-0.05, 0.05), false, 400) end)
+		SCN.delay(math.min(1.2, d / 340), function() S.sound(SND.Boom, p, 0.9, 0.85 + rng:NextNumber(-0.05, 0.05), false, 400) end)
 	end
 	function E.shell(p, k, dirt, mud)
 		k = k or 1

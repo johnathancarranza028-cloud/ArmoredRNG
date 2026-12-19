@@ -15,7 +15,11 @@ local SQ = game.ReplicatedStorage:WaitForChild("Squads")
 local S = require(SQ:WaitForChild("Support"))
 local Tracers = require(SQ:WaitForChild("Tracers"))
 local ZoneMap = require(SQ:WaitForChild("ZoneMap"))
+-- (weather, owner 10 Dec 2026: air calls are grounded in fog, sandstorms, storms and snowstorms - FrontLight)
+local FL = require(SQ:WaitForChild("FrontLight"))
 local Cmd = SQ:WaitForChild("SupportCmd")
+-- (dig-in defences, 14 Dec 2026: E changes the type while placing - only that since 16 Dec; site boards - the module beside this script)
+local DigIn = require(script:WaitForChild("DigInPlace"))
 local Fx = game.ReplicatedStorage:WaitForChild("Combat"):WaitForChild("Fx")
 local pg = player:WaitForChild("PlayerGui")
 
@@ -36,8 +40,13 @@ banner.Size = UDim2.fromOffset(620, 46); banner.BackgroundColor3 = Color3.fromRG
 banner.TextColor3 = Color3.fromRGB(240, 200, 90); banner.Font = Enum.Font.GothamBold; banner.TextSize = 16; banner.TextWrapped = true
 banner.Visible = false; banner.Parent = gui
 local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = banner
+-- (grows to fit its lines: three lines overflowed the 46 px on a phone - v2339 review; the strip below follows it)
+banner.AutomaticSize = Enum.AutomaticSize.Y
+do local bp = Instance.new("UIPadding"); bp.PaddingLeft = UDim.new(0, 10); bp.PaddingRight = UDim.new(0, 10); bp.PaddingTop = UDim.new(0, 4); bp.PaddingBottom = UDim.new(0, 4); bp.Parent = banner end
 
 local active, marker, markerParts = nil, nil, {}
+-- "Order": DEFEND for the support units already out (MenuClient.UnitCard) - free, sent as SupportCmd "Order"
+local activeMode = nil
 local markerChev      -- the chevrons crawling along the strike in the aiming marker
 local chevronStrip    -- (defined with the aircraft code below)
 local rotYaw = nil     -- the facing the player has turned the emplacement to (nil = face the enemy)
@@ -46,6 +55,13 @@ local OK_COL, BAD_COL = Color3.fromRGB(110, 230, 100), Color3.fromRGB(240, 80, 6
 local CHEV_PREVIEW = Color3.fromRGB(255, 205, 70)
 local SM = SQ:WaitForChild("SupportModels")
 local function faction() return (ZoneMap.Def and ZoneMap.Def.Player) or "US" end
+-- the banner's first words: what it is and its price (an order to the units out has none)
+local function title(def)
+	if activeMode == "Order" then
+		return string.format("DEFEND: YOUR %s (%d out - free)", (S.Describe(def, faction())):upper(), player:GetAttribute("U_" .. def.Id) or 0)
+	end
+	return string.format("%s (%d)", (S.Describe(def, faction())):upper(), def.Cost)
+end
 local function clearMarker()
 	if marker then marker:Destroy() end
 	if ghost then ghost:Destroy() end
@@ -67,8 +83,10 @@ end
 local function makeGhost(def)
 	local aaName = (def.Id == "AAGun" or def.Id == "AAHeavyGun") and S.AAEmplacementFor(def.Id == "AAHeavyGun" and "Heavy" or "Light", faction()) or nil
 	local src = (def.Id == "MGNest" and SM:FindFirstChild("MGNest")) or (aaName and (SM:FindFirstChild(aaName) or SM:FindFirstChild("AAGun"))) or SM:FindFirstChild("AT_" .. (S.ATGunFor[faction()] or "Pak38"))
+	if def.Id == "DigIn" then src = DigIn.GhostSource() end
 	if not src then return end
-	ghost = src:Clone(); ghost.Name = "PlacementGhost"
+	if ghost then ghost:Destroy() end
+	ghost = src:Clone(); ghost.Name = "PlacementGhost"; ghost:SetAttribute("Src", src.Name)
 	for _, d in ghost:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = true; d.CanCollide = false; d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
@@ -156,7 +174,12 @@ local function threatYaw(p)
 	return math.atan2(-v.X, -v.Z)
 end
 -- the emplacement's facing: the player's choice once they've turned it, else toward the enemy
-local function placeYaw(p) return rotYaw or threatYaw(p) end
+-- (a dug pit turns in quarters, square to its ground; a net on a finished pit takes the pit's facing - DigInPlace)
+local function placeYaw(p)
+	local y = rotYaw or threatYaw(p)
+	if active and active.Id == "DigIn" then y = DigIn.SnapYaw(p, y) end
+	return y
+end
 local function roomFor(def, p, yaw)
 	local size = def.Id == "MGNest" and Vector3.new(5, 1.6, 5) or def.Id == "AAGun" and Vector3.new(5.5, 1.8, 7) or def.Id == "AAHeavyGun" and Vector3.new(7, 1.8, 9) or Vector3.new(3.4, 1.8, 5.6)
 	local op = OverlapParams.new(); op.FilterType = Enum.RaycastFilterType.Exclude
@@ -166,6 +189,7 @@ local function roomFor(def, p, yaw)
 	return true
 end
 local function zoneOK(def, p, hit)
+	if def.Id == "DigIn" then return DigIn.Check(p, hit, placeYaw(p)) end
 	local z = ZoneMap.ZoneAt(p)
 	if z <= 0 then return false, "off the map" end
 	if def.Kind == "Place" then
@@ -176,7 +200,7 @@ local function zoneOK(def, p, hit)
 		if (player:GetAttribute("N_" .. def.Id) or 0) >= mx then return false, "you have " .. mx .. " out already" end
 		if not roomFor(def, p, placeYaw(p)) then return false, "no room here" end
 	end
-	if (player:GetAttribute("Manpower") or 0) < def.Cost then return false, "not enough Manpower" end
+	if activeMode ~= "Order" and (player:GetAttribute("Manpower") or 0) < def.Cost then return false, "not enough Manpower" end
 	return true, (ZoneMap.Data.Zones[z].name or "")
 end
 -- turning an emplacement while placing it: mouse wheel or R (PC), shoulder buttons (controller), arrows (phone)
@@ -194,17 +218,23 @@ local function barBtn(txt, x, w, col)
 	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
 	return b
 end
-local turnL = barBtn("⟲ TURN", 0, 96, Color3.fromRGB(46, 62, 76))
+-- (plain < > : the turn arrows were drawn as empty boxes in GothamBold, v2339 review)
+local turnL = barBtn("< TURN", 0, 96, Color3.fromRGB(46, 62, 76))
 local confirmBtn = barBtn("CONFIRM", 104, 140, Color3.fromRGB(52, 120, 64))
-local turnR = barBtn("TURN ⟳", 252, 96, Color3.fromRGB(46, 62, 76))
+local turnR = barBtn("TURN >", 252, 96, Color3.fromRGB(46, 62, 76))
 local cancelBtn = barBtn("CANCEL", 356, 96, Color3.fromRGB(120, 52, 44))
 -- (on a narrow phone the strip shrinks to fit)
 local rotScale = Instance.new("UIScale"); rotScale.Parent = rotBar
 local function fitRot()
 	local vp = workspace.CurrentCamera.ViewportSize
-	rotScale.Scale = math.min(1, (vp.X - 40) / 452)
+	rotScale.Scale = math.min(1, (vp.X - 40) / math.max(1, rotBar.Size.X.Offset))
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitRot); fitRot()
+rotBar:GetPropertyChangedSignal("Size"):Connect(fitRot)
+-- (the strip sits just under the banner, however many lines it has)
+banner:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	rotBar.Position = UDim2.new(0.5, 0, 0, math.max(116, 64 + banner.AbsoluteSize.Y + 6))
+end)
 local rotStep
 turnL.Activated:Connect(function() if active and rotStep then rotStep(math.rad(15)) end end)
 turnR.Activated:Connect(function() if active and rotStep then rotStep(-math.rad(15)) end end)
@@ -236,9 +266,19 @@ local function stop()
 	player:SetAttribute("Targeting", false)
 	player:SetAttribute("TargetingEnded", os.clock())
 end
-local function start(id)
+local function start(id, mode)
 	local def = S.ById[id]
 	if not def then return end
+	activeMode = (def.Kind == "Unit" and mode == "Order") and "Order" or nil
+	-- grounded by the weather (the menu greys these out; this catches a call that was open when the weather closed in)
+	local gw = FL.GroundedCall(id, player:GetAttribute("Area"), player:GetAttribute("Campaign"))
+	if gw then
+		if active then stop() end
+		banner.Text = def.Name:upper() .. " - GROUNDED · " .. gw .. ": no aircraft can fly in this weather"
+		banner.Visible = true
+		task.delay(2.5, function() if not active then banner.Visible = false end end)
+		return
+	end
 	-- an order with nothing to aim (the mobile AA rolls out from camp by itself): straight to the server
 	if def.Kind == "Call" then Cmd:FireServer("Use", def.Id) return end
 	active = def
@@ -288,6 +328,8 @@ local function start(id)
 	player:SetAttribute("Targeting", true)
 end
 startEv.Event:Connect(start)
+DigIn.Init({ Active = function() return active end, Start = start, RayParams = rayParams, RotBar = rotBar,
+	Remake = function() if active and active.Id == "DigIn" then makeMarker(active) end end })
 -- dragging with the right button held: left / right turns it (about 1 degree for every 2.5 pixels)
 UIS.InputChanged:Connect(function(input)
 	if not (active and dragging) or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
@@ -306,25 +348,34 @@ RunService.RenderStepped:Connect(function()
 		if live and flat(live - pinLive).Magnitude > 6 then pin, pinHit, pinLive = nil, nil, nil end
 	end
 	local p, hitNow = aimPoint()
-	local verb = def.Kind == "Place" and "place" or "call in"
+	local verb = activeMode == "Order" and "send them" or def.Kind == "Place" and "place" or "call in"
+	local callTxt = activeMode == "Order" and "SEND THEM" or def.Kind == "Place" and "PLACE" or "CALL IN"
 	if not p then
 		for _, q in markerParts do q.Transparency = 1 end
 		if markerChev then markerChev:Step(os.clock(), 0) end
 		if ghost then ghost:PivotTo(CFrame.new(0, -500, 0)) end
 		if Input.Mode() == "Touch" and not Input.Gamepad() then
-			banner.Text = string.format("%s (%d)\ntap the ground where you want it", (S.Describe(def, faction())):upper(), def.Cost)
+			banner.Text = title(def) .. "\ntap the ground where you want it"
 			confirmBtn.BackgroundColor3 = Color3.fromRGB(60, 64, 60); confirmBtn.TextColor3 = Color3.fromRGB(150, 150, 144)
-			confirmBtn.Text = def.Kind == "Place" and "PLACE" or "CALL IN"
+			confirmBtn.Text = callTxt
+			if def.Id == "DigIn" then banner.Text ..= DigIn.Hint() end
 			return
 		end
-		banner.Text = string.format("%s (%d)  ·  point at the ground  ·  %s to cancel", (S.Describe(def, faction())):upper(), def.Cost, Input.Gamepad() and ("(" .. Input.Pad("B") .. ")") or "right-click / Esc")
+		banner.Text = string.format("%s  ·  point at the ground  ·  %s to cancel", title(def), Input.Gamepad() and ("(" .. Input.Pad("B") .. ")") or "right-click / Esc")
+		if def.Id == "DigIn" then banner.Text ..= DigIn.Hint() end
 		return
 	end
 	local ok, why = zoneOK(def, p, hitNow)
 	local col = ok and OK_COL or BAD_COL
 	local up = Vector3.new(0, 0.12, 0)
 	if ghost then
-		ghost:PivotTo(CFrame.new(p) * CFrame.Angles(0, placeYaw(p), 0))
+		local gcf = def.Id == "DigIn" and DigIn.Pivot(p, placeYaw(p)) or CFrame.new(p) * CFrame.Angles(0, placeYaw(p), 0)
+		-- (a dig-in's look can change with the spot: a net over a finished dug pit is the low net)
+		if def.Id == "DigIn" then
+			local want = DigIn.GhostSource()
+			if want and ghost:GetAttribute("Src") ~= want.Name then makeGhost(def) end
+		end
+		ghost:PivotTo(gcf)
 		ghostHL.OutlineColor = col; ghostHL.FillColor = col
 	elseif S.IsLine(def) then
 		local y = rotYaw or strafeYaw(p)
@@ -345,17 +396,17 @@ RunService.RenderStepped:Connect(function()
 	local where = ok and (why ~= "" and ("  ·  " .. why) or "") or ("  ·  " .. why)
 	banner.TextColor3 = ok and Color3.fromRGB(240, 200, 90) or Color3.fromRGB(255, 130, 110)
 	if Input.Gamepad() then
-		banner.Text = string.format("%s (%d)%s\n(%s) to %s at the crosshair  ·  (%s) to cancel", (S.Describe(def, faction())):upper(), def.Cost, where, Input.Pad("A"), verb, Input.Pad("B"))
+		banner.Text = string.format("%s%s\n(%s) to %s at the crosshair  ·  (%s) to cancel", title(def), where, Input.Pad("A"), verb, Input.Pad("B"))
 	elseif Input.Mode() == "Touch" then
-		banner.Text = string.format("%s (%d)%s\n%s", (S.Describe(def, faction())):upper(), def.Cost, where,
+		banner.Text = string.format("%s%s\n%s", title(def), where,
 			pin and ("turn it if you like, then CONFIRM") or ("tap the ground where you want it"))
 		confirmBtn.AutoButtonColor = pin ~= nil and ok
 		confirmBtn.BackgroundColor3 = (pin and ok) and Color3.fromRGB(52, 120, 64) or Color3.fromRGB(60, 64, 60)
 		confirmBtn.TextColor3 = (pin and ok) and Color3.fromRGB(240, 232, 210) or Color3.fromRGB(150, 150, 144)
-		confirmBtn.Text = def.Kind == "Place" and "PLACE" or "CALL IN"
+		confirmBtn.Text = callTxt
 	else
 		local how = "left-click to " .. verb .. "  ·  Esc to cancel"
-		banner.Text = string.format("%s (%d)%s\n%s", (S.Describe(def, faction())):upper(), def.Cost, where, how)
+		banner.Text = string.format("%s%s\n%s", title(def), where, how)
 	end
 	if turnable(def) then
 		if Input.Mode() ~= "Touch" then
@@ -363,6 +414,7 @@ RunService.RenderStepped:Connect(function()
 			banner.Text ..= "  ·  " .. th
 		end
 	end
+	if def.Id == "DigIn" then banner.Text ..= DigIn.Hint() end
 end)
 -- the order: strikes come in from your side (dir = you -> the spot); emplacements carry the facing you chose
 sendUse = function(def, p)
@@ -374,7 +426,8 @@ sendUse = function(def, p)
 	else
 		d = flat(p - charPos()); d = d.Magnitude > 0.5 and d.Unit or Vector3.new(0, 0, -1)
 	end
-	Cmd:FireServer("Use", def.Id, p, d)
+	if activeMode == "Order" then Cmd:FireServer("Order", def.Id, p) return end
+	Cmd:FireServer("Use", def.Id, p, d, def.Id == "DigIn" and DigIn.Type().Id or nil)
 end
 -- phones: drag a finger to aim (the marker follows), tap the ground to place / call it in, tap the banner to cancel
 UIS.TouchMoved:Connect(function(t) lastTap = Vector2.new(t.Position.X, t.Position.Y) end)
@@ -473,6 +526,13 @@ local PLANE_ENGINE = {
 	Me410 = { Low = { "rbxassetid://8907185231", 0.9, 1.9 }, Top = 1.02, Twin = 0.03 },
 	Ki45  = { Low = { "rbxassetid://7048400833", 1.0, 1.8 }, Top = 1.06, Twin = 0.03 },
 	Ki102 = { Low = { "rbxassetid://7048400833", 0.97, 1.9 }, Top = 1.04, Twin = 0.03 },
+	-- (Dec 2026) the MiG-3's AM-35A and the Pe-3's M-105s (V-12s); the Beaufighter's Hercules, the Potez's
+	-- Gnome-Rhone 14M and the Ki-44's Ha-109 (radials)
+	MiG3  = { Low = { "rbxassetid://9061990302", 0.95, 1.8 }, Top = 1.08 },
+	Pe3   = { Low = { "rbxassetid://9061990302", 0.92, 1.9 }, Top = 1.04, Twin = 0.03 },
+	Beaufighter = { Low = { "rbxassetid://7048400833", 0.9, 2.0 }, Top = 0.98, Twin = 0.03 },
+	Potez63 = { Low = { "rbxassetid://7048400833", 1.04, 1.7 }, Top = 1.1, Twin = 0.03 },
+	Ki44  = { Low = { "rbxassetid://7048400833", 1.0, 1.8 }, Top = 1.06 },
 	-- the H8K "Emily": four Kasei radials
 	H8K   = { Low = { "rbxassetid://7048400833", 0.84, 2.0 }, Top = 0.82, Twin = 0.03 },
 }
@@ -502,6 +562,7 @@ local ENGINE_FAMILY = {
 	Fw190D = "Inline", D520 = "Inline", IL2 = "Inline", Ju87 = "Inline", Fi156 = "Inline",
 	SpitfireVb = "Inline", Typhoon = "Inline", TempestV = "Inline", HurricaneII = "Inline", Mosquito = "Inline",
 	Bf110 = "Inline", Me410 = "Inline", Ki45 = "Radial", Ki102 = "Radial",
+	MiG3 = "Inline", Pe3 = "Inline", Beaufighter = "Radial", Potez63 = "Radial", Ki44 = "Radial",
 }
 -- flybys: a real recording of a plane going past, started so its loudest moment lands on the closest pass
 -- { id, seconds into the clip of the peak, volume }
@@ -1382,7 +1443,7 @@ end
 -- a rocket off the launcher rails (BM-13 Katyusha, Nebelwerfer, Calliope): a fin-stabilised rocket on a flatter
 -- arc, its motor burning hot out of the tail for the first part of the flight and leaving a thick smoke trail,
 -- then coasting the rest of the way. Same flight time and impact point as the server's.
-function H.Rocket(from, to, T, cal, src)
+function H.Rocket(from, to, T, cal, src, launch)
 	local d = flat(to - from).Magnitude
 	local top = math.max(from.Y, to.Y) + math.max(8, d * 0.2)
 	local a1, a2 = math.sqrt(math.max(top - from.Y, 0.01)), math.sqrt(math.max(top - to.Y, 0.01))
@@ -1391,6 +1452,17 @@ function H.Rocket(from, to, T, cal, src)
 		local xz = Vector3.new(from.X, 0, from.Z):Lerp(Vector3.new(to.X, 0, to.Z), s)
 		local y = top - (top - (s < tA and from.Y or to.Y)) * ((s - tA) / (s < tA and tA or (1 - tA))) ^ 2
 		return Vector3.new(xz.X, y, xz.Z)
+	end
+	-- (a rack that is laid like a gun - the Calliope's - sends the rocket off along its tubes: the path leaves `from`
+	--  along `launch` and comes down on the same point at the same time; 17 Dec 2026)
+	if typeof(launch) == "Vector3" and launch.Magnitude > 0.1 and d > 1 then
+		local u = launch.Unit
+		local hz = Vector3.new(u.X, 0, u.Z).Magnitude
+		local cp = from + u * (d * 0.5 / math.max(hz, 0.25))
+		at = function(s)
+			local r = 1 - s
+			return from * (r * r) + cp * (2 * r * s) + to * (s * s)
+		end
 	end
 	local k = math.clamp((cal or 132) / 132, 0.6, 1.5)
 	-- (the launcher's own rocket - the one that just left the rail / tube: its length sets the flying one's size)
@@ -1649,7 +1721,14 @@ function H.PlaneDamage(id, c, what)
 	local m = planeById(id)
 	if not m or m:GetAttribute("Downed") then return end
 	local v = flightVel[m] or m:GetPivot().LookVector * 90
-	if c == "Engine" then
+	if c == "Engine" and what == "Coolant" then
+		-- the radiator holed: glycol streams back as a thin white vapour (not smoke - that comes when it overheats)
+		local a = compAttach(m, c, "EngineSmoke")
+		if not a:FindFirstChild("Coolant") then
+			local e = emitter(a, TEX_SMOKE, Color3.fromRGB(245, 246, 248), { 0.35, 2.6 }, 1.4, 70, 1); e.Name = "Coolant"
+			e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
+		end
+	elseif c == "Engine" then
 		local a = compAttach(m, c, "EngineSmoke")
 		local e = a:FindFirstChild("Smoke") or emitter(a, TEX_SMOKE, Color3.fromRGB(90, 88, 84), { 0.8, 5 }, 2.4, 25, 2)
 		e.Name = "Smoke"

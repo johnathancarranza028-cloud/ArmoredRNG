@@ -1,13 +1,14 @@
 -- Blockouts — playable first passes of the later areas, generated with AreaBuilder from a shared road/zone
 -- skeleton and a theme "fill". Each is meant to be detailed by hand later, like Leningrad was.
 local BO = {}
+local Hedgehog = require(game.ReplicatedStorage.Squads.Hedgehog)   -- (which fronts may have hedgehogs: Hedgehog.ALLOWED)
 local SLOTS = { { 0, 70 }, { -58, 38 }, { 58, 38 }, { 0, 8 }, { -62, -30 }, { 62, -30 }, { -30, -68 }, { 30, -68 }, { 0, -96 } }
 BO.NAMES = {
 	Paris      = { "Porte de la Chapelle", "Gare du Nord", "Montmartre", "Place de l'Opéra", "Les Halles", "Place de la Concorde", "Pont Neuf", "Champs-Élysées", "Hôtel de Ville" },
 	Moscow     = { "Volokolamsk Road", "Kolkhoz", "Birch Wood", "Railway Halt", "Anti-Tank Ditch", "Khimki Bridge", "Village Church", "Tank Traps", "Moscow Canal" },
 	Stalingrad = { "Volga Landing", "Grain Elevator", "Railway Station No. 1", "Pavlov's House", "Red October Works", "Tractor Factory", "Barrikady Works", "Univermag", "Mamayev Kurgan" },
 	Tunisia    = { "Sidi Bou Zid", "Wadi Crossing", "Oasis", "Kasserine Road", "Djebel Ridge", "Thala Road", "Fondouk Pass", "Supply Dump", "Kasserine Pass" },
-	Kursk      = { "Kolkhoz Fields", "Oktyabrsky Farm", "Psel Ford", "Railway Embankment", "Trench Line", "Prokhorovka", "Hill 252.2", "Anti-Tank Line", "Command Post" },
+	Kursk      = { "Kolkhoz Fields", "Oktyabrsky State Farm", "Psel Ford", "Railway Embankment", "Trench Line", "Prokhorovka", "Hill 252.2", "Anti-Tank Line", "Command Post" },
 	DDay       = { "Dog Green", "Vierville Draw", "Les Moulins Draw", "Easy Red", "WN 70", "WN 62", "Bluff Road", "Colleville Church", "Saint-Laurent" },
 	Normandy   = { "Saint-Lô Road", "Hedgerow Lane", "Orchard", "Crossroads", "Farmstead", "Château", "Railway Bridge", "Church Square", "Saint-Lô" },
 	Bastogne   = { "Marvie Road", "Rail Yard", "Seminary", "Main Square", "Neffe Road", "Barracks", "Mardasson Hill", "Foy Road", "Noville Road" },
@@ -25,7 +26,7 @@ BO.NAMES = {
 	JTokyo     = { "Ueno", "Kanda", "Akihabara", "Ginza", "Imperial Palace Moat", "Nihonbashi", "Hibiya", "Marunouchi", "Tokyo Station" },
 	JKyushu    = { "Miyazaki Road", "Hitotsuse River", "Sadowara", "Rice Terraces", "Shrine Hill", "Kura Village", "Pine Grove", "Nippo Railway", "Hyuga Beach" },
 	JSaipan    = { "Hill 500 Road", "Lake Susupe", "Cane Fields", "Sugar Railway", "Susupe Village", "Radio Station", "Coastal Road", "Japanese Hospital", "Charan Kanoa" },
-	Vienna     = { "Seregelyes", "Lake Velence", "Sarkeresztur", "Deg", "Sarviz Canal", "Enying", "Sio Canal", "Simontornya", "Dunafoldvar (Danube)" },
+	Vienna     = { "Seregelyes", "Lake Velence", "Sarkeresztur", "Hill 159.0", "Sarviz Canal", "Enying", "Sio Canal", "Simontornya", "Dunafoldvar (Danube)" },
 }
 local ROADS = {
 	{ Vector2.new(0, 104), Vector2.new(0, -108), 14 },
@@ -356,7 +357,14 @@ function BO.Build(B, id)
 		for _, s in SLOTS do
 			if s[2] < 60 then
 				B.Sandbags(ctx, s[1] - 7, s[2] - 8, 5, 0); B.FirePoint(ctx, s[1] - 7, s[2] - 9.6, s[1], s[2] + 40, "Barricade")
-				if id:sub(1, 1) == "J" then B.Logs(ctx, s[1] + 8, s[2] + 6, 6, r:NextInteger(0, 90)) else B.Hedgehog(ctx, s[1] + 8, s[2] + 6, r:NextInteger(0, 90)) end
+				-- the flag's second cover piece (11 Dec 2026): hedgehogs only where they stood (Squads.Hedgehog.ALLOWED, a
+				-- short two-row block running away from the flag, Berlin's few kept for its streets); a log wall on the
+				-- Japanese and Ardennes fronts, a sandbag wall everywhere else
+				local yaw = r:NextInteger(0, 90)
+				local allowHog = Hedgehog.Allowed(id)
+				if allowHog and not allowHog.Few then B.HedgehogBelt(ctx, s[1] + 11.6, s[2] + 7, s[1] + 5, s[2] + 7, 2)
+				elseif id:sub(1, 1) == "J" or id == "Bastogne" or id == "Bulge" then B.Logs(ctx, s[1] + 8, s[2] + 6, 6, yaw)
+				else B.Sandbags(ctx, s[1] + 8, s[2] + 6, 4, yaw) end
 			end
 		end
 		if th == "Ruins" then
@@ -475,7 +483,9 @@ function BO.Build(B, id)
 			elseif roll < 0.6 then for k = 1, 3 do B.Tree(ctx, p.X + r:NextNumber(-5, 5), p.Y + r:NextNumber(-5, 5), r:NextNumber() < 0.5 and "Birch" or "SnowPine", 0.8 + r:NextNumber() * 0.4) end
 			elseif roll < 0.72 then cover(p) end
 		end)
-		for x = -88, 88, 7 do if math.abs(x) > 9 and math.abs(math.abs(x) - 58) > 7 then B.Hedgehog(ctx, x, -52, r:NextInteger(0, 90)) end end
+		-- the hedgehog belt across the approach (3 staggered rows, wired on Moscow), open at the three roads
+		-- (11 Dec 2026: was a single file of the old X-shaped hedgehogs)
+		for _, seg in { { -88, -65 }, { -51, -9 }, { 9, 51 }, { 65, 88 } } do B.HedgehogBelt(ctx, seg[1], -52, seg[2], -52, 3) end
 		B.Building(ctx, -30, -82, 12, 18, 0, "Brick", { Name = "VillageChurch", Floors = 3 })
 	elseif th == "Desert" then
 		lots(18, 7, function(p)
@@ -1147,7 +1157,8 @@ function BO.Build(B, id)
 	elseif th == "Beach" then
 		-- D-Day: tidal flat + obstacles in the south, the bluff line with draws, a village up top
 		B.Patch(ctx, 0, 80, 214, 50, Color3.fromRGB(196, 182, 140), Enum.Material.Sand)
-		for x = -90, 90, 9 do for _, z in { 92, 80 } do if clearOf(Vector2.new(x, z), 1) then B.Hedgehog(ctx, x + r:NextNumber(-2, 2), z, r:NextInteger(0, 90)) end end end
+		-- (the landward band of the tidal obstacles: Omaha hedgehogs, staggered and not continuous - Squads.Hedgehog)
+		for x = -90, 90, 9 do for _, z in { 92, 80 } do if clearOf(Vector2.new(x, z), 1) then B.Hedgehog(ctx, x + r:NextNumber(-2, 2), z, r:NextInteger(0, 90), { Single = true }) end end end
 		for x = -96, 96, 12 do
 			if clearOf(Vector2.new(x, 50), 4) then
 				local m = Instance.new("Model"); m.Name = "Bluff"

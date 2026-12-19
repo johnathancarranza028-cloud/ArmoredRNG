@@ -2,6 +2,7 @@
 -- Capture state lives on the shared zone models as per-player attributes (Owner_/Capture_/FlagH_/Units_/
 -- Contested_/Enemies_<UserId>); each client mirrors only its own (SessionView) and animates the flag (FlagClient).
 local Kit = require(script.Parent.Kit)
+local TextCase = require(game.ReplicatedStorage.Squads:WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local ZoneMap = require(script.Parent.ZoneMap)
 local Battle = require(script.Parent.Battle)
 local CAPTURE_TIME = 10
@@ -22,11 +23,30 @@ local function paint(i)
 	m:SetAttribute(A("FlagH"), h)
 end
 for i = 1, ZoneMap.Count do paint(i) end
+-- the names on the zone models (the flag's label, the capture bar, the capture / lost feed lines) come from the map
+-- data, as AUTO's status line and the HUD's do (round 5f, 6 Dec 2026): the baked models of several areas carry names
+-- the data has since changed - Kursk's Zone_16 / 17 / 18 read "Prokhorovka", "Hill 252.2", "Oktyabrsky Farm" (the
+-- names of zones 7, 8 and 3, whose ids they shared) instead of Ponyri, Samodurovka and Teterevino, so two
+-- flags on screen had the same name. Ids made unique 13 Dec: saved progress, keyed by id, handed back twins.
+local function syncNames()
+	for i = 1, ZoneMap.Count do
+		local m = ZoneMap.ZoneModel(i)
+		local nm = ZoneMap.Data.Zones[i].name
+		if m and typeof(nm) == "string" and nm ~= "" then
+			if m:GetAttribute("DisplayName") ~= nm then m:SetAttribute("DisplayName", nm) end
+			local a = m:FindFirstChild("Anchor")
+			local g = a and a:FindFirstChild("Label")
+			local t = g and g:FindFirstChild("Text")
+			if t and t:IsA("TextLabel") and t.Text ~= nm then t.Text = nm end
+		end
+	end
+end
+syncNames()
 -- capture pay: the first point taken in an area is worth 100 Supplies, every one after it 50 more than the last
 local CAPTURE_PAY, CAPTURE_STEP, RECAPTURE_PAY = 100, 20, 30
 local everTaken = {}       -- zones captured at least once this session (retaking one pays little: no farming)
 local captures = 0
-ZoneMap.Changed:Connect(function() captures = 0; table.clear(everTaken); for i = 1, ZoneMap.Count do paint(i) end end)
+ZoneMap.Changed:Connect(function() captures = 0; table.clear(everTaken); for i = 1, ZoneMap.Count do paint(i) end; syncNames() end)
 
 local last = os.clock()
 while Kit.Alive() do
@@ -51,11 +71,27 @@ while Kit.Alive() do
 			end
 		end
 	end
+	-- (called-in support tanks count like a platoon tank: one on DEFEND holds the point it was sent to, and one
+	--  following helps take it - they were never counted, as they weren't in a platoon folder, 16 Dec 2026)
+	do
+		local sf = workspace:FindFirstChild("Squads"); sf = sf and sf:FindFirstChild("_Support_" .. Kit.UserId)
+		for _, u in sf and sf:GetChildren() or {} do
+			if u:GetAttribute("SupportUnit") and not u:GetAttribute("Destroyed") and u.PrimaryPart then
+				local p = u.PrimaryPart.Position
+				local z = ZoneMap.ZoneAt(p)
+				if z > 0 and ZoneMap.CanOrder(z, "Allied") then
+					local fp = ZoneMap.FlagPos(z)
+					if Vector2.new(p.X - fp.X, p.Z - fp.Z).Magnitude <= CAP_R then counts[z] = (counts[z] or 0) + 1 end
+				end
+			end
+		end
+	end
 	-- friendly infantry (the Advance, the Armoured infantry assault) at the flag help take it: three men count as a tank
 	do
 		local men = {}
 		for f in Battle.Allies do
-			if not f.Dead and f.Root and f.Root.Parent and not f.Riding then
+			-- (dig-in sappers - NoCapture - are builders, not an infantry group: they never take a point, 14 Dec 2026)
+			if not f.Dead and f.Root and f.Root.Parent and not f.Riding and not f.NoCapture then
 				local p = f.Root.Position
 				local zi = ZoneMap.ZoneAt(p)
 				if zi > 0 and ZoneMap.CanOrder(zi, "Allied") then
@@ -125,7 +161,7 @@ while Kit.Alive() do
 				if nc <= 0 then
 					m:SetAttribute(A("Owner"), "Axis"); m:SetAttribute(A("Capture"), 0)
 					local name = m:GetAttribute("DisplayName") or "A point"
-					Kit.FireAll(game.ReplicatedStorage.Squads.SupplyFeed, 0, name:upper() .. " LOST — the enemy has retaken it")
+					Kit.FireAll(game.ReplicatedStorage.Squads.SupplyFeed, 0, TextCase.upper(name) .. " LOST — the enemy has retaken it")
 					paint(i)
 				elseif nc ~= c then
 					m:SetAttribute(A("Capture"), nc); paint(i)

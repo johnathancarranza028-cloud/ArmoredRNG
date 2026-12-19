@@ -260,7 +260,7 @@ local function breakTrack(m, side, endHit)
 		if useMesh then ml, moff = meshLink(m, k, o.W, o.Thk, pitch) end
 		if ml then
 			ml.CFrame = cf * moff
-			table.insert(links, { L = ml, Off = moff, S = s0, Home = cf })
+			table.insert(links, { L = ml, Off = moff, S = s0, Home = cf, HomeL = rc:ToObjectSpace(cf) })
 			table.insert(made, ml)
 		else
 			local l = part({ Name = "Link", Size = Vector3.new(o.W, o.Thk, pitch * 0.92), CFrame = cf, Color = steel, Material = Enum.Material.SmoothPlastic })
@@ -272,7 +272,7 @@ local function breakTrack(m, side, endHit)
 			end
 			local g = part({ Name = "Cleat", Size = Vector3.new(o.W * 0.94, o.Thk * 0.6, pitch * 0.3), CFrame = cf * CFrame.new(0, o.Thk * 0.62, 0), Color = Color3.fromRGB(40, 38, 35), Material = Enum.Material.Metal })
 			g.CastShadow = false
-			table.insert(links, { L = l, G = g, S = s0, Home = cf })
+			table.insert(links, { L = l, G = g, S = s0, Home = cf, HomeL = rc:ToObjectSpace(cf) })
 			table.insert(made, l); table.insert(made, g)
 		end
 	end
@@ -309,10 +309,48 @@ local function breakTrack(m, side, endHit)
 			local look = (outDir + sideDir * (0.04 * dd + math.cos(d * 1.4) * 0.5 * (1 - squeeze))).Unit
 			-- (grousers down, the way a run lies when the tank rolls off it; links stacked where it bunches)
 			local lift = o.Thk * (0.5 + (1 - squeeze) * 0.6 * (math.sin(d * 2.8) * 0.5 + 0.5))
-			e.Ground = CFrame.lookAt(Vector3.new(gp.X, gy + lift, gp.Z), Vector3.new(gp.X, gy + lift, gp.Z) + look)
+			-- (lying ON the ground's slope, not level across it: Fix15, 15 Dec 2026)
+			local n = (hit and hit.Normal.Y > 0.3) and hit.Normal or Vector3.yAxis
+			local lk = look - n * look:Dot(n)
+			lk = lk.Magnitude > 0.01 and lk.Unit or look
+			local gpos = Vector3.new(gp.X, gy, gp.Z) + n * lift
+			e.Ground = CFrame.lookAt(gpos, gpos + lk, n)
 				* CFrame.Angles(math.rad(math.random(-5, 5)), math.rad(math.random(-7, 7)), math.pi + math.rad(math.random(-6, 6)))
 		end
 	end
+	-- the run that stays under the wheels lies FLAT on the ground, unrolled from the break (owner bug, 15 Dec 2026:
+	-- its end curled up - every outline point within 0.12 studs of the lowest counts as "bottom", so the last links
+	-- of the run sat on the track's own curve round the sprocket / idler, tilted up it). Each link is put on the
+	-- ground under its spot and turned to the slope there (FlatL: its place in the hull's frame; lay: on the ground)
+	local dirZ = front and 1 or -1
+	for _, e in links do
+		if not e.Ground then
+			local fp = Vector3.new(o.X, o.LowY, bp.X + dirZ * (o.P - e.D))
+			e.FlatL = CFrame.lookAt(fp, fp + Vector3.new(0, 0, 1), Vector3.new(0, -1, 0))
+		end
+	end
+	local rpLay = RaycastParams.new(); rpLay.FilterType = Enum.RaycastFilterType.Exclude
+	rpLay.FilterDescendantsInstances = { squads, fx, m }
+	local function lay(e, r)
+		local cf = r * e.FlatL
+		local up = r.UpVector
+		local hit = workspace:Raycast(cf.Position + up * 0.8, -up * 2.2, rpLay)
+		if hit and hit.Normal:Dot(up) > 0.5 then
+			local n = hit.Normal
+			local pos = hit.Position + n * (o.Thk * 0.5)
+			-- (never up into the wheels: a bump under the hull leaves the link at the run's own height)
+			if (pos - cf.Position):Dot(up) <= o.Thk * 0.5 then
+				local f = cf.LookVector - n * cf.LookVector:Dot(n)
+				if f.Magnitude > 0.01 then cf = CFrame.lookAt(pos, pos + f.Unit, -n) end
+			end
+		end
+		return cf
+	end
+	local function place(e, cf)
+		e.LayCF = cf
+		if e.Off then e.L.CFrame = cf * e.Off else e.L.CFrame = cf; if e.G then e.G.CFrame = cf * CFrame.new(0, o.Thk * 0.62, 0) end end
+	end
+	for _, e in links do if e.FlatL then place(e, lay(e, rc)) end end
 	-- the moment it parts
 	snapSound(breakW)
 	local spark = part({ Size = Vector3.one * 0.1, Transparency = 1, CFrame = CFrame.new(breakW) })
@@ -360,7 +398,24 @@ local function breakTrack(m, side, endHit)
 	end
 	-- the hull jolts toward the dead side (a local nudge only: it's sitting still, immobilised, while it lasts)
 	local piv0 = m:GetPivot()
-	local st = { Parts = made, Hidden = hidden, Links = links, O = o, Conn = nil }
+	local st = { Parts = made, Hidden = hidden, Links = links, O = o, Conn = nil, Root = root, Model = m }
+	-- (told locally to TankFX, so its own moving chain on this side stays hidden as long as this thrown one is
+	--  showing - on a wreck too)
+	m:SetAttribute("TrackThrownSide", sx)
+	-- the run that stays under the wheels rides with the hull, not with the spot where the track broke: a tank that
+	-- is nudged, settles on a slope, is shoved by another, or (Christie) drives on its wheels kept leaving those
+	-- links floating in the air where it had been
+	-- (laid again on the ground only when the hull has moved: a still hull costs nothing a frame)
+	local lastR = rc
+	st.RideConn = RunService.Heartbeat:Connect(function()
+		if not root.Parent or st.Conn then return end
+		local r = root.CFrame
+		if (r.Position - lastR.Position).Magnitude < 0.02 and r.LookVector:Dot(lastR.LookVector) > 0.99999 and r.UpVector:Dot(lastR.UpVector) > 0.99999 then return end
+		lastR = r
+		for _, e in links do
+			if e.FlatL and e.L.Parent then place(e, lay(e, r)) end
+		end
+	end)
 	if #other > 0 then
 		local lastCF
 		st.KeepConn = RunService.Heartbeat:Connect(function()
@@ -411,12 +466,12 @@ local function breakTrack(m, side, endHit)
 				local near = math.max(0, 1 - e.D / 6)
 				local cf
 				if k <= 0 then
-					cf = e.Home - Vector3.new(0, sag * (0.4 + near), 0)
+					cf = root.CFrame * e.HomeL - Vector3.new(0, sag * (0.4 + near), 0)
 				else
 					-- each link travels a smooth curve: up and over the end of the run where it parted, then down to
 					-- its place on the ground - turning steadily as it goes, and settling with a small bounce
 					local ek = k * k * (3 - 2 * k)
-					local from = e.Home - Vector3.new(0, sag * (0.4 + near), 0)
+					local from = root.CFrame * e.HomeL - Vector3.new(0, sag * (0.4 + near), 0)
 					local ctrl = (from.Position + e.Ground.Position) / 2 + Vector3.new(0, 0.35 + 0.02 * e.D, 0)
 					local a = from.Position:Lerp(ctrl, ek)
 					local b = ctrl:Lerp(e.Ground.Position, ek)
@@ -427,13 +482,15 @@ local function breakTrack(m, side, endHit)
 				if e.Off then e.L.CFrame = cf * e.Off else e.L.CFrame = cf; e.G.CFrame = cf * CFrame.new(0, o.Thk * 0.62, 0) end
 			end
 		end
-		if all and t > 1.6 then done = true; st.Conn:Disconnect(); st.Conn = nil end
+		if all and t > 1.6 then done = true; st.Conn:Disconnect(); st.Conn = nil; lastR = CFrame.new() end   -- (RideConn: lay again now)
 	end)
 	return st
 end
 local function fixTrack(st)
 	if st.Conn then st.Conn:Disconnect(); st.Conn = nil end
 	if st.KeepConn then st.KeepConn:Disconnect(); st.KeepConn = nil end
+	if st.RideConn then st.RideConn:Disconnect(); st.RideConn = nil end
+	if st.Model then st.Model:SetAttribute("TrackThrownSide", nil) end
 	-- rolled back up: the spilled links run back along the ground and up over the wheels, then the real track returns
 	local links = st.Links or {}
 	local o = st.O
@@ -449,8 +506,16 @@ local function fixTrack(st)
 				local k = math.clamp((t - (maxD - e.D) * 0.05) / 0.35, 0, 1)
 				if k < 1 then all = false end
 				local ek = k * k * (3 - 2 * k)
-				local cf = e.Ground:Lerp(e.Home, ek) + Vector3.new(0, math.sin(k * math.pi) * 0.4, 0)
+				-- (back onto the hull where it is NOW: rolling up to where the tank stood when it broke left a loop of
+				--  track hanging in the air)
+				local home = (st.Root and st.Root.Parent and e.HomeL) and st.Root.CFrame * e.HomeL or e.Home
+				local cf = e.Ground:Lerp(home, ek) + Vector3.new(0, math.sin(k * math.pi) * 0.4, 0)
 				if e.Off then e.L.CFrame = cf * e.Off else e.L.CFrame = cf; e.G.CFrame = cf * CFrame.new(0, (o and o.Thk or 0.12) * 0.62, 0) end
+			elseif e.LayCF and e.L.Parent and st.Root and st.Root.Parent then
+				-- (the flat run under the wheels draws back up onto them as the track tightens: Fix15)
+				local k = math.clamp(t / 0.35, 0, 1)
+				local cf = e.LayCF:Lerp(st.Root.CFrame * e.HomeL, k * k * (3 - 2 * k))
+				if e.Off then e.L.CFrame = cf * e.Off else e.L.CFrame = cf; if e.G then e.G.CFrame = cf * CFrame.new(0, (o and o.Thk or 0.12) * 0.62, 0) end end
 			end
 		end
 		if all or t > 4 then
@@ -476,6 +541,27 @@ local function engineSmoke(m)
 	e.EmissionDirection = Enum.NormalId.Top; e.Acceleration = Vector3.new(0.6, 3, 0); e.Drag = 0.6
 	e.Rotation = NumberRange.new(0, 360); e.RotSpeed = NumberRange.new(-25, 25); e.LightInfluence = 0.5
 	e.Parent = att
+	return att
+end
+
+-- ---------- fire (a fuel tank or the engine alight: the crew are fighting it) ----------
+local function tankFire(m)
+	local root, _, size = hullInfo(m)
+	if not root then return end
+	local att = Instance.new("Attachment")
+	att.Position = Vector3.new(0, size.Y * 0.5, size.Z * 0.3)
+	att.Parent = root
+	local f = Instance.new("Fire"); f.Size = math.clamp(size.X * 0.9, 2.5, 6); f.Heat = 9
+	f.Color = Color3.fromRGB(255, 120, 40); f.SecondaryColor = Color3.fromRGB(255, 200, 90); f.Parent = att
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = TEX_SMOKE; e.Color = ColorSequence.new(Color3.fromRGB(22, 20, 18), Color3.fromRGB(60, 56, 50))
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 8) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.7, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(3.5, 6); e.Rate = 30; e.Speed = NumberRange.new(3, 5); e.SpreadAngle = Vector2.new(20, 20)
+	e.EmissionDirection = Enum.NormalId.Top; e.Acceleration = Vector3.new(0.6, 3.5, 0); e.Drag = 0.6
+	e.Rotation = NumberRange.new(0, 360); e.RotSpeed = NumberRange.new(-25, 25); e.LightInfluence = 0.4
+	e.Parent = att
+	local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 140, 60); l.Range = 14; l.Brightness = 2.2; l.Shadows = false; l.Parent = att
 	return att
 end
 
@@ -649,13 +735,18 @@ local function refresh(m)
 	if not st then st = {}; state[m] = st end
 	local dead = m:GetAttribute("Destroyed")
 	-- track
-	local tr = m:GetAttribute("Mod_Track") ~= nil and not dead
-	if tr and not st.Track then st.Track = breakTrack(m, m:GetAttribute("TrackSide") or "L", m:GetAttribute("TrackEnd"))
+	-- (a wreck keeps its thrown track lying where it fell: it used to roll back up the moment the tank died)
+	local tr = m:GetAttribute("Mod_Track") ~= nil or (dead and st.Track ~= nil)
+	if tr and not st.Track and not dead then st.Track = breakTrack(m, m:GetAttribute("TrackSide") or "L", m:GetAttribute("TrackEnd"))
 	elseif not tr and st.Track then fixTrack(st.Track); st.Track = nil end
 	-- engine
 	local en = m:GetAttribute("Mod_Engine") ~= nil and not dead
 	if en and not st.Engine then st.Engine = engineSmoke(m)
 	elseif not en and st.Engine then st.Engine:Destroy(); st.Engine = nil end
+	-- fire
+	local fi = m:GetAttribute("Burning") ~= nil and not dead
+	if fi and not st.Fire then st.Fire = tankFire(m)
+	elseif not fi and st.Fire then st.Fire:Destroy(); st.Fire = nil end
 	-- barrel (stays split on the wreck)
 	local br = m:GetAttribute("Mod_Barrel") ~= nil
 	if br and not st.Barrel then st.Barrel = splitBarrel(m)
@@ -667,7 +758,7 @@ local function refresh(m)
 end
 local function watch(m)
 	if not m:IsA("Model") or not m:FindFirstChild("Root") then return end
-	for _, a in { "Mod_Track", "Mod_Engine", "Mod_Barrel", "Destroyed" } do
+	for _, a in { "Mod_Track", "Mod_Engine", "Mod_Barrel", "Burning", "Destroyed" } do
 		m:GetAttributeChangedSignal(a):Connect(function() refresh(m) end)
 	end
 	m.Destroying:Connect(function()
@@ -675,6 +766,7 @@ local function watch(m)
 		if st and st.Track then
 			if st.Track.Conn then st.Track.Conn:Disconnect() end
 			if st.Track.KeepConn then st.Track.KeepConn:Disconnect() end
+			if st.Track.RideConn then st.Track.RideConn:Disconnect() end
 			for _, p in st.Track.Parts do p:Destroy() end
 		end
 		if st and st.Barrel then for _, p in st.Barrel.Parts do p:Destroy() end end

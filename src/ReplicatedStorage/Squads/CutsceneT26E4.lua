@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	T26E4 SUPER PERSHING - Dessau, Germany, April 1945. The only one that fought. A long straight street of shattered
 	apartment blocks, white flags hanging from some windows, rubble heaped in the gutters. The Super Pershing eases up
@@ -119,7 +120,7 @@ return function(S, X)
 	S.camCF = c0
 	S.unblack(1.4)
 	K.card({ "DESSAU", "April 1945" }, 4.5)
-	task.spawn(function() S.camMove(c0, CFrame.lookAt(O + Vector3.new(-4.5, 1.5, -3), O + Vector3.new(0, 6, -300)), 4, "linear") end)
+	SCN.spawn(function() S.camMove(c0, CFrame.lookAt(O + Vector3.new(-4.5, 1.5, -3), O + Vector3.new(0, 6, -300)), 4, "linear") end)
 	S.wait(2.2)
 	-- 2. the extra-long 90 mm slides into frame, then the Super Pershing's hull, edging round the corner
 	drv.want = 1.6; drv.acc = 1
@@ -191,7 +192,7 @@ return function(S, X)
 	S.focus(300, 100)
 	local gp = (G and G.Base.Position or G0)
 	S.camCF = CFrame.lookAt(O + Vector3.new(4, 3.4, -10), gp + Vector3.new(0, 3, 0))
-	task.spawn(function() S.tracer(mp, gp + Vector3.new(0, 2, 0), Color3.fromRGB(255, 140, 80), 900, 0.5) end)
+	SCN.spawn(function() S.tracer(mp, gp + Vector3.new(0, 2, 0), Color3.fromRGB(255, 140, 80), 900, 0.5) end)
 	S.wait(0.32)
 	if G then G.Dead = true; K.kill(G) end
 	gEng:Stop()
@@ -203,7 +204,7 @@ return function(S, X)
 	S.focus(12, 10)
 	local e0 = CFrame.lookAt(O + Vector3.new(-9, 1.6, -14), T.Base.Position + Vector3.new(0, 2.4, -2))
 	S.camCF = e0
-	task.spawn(function() S.camMove(e0, CFrame.lookAt(O + Vector3.new(-11, 1.8, -17), T.Base.Position + Vector3.new(0, 2.4, -2)), 4, "linear") end)
+	SCN.spawn(function() S.camMove(e0, CFrame.lookAt(O + Vector3.new(-11, 1.8, -17), T.Base.Position + Vector3.new(0, 2.4, -2)), 4, "linear") end)
 	local wisp = S.smoke(mp, 0, 0.3, Color3.fromRGB(190, 186, 176), 1.2, 4, (md + Vector3.new(0, 0.7, 0)).Unit, 20); wisp.Rate = 5; wisp.Enabled = true
 	S.wait(0.8)
 	l = say("gun")

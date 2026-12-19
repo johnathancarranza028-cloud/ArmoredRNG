@@ -9,6 +9,7 @@
 	The panel can be hidden with H (the pointers stay).
 ]]
 local Players = game:GetService("Players")
+local TextCase = require(game.ReplicatedStorage:WaitForChild("Squads"):WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local TweenService = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -62,7 +63,7 @@ local skipArmed = false
 skipBtn.Activated:Connect(function()
 	if not skipArmed then
 		skipArmed = true; skipBtn.Text = "SURE?"; skipBtn.BackgroundColor3 = Color3.fromRGB(150, 60, 44)
-		task.delay(3, function() skipArmed = false; skipBtn.Text = "SKIP"; skipBtn.BackgroundColor3 = Color3.fromRGB(70, 66, 52) end)
+		task.delay(5, function() skipArmed = false; skipBtn.Text = "SKIP"; skipBtn.BackgroundColor3 = Color3.fromRGB(70, 66, 52) end)
 		return
 	end
 	-- MenuClient owns the settings: it turns Hints off, saves, and disables this ScreenGui. Everything the
@@ -85,6 +86,12 @@ Input.Changed:Connect(function() hideHint.Text = Input.Mode() == "KeyboardMouse"
 task.defer(function() hideHint.Text = Input.Mode() == "KeyboardMouse" and "H to hide" or "" end)
 local hidden = false
 UIS.InputBegan:Connect(function(i, gp) if not gp and i.KeyCode == Enum.KeyCode.H then hidden = not hidden end end)
+-- hidden: a small tab where the panel was, so it's clear how to get it back (a playtester pressed H by
+-- accident and lost the tutorial)
+local peek = Instance.new("TextButton"); peek.Name = "TutorialPeek"; peek.Size = UDim2.fromOffset(150, 26); peek.Position = UDim2.new(0, 12, 0, 62)
+peek.BackgroundColor3 = Color3.fromRGB(26, 30, 24); peek.BackgroundTransparency = 0.1; peek.Font = Enum.Font.GothamBold; peek.TextSize = 12
+peek.TextColor3 = Color3.fromRGB(240, 214, 130); peek.Text = "TUTORIAL  [H]"; peek.Visible = false; peek.Parent = gui; corner(peek, 6)
+peek.Activated:Connect(function() hidden = false end)
 -- key caps follow the device: keyboard keys on PC, the controller's own button names on a pad, and plain
 -- words on a phone (false = drop the cap)
 local PADKEY = { W = "Left stick", A = false, S = false, D = false, M = "@Y", Click = "@A", ["Right-click"] = "@X", T = "@RB", G = "@RB", U = "@RB", P = "@RB",
@@ -159,7 +166,10 @@ end
 local function spotlight(x, y, w, h)
 	local vs = workspace.CurrentCamera.ViewportSize
 	if not x then for _, d in dim do d.Visible = false end return end
-	local x1, y1 = x + w, y + h
+	-- (whole pixels: the half-pixel button positions left a thin bright seam between the four panels)
+	local x1, y1 = math.ceil(x + w), math.ceil(y + h)
+	x, y = math.floor(x), math.floor(y)
+	h = y1 - y
 	dim[1].Position = UDim2.fromOffset(0, 0); dim[1].Size = UDim2.fromOffset(vs.X, math.max(0, y))                  -- above
 	dim[2].Position = UDim2.fromOffset(0, y1); dim[2].Size = UDim2.fromOffset(vs.X, math.max(0, vs.Y - y1))          -- below
 	dim[3].Position = UDim2.fromOffset(0, y); dim[3].Size = UDim2.fromOffset(math.max(0, x), h)                       -- left
@@ -242,6 +252,9 @@ local function findGui(rootName, name)
 	for _, d in r:GetDescendants() do if d.Name == name and d:IsA("GuiObject") and shown(d) then return d end end
 end
 local function mapOpen() local p = ui and ui:FindFirstChild("MapPanel", true); return p ~= nil and p.Visible end
+-- an option in the HQ panel: its row while the panel is out, its tab while the HQ window is open (the HQ button
+-- steps aside then on small screens), otherwise the HQ button that opens it (5 Dec 2026)
+local function menuTarget(name) return findGui("Garage", name) or findGui("Garage", "Tab_" .. name) or findGui("Garage", "HQButton") end
 -- with the theatre map open, the step box drops below the map's title so it never covers the header
 game:GetService("RunService").RenderStepped:Connect(function()
 	local want = mapOpen() and 108 or 62
@@ -257,9 +270,15 @@ local function enemy(tankId)
 		end
 	end
 end
-local function zoneTarget(id) local p, n = zonePos(id); return p and { Pos = p, Name = (n or id):upper() } end
+local function zoneTarget(id) local p, n = zonePos(id); return p and { Pos = p, Name = TextCase.upper(n or id) } end
 -- send-tanks-to-a-zone guidance: the map button, then the zone's marker on the map
-local function orderTo(id) return mapOpen() and { findGui("SquadMap", "Marker_" .. id) } or { findGui("SquadMap", "MapButton") } end
+-- (driving a tank yourself, the map and menus are shut off: the pointer shows how to climb out first)
+local function driving() return player:GetAttribute("Driving") ~= nil and player:GetAttribute("Driving") ~= false end
+local function orderTo(id)
+	if driving() then return { findGui("SquadMap", "DriveButton") } end
+	return mapOpen() and { findGui("SquadMap", "Marker_" .. id) } or { findGui("SquadMap", "MapButton") }
+end
+local function orderKeys(name) if driving() then return { "F" } end return mapOpen() and { "Click", name } or { "M" } end
 
 -- ---------------- steps ----------------
 -- each: title, explanation, the action (short), done(), guide() -> { UI = {gui...}, World = {{Pos, Name}...}, Hit = {model...}, Keys = {...} }
@@ -267,41 +286,17 @@ local STEPS = {
 	{ "WELCOME TO GUADALCANAL", "You command a platoon of tanks. Your M2A4 follows you.",
 		"Walk to the glowing marker", function() return anyState("ToRally") or anyState("AtRally") or anyState("Moving") or anyState("Holding") or flag("Tut_Truck") end,
 		function() local a = workspace.Areas:FindFirstChild("Pacific"); local r = a and a.Zones:FindFirstChild("RallyPoint"); return { World = { r and { Pos = r.Position, Name = "RALLY POINT" } }, Keys = { "W", "A", "S", "D" } } end },
-	{ "THE MAP", "Your tank gives orders from the theatre map.",
-		"Open the map", function() return attr("MapOpened") or (attr("Orders") or 0) > 0 or flag("Tut_Truck") end,
-		function() return { UI = { findGui("SquadMap", "MapButton") }, Keys = { "M" } } end },
+	-- (4 Dec, after four fake-player playtests: 11 steps -> 8. The map and the first order are one step; the
+	--  ambush comes straight after the truck (TutorialServer), so the first tank fight is about a minute in;
+	--  the shop is one step after it (buy slot #2, open a crate - the crate's tank goes into slot #2 by itself,
+	--  Profiles.TutorialSlot2: the old "pick slot #2, then your tank" was a dead end with nothing to pick))
 	{ "FIRST TARGET", "An enemy truck is parked at Seawall. Your gunner fires by himself.",
-		"Send your tank to SEAWALL", function() return flag("Tut_Truck") end,
+		"Open the map and send your tank to SEAWALL", function() return flag("Tut_Truck") end,
 		function() local t = enemy("Truck"); return { UI = orderTo("Seawall"), World = { zoneTarget("Seawall") }, Hit = { t }, Keys = mapOpen() and { "Click", "SEAWALL" } or { "M" } } end },
-	{ "A BIGGER PLATOON", "Kills pay Supplies. Spend them on a second platoon slot.",
-		"Buy slot #2 in INVENTORY", function() return flag("Tut_Unlock") or flag("Tut_Slot2") end,
-		function()
-			if garageTab("Platoon") then return { UI = { findGui("Garage", "Unlock") } } end
-			local d = workspace.Areas:FindFirstChild("Pacific") and workspace.Areas.Pacific:FindFirstChild("SupplyDepot")
-			return { UI = { findGui("Garage", "Platoon") }, World = { d and { Pos = d:GetPivot().Position, Name = "SUPPLY DEPOT" } }, Keys = { "T", "or", "E" } }
-		end },
-	{ "OPEN A CRATE", "Every crate gives one tank to fill a slot.",
-		"Open a crate in CRATES", function() return flag("Tut_Crate") or flag("Tut_Slot2") end,
-		function() return { UI = { garageTab("Crates") and findGui("Garage", "OpenCrate") or findGui("Garage", "Crates") }, Keys = { "G" } } end },
-	{ "YOUR SECOND TANK", "Put your new tank in the platoon. It rolls out straight away.",
-		"Pick slot #2, then your new tank", function() return flag("Tut_Slot2") or flag("Tut_Ambush") end,
-		function()
-			if not garageTab("Platoon") then return { UI = { findGui("Garage", "Platoon") }, Keys = { "T" } } end
-			local s2 = findGui("Garage", "Slot2")
-			local s2sel = s2 and s2:FindFirstChildOfClass("UIStroke") and s2:FindFirstChildOfClass("UIStroke").Thickness > 2
-			if s2 and not s2sel then return { UI = { s2 } } end
-			local r = pg:FindFirstChild("Garage")
-			for _, d in (r and r:GetDescendants() or {}) do
-				if d:IsA("TextButton") and d.Name:sub(1, 5) == "Tank_" and d.Name ~= "Tank_M2A4" and shown(d) then
-					for _, t in d:GetDescendants() do if t:IsA("TextLabel") and t.Text:match("^%d+x$") and t.Text ~= "0x" then return { UI = { d } } end end
-				end
-			end
-			return {}
-		end },
-	{ "AMBUSH!", "A Japanese Chi-Ha has rolled onto Seawall.",
-		"Send your tanks to SEAWALL", function() return flag("Tut_AmbushHit") or flag("Tut_Ambush") end,
+	{ "AMBUSH!", "A Japanese Chi-Ha has rolled onto Seawall!",
+		"Hold SEAWALL", function() return flag("Tut_AmbushHit") or flag("Tut_Ambush") end,
 		function() return { UI = orderTo("Seawall"), World = { zoneTarget("Seawall") }, Hit = { enemy("ChiHa") }, Keys = mapOpen() and { "Click", "SEAWALL" } or { "M" } } end },
-	{ "KNOCKED OUT", "Knocked-out tanks are towed back and repaired. The timer is on its card.",
+	{ "KNOCKED OUT", "Lost tanks are towed back and repaired - the timer is on the card.",
 		"Wait for the repair", function() return flag("Tut_Respawned") or flag("Tut_Ambush") end,
 		function()
 			for _, u in myUnits() do if u:GetAttribute("State") == "Destroyed" then return { UI = { findGui("SquadMap", "Card" .. (u:GetAttribute("Index") or 1)) } } end end
@@ -310,11 +305,21 @@ local STEPS = {
 	{ "PAYBACK", "Repaired - and the Chi-Ha's gun has jammed.",
 		"Destroy the Chi-Ha", function() return flag("Tut_Ambush") end,
 		function() local c = enemy("ChiHa"); return { Hit = { c }, World = { c and { Pos = c:GetPivot().Position, Name = "CHI-HA" } } } end },
+	{ "A BIGGER PLATOON", "Kills pay Supplies. A second slot and a crate give you a second tank.",
+		"Buy slot #2, then open a crate", function() return flag("Tut_Slot2") end,
+		function()
+			-- (one button lit at a time: the slot first, then the crate; the new tank joins slot #2 by itself)
+			if not flag("Tut_Unlock") then
+				if garageTab("Platoon") then return { UI = { findGui("Garage", "Unlock") } } end
+				return { UI = { menuTarget("Platoon") }, Keys = { "T" } }
+			end
+			return { UI = { garageTab("Crates") and findGui("Garage", "OpenCrate") or menuTarget("Crates") }, Keys = { "G" } }
+		end },
 	{ "TAKE THE ISLAND", "Capture every point. Tips pop up as you go.",
 		"Capture every point", function() return ZoneMap.Cleared() end,
 		function()
 			local out = {}
-			for i, z in ZoneMap.Data.Zones do if not z.home and ZoneMap.Owner(i) ~= "Allied" and ZoneMap.CanOrder(i, "Allied") and #out < 2 then table.insert(out, { Pos = ZoneMap.FlagPos(i), Name = z.name:upper() }) end end
+			for i, z in ZoneMap.Data.Zones do if not z.home and ZoneMap.Owner(i) ~= "Allied" and ZoneMap.CanOrder(i, "Allied") and #out < 2 then table.insert(out, { Pos = ZoneMap.FlagPos(i), Name = TextCase.upper(z.name) }) end end
 			return { World = out }
 		end },
 	{ "ISLAND SECURED", "Next front: LENINGRAD, 1941 - a free T-26 is waiting.",
@@ -385,7 +390,9 @@ RunService.RenderStepped:Connect(function()
 				if r.A.Text == "▲" then wd.AnchorPoint = Vector2.new(0.5, 0); wd.Position = UDim2.new(0.5, 0, 1, 2)
 				elseif r.A.Text == "◀" then wd.AnchorPoint = Vector2.new(0, 0.5); wd.Position = UDim2.new(1, 4, 0.5, 0)
 				elseif r.A.Text == "▶" then wd.AnchorPoint = Vector2.new(1, 0.5); wd.Position = UDim2.new(0, -4, 0.5, 0)
-				else wd.AnchorPoint = Vector2.new(0.5, 1); wd.Position = UDim2.new(0.5, 0, 0, -2) end
+				-- (beside the arrow, not on top of it: above, it sat on the next row up - the menu's tab bar - and read
+				--  as a label for the wrong button)
+				else wd.AnchorPoint = Vector2.new(0, 0.5); wd.Position = UDim2.new(1, -16, 0.5, -6) end
 			end
 		else
 			r.F.Visible = false
@@ -498,6 +505,7 @@ local function aliveCount() local n = 0; for _, u in myUnits() do if u:GetAttrib
 -- (the moment for slow advance: tanks you've ordered are on the move towards a zone)
 local function engaged() return (attr("Orders") or 0) > 0 and anyState("Moving") end
 local function damaged() for _, u in myUnits() do local h, m = u:GetAttribute("Health"), u:GetAttribute("MaxHealth"); if h and m and h < m then return true end end; return false end
+-- (a new tip's Id must also go in Profiles' TIP_IDS, or the server won't remember it and it shows every visit)
 local TIPS = {
 	{ Id = "Select", Head = "SELECT TANKS", Text = "Orders go only to the tanks you select - or to the whole platoon if none are.", Keys = { "1", "2", "or", "Click" },
 		When = function() return aliveCount() >= 2 end, Done = function() return (attr("Selected") or 0) >= 1 end },
@@ -566,7 +574,14 @@ while true do
 	local tut = ZoneMap.Def and ZoneMap.Def.Tutorial
 	-- (skipped / hints off in Settings: the whole guide stands down - pointers, beacons and outlines too)
 	local on = gui.Enabled
-	box.Visible = tut and not hidden and step > 0 and on
+	-- (on a phone the box would cover the open HQ panel: it tucks into its peek tab while the panel is out;
+	-- the pointers stay)
+	local g = garage()
+	local tuck = g and g:GetAttribute("MenuOpen") == true and player:GetAttribute("SmallScreen") == true
+	local hid = hidden or tuck
+	box.Visible = tut and not hid and step > 0 and on
+	peek.Visible = tut and hid and step > 0 and on
+	peek.Text = Input.Mode() == "KeyboardMouse" and "TUTORIAL  [H]" or "TUTORIAL"
 	active = tut and step > 0 and on
 	if tut and not on then
 		setHighlights({})

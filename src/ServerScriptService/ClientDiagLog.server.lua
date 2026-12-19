@@ -41,7 +41,9 @@ Remote.OnServerEvent:Connect(function(player, data)
 	if console and store then
 		task.spawn(function()
 			local rec = { user = player.Name, userId = player.UserId, device = dev, at = os.time(), report = json }
-			pcall(function() store:SetAsync("console_" .. player.UserId .. "_" .. tostring(data.tag), rec) end)
+			-- (the tag comes from the client: letters and digits only, short - it's part of a DataStore key)
+			local tag = (tostring(data.tag):gsub("%W", "")):sub(1, 12)
+			pcall(function() store:SetAsync("console_" .. player.UserId .. "_" .. tag, rec) end)
 			pcall(function() store:SetAsync("latest_console", rec) end)
 		end)
 	end

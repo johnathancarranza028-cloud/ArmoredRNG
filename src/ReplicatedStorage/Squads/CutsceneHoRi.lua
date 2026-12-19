@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneHoRi - "The prototype". Summer 1945, an Army Technical Bureau office above the proving-ground yard.
 	Through the eyes of a senior officer at his desk: the general-arrangement drawing of the Type 5 Ho-Ri under his
@@ -24,7 +25,13 @@ return function(S, X)
 	S.grade({ Contrast = 0.16, Saturation = -0.1, Tint = Color3.fromRGB(255, 240, 216) })
 	S.groundAt = function() return O.Y end
 
-	local function P(name, size, cf, col, mat, shape) return S.P(name, size, cf, col, mat or Enum.Material.SmoothPlastic, shape) end
+	-- (every set part is kept, so the crowd can be placed clear of them all - v2503)
+	local setParts = {}
+	local function P(name, size, cf, col, mat, shape)
+		local p = S.P(name, size, cf, col, mat or Enum.Material.SmoothPlastic, shape)
+		table.insert(setParts, p)
+		return p
+	end
 	local function at(x, y, z) return O + Vector3.new(x, y, z) end
 	local function smooth(k) return k * k * (3 - 2 * k) end
 	local function light(pos, range, bright, col, shadows, kind, face)
@@ -138,8 +145,10 @@ return function(S, X)
 	if T and T.Turret then T.Turret.Pitch = math.rad(6); T.place() end
 	if T then
 		for _, s in { -1, 1 } do
-			local a = (T.Base * CFrame.new(s * 2.0, 6.2, 2.9)).Position
-			local b = (T.Base * CFrame.new(s * 0.9, 4.6, -0.2)).Position
+			local a = (T.Base * CFrame.new(s * 1.9, 6.2, 2.9)).Position
+			-- (dressed back to the casemate's rear corners, behind the gun: run forward to x 0.9 it crossed the gun by
+			--  the new gun shield, and any line to the bow crosses it in a side shot - Tester, 17 Dec 2026)
+			local b = (T.Base * CFrame.new(s * 2.0, 3.85, 5.1)).Position
 			for k = 0, 11 do
 				local u = k / 11
 				local p = a:Lerp(b, u) - Vector3.new(0, math.sin(u * math.pi) * 0.35, 0)
@@ -203,19 +212,66 @@ return function(S, X)
 		table.insert(crowd, A)
 		return A
 	end
-	local spots = {}
-	for k = 1, 70 do
+	-- (every man a body-width (2.1 studs, arms up when cheering) from every other, the two crew by the tail included:
+	--  a crowd spot 0.57 from one of them put two men inside each other - Tester, v2500)
+	local GAP = 2.1
+	local tail = T and { (T.Base * CFrame.new(1.4, 0, 6.3)).Position, (T.Base * CFrame.new(-1.5, 0, 6.6)).Position } or {}
+	-- (and clear of every set part - the rope-barrier stakes and rope, crates, drums - and outside the rope: the
+	--  wider spacing put two men on the rope line, a stake through one's body - Tester, v2503. A man is a box
+	--  1.9 wide (arms up), 2.5 tall, 0.9 deep, turned the way he faces; boxes are tested exactly (separating axes))
+	local function obb(a, sa, b, sb)
+		local axA, axB = { a.RightVector, a.UpVector, a.LookVector }, { b.RightVector, b.UpVector, b.LookVector }
+		local d, ha, hb = b.Position - a.Position, sa / 2, sb / 2
+		local function sep(L)
+			if L.Magnitude < 1e-5 then return false end
+			local ra = math.abs(axA[1]:Dot(L)) * ha.X + math.abs(axA[2]:Dot(L)) * ha.Y + math.abs(axA[3]:Dot(L)) * ha.Z
+			local rb = math.abs(axB[1]:Dot(L)) * hb.X + math.abs(axB[2]:Dot(L)) * hb.Y + math.abs(axB[3]:Dot(L)) * hb.Z
+			return math.abs(d:Dot(L)) > ra + rb
+		end
+		for i = 1, 3 do if sep(axA[i]) or sep(axB[i]) then return false end end
+		for i = 1, 3 do for j = 1, 3 do if sep(axA[i]:Cross(axB[j])) then return false end end end
+		return true
+	end
+	local MAN = Vector3.new(1.9, 2.5, 0.9)
+	local function clearOfSet(cf)
+		local body = cf * CFrame.new(0, 0.2 + MAN.Y / 2, 0)
+		for _, q in setParts do
+			-- (the ground, the yard and its ruts, and invisible helpers don't count)
+			if q.Parent and q.Transparency < 0.99 and q.Position.Y + q.Size.Magnitude / 2 > HORI.Y + 0.2 and (q.Position - body.Position).Magnitude < q.Size.Magnitude / 2 + 2 then
+				if obb(body, MAN, q.CFrame, q.Size) then return false end
+			end
+		end
+		return true
+	end
+	local spots, faces = {}, {}
+	for k = 1, 160 do
 		local a = rng:NextNumber(0, 6.28)
 		local r = rng:NextNumber(7.6, 13.5)
 		local p = HORI + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r * 0.85)
 		local dv = (p - HORI) * Vector3.new(1, 0, 1)
 		local ok = dv.Unit:Dot(Vector3.new(1, 0, 0.12).Unit) < 0.62 and dv.Unit:Dot(Vector3.new(-1, 0, 0)) < 0.93
-		for _, q in spots do if (q - p).Magnitude < 1.5 then ok = false end end
-		if ok and #spots < 34 then table.insert(spots, p) end
+		for _, q in spots do if (q - p).Magnitude < GAP then ok = false end end
+		for _, q in tail do if ((q - p) * Vector3.new(1, 0, 1)).Magnitude < GAP then ok = false end end
+		-- (never inside the tank's own footprint: one stood in the front-left track - Tester, 17 Dec 2026)
+		if ok and T and T.Model then
+			local bcf, bsz = T.Model:GetBoundingBox()
+			local l = bcf:PointToObjectSpace(p)
+			if math.abs(l.X) < bsz.X / 2 + 1.1 and math.abs(l.Z) < bsz.Z / 2 + 1.1 then ok = false end
+		end
+		-- (outside the rope across the front: at least 0.9 studs beyond it, not inside the cordon)
+		if ok and T then
+			local l = T.Base.Rotation:PointToObjectSpace(p - HORI)
+			if l.Z < -1.8 and (l.X / 7.2) ^ 2 + (l.Z / 8.4) ^ 2 < (1 + 0.9 / 7.8) ^ 2 then ok = false end
+		end
+		local cf = CFrame.lookAt(p, HORI + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)))
+		if ok and not clearOfSet(cf) then ok = false end
+		if ok and #spots < 34 then table.insert(spots, p); table.insert(faces, cf) end
 	end
-	for i, p in spots do man(CFrame.lookAt(p, HORI + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2))), nil, i % 9 == 0) end
+	for i, cf in faces do man(cf, nil, i % 9 == 0) end
 	if T then
-		for _, off in { CFrame.new(1.4, 3.15, 4.2), CFrame.new(-1.4, 3.15, 4.6) } do man(T.Base * off * A3(0, rng:NextNumber(150, 210), 0)) end
+		-- (two of the crew by the tail, on the ground: the remodelled casemate now covers the old rear deck they
+		--  stood on, so they stood inside it - 17 Dec 2026)
+		for _, q in tail do man(CFrame.new(q) * T.Base.Rotation * A3(0, rng:NextNumber(150, 210), 0)) end
 	end
 	local cheerT = 0
 	local function bz(t)
@@ -252,7 +308,9 @@ return function(S, X)
 	P("Cornice", Vector3.new(1.0, 0.6, 60), CFrame.new(at(RX + 0.4, 16, 0)), Color3.fromRGB(160, 150, 130), Enum.Material.Concrete)
 	P("Roof", Vector3.new(16, 1, 60), CFrame.new(at(RX - 7, 16.8, 0)) * A3(0, 0, -8), Color3.fromRGB(70, 66, 62), Enum.Material.Slate)
 	P("BackBlock", Vector3.new(14, 16, 60), CFrame.new(at(-RX - 7, 8, 0)), Color3.fromRGB(150, 140, 122), Enum.Material.Concrete)
-	P("DownPipe", Vector3.new(0.25, 16, 0.25), CFrame.new(at(FX + 0.15, 8, -4.2)), Color3.fromRGB(74, 72, 68), Enum.Material.Metal)
+	-- (the pipe stands off the wall on brackets, clear of the plinth, string course and cornice it ran through - v2500)
+	P("DownPipe", Vector3.new(0.25, 15.7, 0.25), CFrame.new(at(FX + 0.5, 7.85, -4.2)), Color3.fromRGB(74, 72, 68), Enum.Material.Metal)
+	for _, y in { 4, 10, 14 } do P("PipeBracket", Vector3.new(0.375, 0.1, 0.1), CFrame.new(at(FX + 0.1875, y, -4.2)), Color3.fromRGB(60, 58, 54), Enum.Material.Metal) end
 	for _, z in { -24, -18, -12, -6, 6, 12, 18, 24 } do
 		for _, y in { 2.7, FY + 0.5 } do
 			if y > 3 or math.abs(z) > 3 then
@@ -263,9 +321,13 @@ return function(S, X)
 			end
 		end
 	end
-	P("Steps", Vector3.new(2, 0.6, 5), CFrame.new(at(FX + 1, 0.3, -12 + 6)), Color3.fromRGB(150, 144, 130), Enum.Material.Concrete)
-	P("Door", Vector3.new(0.1, 4, 2.6), CFrame.new(at(FX + 0.02, 2.6, -6)), DARK, Enum.Material.Wood)
-	local board = P("NameBoard", Vector3.new(0.1, 3.2, 0.6), CFrame.new(at(FX + 0.06, 3.2, -4.2)), Color3.fromRGB(226, 218, 196), Enum.Material.Wood)
+	-- (the entrance has its own bay, the centre one under the office window: at z -6 the door covered half a
+	--  ground-floor window and sat inside the plinth; the name board hung on the down pipe - Tester, v2500)
+	P("Steps", Vector3.new(2, 0.6, 5), CFrame.new(at(FX + 1.25, 0.3, 0)), Color3.fromRGB(150, 144, 130), Enum.Material.Concrete)
+	P("Door", Vector3.new(0.1, 4, 2.6), CFrame.new(at(FX + 0.3, 2.6, 0)), DARK, Enum.Material.Wood)
+	P("DoorLintel", Vector3.new(0.35, 0.3, 3.2), CFrame.new(at(FX + 0.175, 4.75, 0)), Color3.fromRGB(160, 150, 130), Enum.Material.Concrete)
+	for _, s in { -1, 1 } do P("DoorJamb", Vector3.new(0.35, 2.2, 0.2), CFrame.new(at(FX + 0.175, 3.5, s * 1.4)), Color3.fromRGB(160, 150, 130), Enum.Material.Concrete) end
+	local board = P("NameBoard", Vector3.new(0.1, 3.2, 0.6), CFrame.new(at(FX + 0.05, 4.1, -2.1)), Color3.fromRGB(226, 218, 196), Enum.Material.Wood)
 	local sg = Instance.new("SurfaceGui"); sg.Face = Enum.NormalId.Right; sg.CanvasSize = Vector2.new(60, 320); sg.Parent = board
 	local tl = Instance.new("TextLabel"); tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1; tl.Text = "陸\n軍\n技\n術\n本\n部"; tl.TextScaled = true
 	tl.Font = Enum.Font.SourceSans; tl.TextColor3 = Color3.fromRGB(20, 18, 16); tl.Parent = sg
@@ -454,9 +516,9 @@ return function(S, X)
 	S.camCF = eye(d0)
 	S.unblack(1.2)
 	K.card({ "ARMY TECHNICAL BUREAU", "Summer 1945" }, 4)
-	task.spawn(function() path({ d0, d1 }, 4.2) end)
+	SCN.spawn(function() path({ d0, d1 }, 4.2) end)
 	S.wait(3.6)
-	task.spawn(function()
+	SCN.spawn(function()
 		local t, Tm = 0, 1.5
 		while t < Tm do
 			t += RunService.RenderStepped:Wait() * S.speed()
@@ -502,7 +564,7 @@ return function(S, X)
 	cheerT = 4.4
 	crane(ps, ts, 8.5)
 	S.focus(15, 8)
-	task.spawn(function() crane({ ps[#ps], HORI + Vector3.new(14, 6.2, 2.8) }, { ts[#ts], HORI + Vector3.new(-5, 3.0, 0) }, 4.2) end)
+	SCN.spawn(function() crane({ ps[#ps], HORI + Vector3.new(14, 6.2, 2.8) }, { ts[#ts], HORI + Vector3.new(-5, 3.0, 0) }, 4.2) end)
 	S.wait(3.6)
 	S.black(1.4)
 	K.silence()

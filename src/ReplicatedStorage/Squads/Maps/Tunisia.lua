@@ -143,7 +143,7 @@ Zones = {
 	{ id = "DjebelKsaira", name = "Djebel Ksaira", x = 2272.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "Thala", name = "Thala", x = 2528.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "LeKefRoad", name = "Le Kef Road", x = 2400.0, y = 4.10, z = -168.0, home = false, troops = 4 },
-	{ id = "Sbeitla", name = "Sbeitla", x = 2194.0, y = 4.10, z = 36.0, home = false, troops = 3 },
+	{ id = "Sbeitla", name = "Sened Station", x = 2194.0, y = 4.10, z = 36.0, home = false, troops = 3 },
 	{ id = "DjebelChambi", name = "Djebel Chambi", x = 2606.0, y = 4.10, z = 36.0, home = false, troops = 3 },
 	{ id = "FaidPassEast", name = "Maknassy", x = 2194.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "DjebelLessouda", name = "Djebel Lessouda", x = 2606.0, y = 4.10, z = -128.0, home = false, troops = 4 },

@@ -16,16 +16,16 @@ local GY = 4
 local NAMES = {
 	Pacific    = { "Matanikau River", "Point Cruz", "Gifu Strongpoint", "Galloping Horse", "Sea Horse", "Henderson Field" },
 	Leningrad  = { "Pulkovo Heights", "Nevsky Pyatachok", "Narva Gate", "Putilov Yard" },
-	Paris      = { "Tour Eiffel", "Notre-Dame", "Hôtel de Ville", "Gare Saint-Lazare", "Place de la Concorde", "Panthéon" },
-	Moscow     = { "Volokolamsk Road", "Dubosekovo", "Klin", "Khimki", "Lenino", "Nara River" },
-	Stalingrad = { "Mamayev Kurgan", "Red October Plant", "Barrikady Plant", "Pavlov's House", "Tractor Factory", "Central Station" },
-	Tunisia    = { "Kasserine Pass", "Djebel Chambi", "Sidi Bou Zid", "Djebel Lessouda", "Fériana", "Hadjeb el Aioun" },
-	Kursk      = { "Prokhorovka", "Hill 252.2", "Oktyabrsky Farm", "Psel River", "Ponyri Embankment", "Snova Bridge" },
-	DDay       = { "Easy Red", "Dog Green", "Vierville Draw", "Colleville", "Les Moulins", "Saint-Laurent" },
-	Normandy   = { "Saint-Lô", "Hill 122", "Martinville Ridge", "La Madeleine", "Carentan Road", "Marigny" },
+	Paris      = { "Montparnasse", "Notre-Dame", { id = "Trocadero", name = "Trocadéro" }, "Gare Saint-Lazare", "Tour Eiffel", "Panthéon" },
+	Moscow     = { { id = "VolokolamskRoad", name = "Peshki" }, "Dubosekovo", "Klin", "Khimki", "Lenino", "Nara River" },
+	Stalingrad = { { id = "MamayevKurgan", name = "Orlovka Salient" }, { id = "RedOctoberPlant", name = "Beketovka" }, { id = "BarrikadyPlant", name = "Gorodishche" }, { id = "PavlovsHouse", name = "Yelshanka" }, { id = "TractorFactory", name = "Spartakovka" }, "Central Station" },
+	Tunisia    = { { id = "Sbeitla", name = "Sened Station" }, "Djebel Chambi", { id = "FaidPassEast", name = "Maknassy" }, "Djebel Lessouda", "Fériana", "Hadjeb el Aioun" },
+	Kursk      = { { id = "Prokhorovka", name = "Ponyri" }, { id = "Hill2522", name = "Samodurovka" }, { id = "OktyabrskyFarm", name = "Teterevino" }, "Psel River", "Ponyri Embankment", "Snova Bridge" },
+	DDay       = { { id = "EasyRed", name = "Easy Green" }, { id = "DogGreen", name = "Dog White" }, { id = "ViervilleDraw", name = "Ruquet Valley" }, "Colleville", "Les Moulins", { id = "SaintLaurent", name = "Cabourg Draw" } },
+	Normandy   = { { id = "SaintL", name = "Coutances" }, "Hill 122", "Martinville Ridge", "La Madeleine", "Carentan Road", "Marigny" },
 	Bastogne   = { "Foy", "Noville", "Marvie", "Senonchamps", "Hemroulle", "Savy" },
-	Bulge      = { "Elsenborn Ridge", "Lanzerath", "Losheim Gap", "Stavelot", "Trois-Ponts", "Cheneux" },
-	Berlin     = { "Brandenburg Gate", "Reich Chancellery", "Gestapo HQ", "Kaiser Wilhelm Church", "Schlesischer Bahnhof", "Oranienburg Road" },
+	Bulge      = { "Elsenborn Ridge", { id = "Lanzerath", name = "Wirtzfeld" }, { id = "LosheimGap", name = "Bütgenbach" }, "Stavelot", "Trois-Ponts", "Cheneux" },
+	Berlin     = { "Brandenburg Gate", "Voss-Strasse", "Prinz-Albrecht-Strasse", "Kaiser Wilhelm Church", "Schlesischer Bahnhof", "Oranienburg Road" },
 	Okinawa    = { "Maeda Escarpment", "Hacksaw Ridge", "Ishimmi Ridge", "Kunishi Ridge", "Oroku Peninsula", "Mabuni" },
 	JSaipan    = { "Hill 500", "Aslito Airfield", "Agingan Point", "Garapan Road", "Red Beach", "Green Beach" },
 	NewGuinea  = { "Kokoda Track", "Popondetta", "Cape Killerton", "Sanananda Point", "Musita Island", "Tarakena" },
@@ -399,8 +399,11 @@ function X.Expand(id, force)
 	local zones = table.clone(old.Zones)
 	local firstNew = #zones + 1
 	for k, z in plan.Zones do
-		local nm = names[k] or ("Sector " .. (#zones + 1))
-		table.insert(zones, { id = (nm:gsub("[^%w]", "")), name = nm, x = O.X + z[1], y = GY + 0.1, z = O.Z + z[2], home = false, troops = (k >= 3) and 4 or 3 })
+		-- An entry is a name, or { id = ..., name = ... } where a zone was renamed after the bake (ids never change).
+		local e = names[k]
+		local nm = (type(e) == "table" and e.name) or e or ("Sector " .. (#zones + 1))
+		local zid = (type(e) == "table" and e.id) or (nm:gsub("[^%w]", ""))
+		table.insert(zones, { id = zid, name = nm, x = O.X + z[1], y = GY + 0.1, z = O.Z + z[2], home = false, troops = (k >= 3) and 4 or 3 })
 	end
 	for i = firstNew, #zones do
 		local zd = zones[i]

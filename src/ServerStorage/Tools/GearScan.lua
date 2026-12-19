@@ -211,19 +211,27 @@ function G.GearParts(m, track)
 	local L = (#pr.Top - 1) * pr.Step
 	local botY = math.huge
 	for i = 1, #pr.Bot do botY = math.min(botY, pr.Bot[i]) end
-	local side, tm = {}, {}
+	local side, tm, both = {}, {}, {}
+	local midTop = pr.Top[math.floor(#pr.Top / 2)]
+	local outer = math.abs(pr.X) + pr.W / 2
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") and p.Transparency < 0.9 and p.Name ~= "Track" and p ~= root and not p:FindFirstAncestor("Turret") and not p:FindFirstAncestor("Gun") then
 			local c = rc:PointToObjectSpace(p.Position)
 			local e = ext(rc, p)
 			if p:GetAttribute("TrackMesh") then
 				if (c.X - e.X / 2) * sx < math.abs(pr.X) + pr.W / 2 and e.Z > L * 0.4 and (e.X > pr.W * 3 or math.sign(c.X) == sx) then table.insert(tm, p) end
+			elseif c.X - e.X / 2 < -0.5 and c.X + e.X / 2 > 0.5 and e.X > outer * 1.6 and e.X < outer * 2.3 and (c.Y - e.Y / 2) < botY + 0.55
+				and (c.Y + e.Y / 2) < midTop + 0.25 and e.Z > L * 0.15 then
+				-- (one mesh carrying both sides' wheels, as on the M4A1: low, as wide as the tracks, no taller than the
+				--  track's top run. Bug Audit A1, Dec 2026.)
+				table.insert(both, p)
 			elseif e.X <= pr.W * 1.8 and (c.X * sx - e.X / 2) > 0.15 and (c.Y - e.Y / 2) < botY + 0.45 and e.Z > L * 0.4 and e.Y < (pr.Top[math.floor(#pr.Top / 2)] - botY) * 1.6 then
 				table.insert(side, p)
 			end
 		end
 	end
 	if #side > 0 then return side, side, "side" end
+	if #both > 0 then return both, both, "both" end
 	if #tm > 0 then return tm, {}, "tm" end
 	return nil
 end

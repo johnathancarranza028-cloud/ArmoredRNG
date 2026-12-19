@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneKit — shared set-dressing, crew voices, buildings and gunnery for the legendary cutscenes.
 	local K = require(SQ.CutsceneKit)(S, X, seed)     (X = { A3, SND, RunService } from LegendaryCutscenes)
@@ -39,26 +40,18 @@ return function(S, X, seed)
 	-- how far each gun can really look round: { left, right, depression, elevation } in degrees. Casemate guns
 	-- (no turret) only lay through a narrow arc - the whole vehicle turns to aim further; turrets go all the way
 	-- round (nil yaw) but every gun has its real elevation limits.
-	K.ARC = {
-		-- casemates / assault guns / open SPGs
-		ISU152 = { 4, 6, 3, 20 }, ISU122 = { 4, 6, 3, 22 }, SU100Y = { 6, 6, 2, 15 }, SU152 = { 6, 6, 5, 18 }, SU85 = { 10, 10, 2, 25 }, SU100 = { 8, 8, 2, 17 },
-		SU76M = { 15, 17, 3, 25 }, Jagdtiger = { 10, 10, 7.5, 15 }, Jagdpanther = { 11, 11, 8, 14 }, Ferdinand = { 14, 14, 8, 14 }, Elefant = { 14, 14, 8, 14 },
-		StuGG = { 10, 10, 6, 20 }, StuGF = { 10, 10, 6, 20 }, StuG = { 10, 10, 6, 20 }, Hetzer = { 5, 11, 6, 12 }, Sturmtiger = { 10, 10, 0, 85 },
-		M7 = { 15, 30, 5, 35 }, M3GMC = { 19, 21, 10, 29 }, Marder = { 21, 21, 5, 22 }, BM13 = { 10, 10, 0, 45 },
-		-- turrets: all round, real elevation
-		Tiger = { nil, nil, 8, 15 }, TigerII = { nil, nil, 8, 15 }, PantherG = { nil, nil, 8, 18 }, PantherSperber = { nil, nil, 8, 18 }, Panther = { nil, nil, 8, 18 },
-		PzIVH = { nil, nil, 8, 20 }, PzIV = { nil, nil, 8, 20 }, PzIIIE = { nil, nil, 10, 20 }, PzIII = { nil, nil, 10, 20 },
-		M4A1 = { nil, nil, 10, 25 }, M4S = { nil, nil, 10, 25 }, M4A2 = { nil, nil, 10, 25 }, M4A3E8 = { nil, nil, 10, 25 }, Jumbo = { nil, nil, 10, 25 },
-		M26 = { nil, nil, 10, 20 }, T26E4 = { nil, nil, 10, 20 }, M10 = { nil, nil, 10, 19 }, M36 = { nil, nil, 10, 20 }, M18 = { nil, nil, 10, 19 }, M24 = { nil, nil, 10, 15 },
-		T34 = { nil, nil, 5, 25 }, T34_1940 = { nil, nil, 5, 25 }, T34_1943 = { nil, nil, 5, 25 }, T3485 = { nil, nil, 5, 22 }, KV1 = { nil, nil, 5, 25 }, KV1Z = { nil, nil, 5, 25 },
-		KV2 = { nil, nil, 3, 18 }, IS2 = { nil, nil, 3, 20 }, SMK = { nil, nil, 5, 25 }, T35 = { nil, nil, 5, 25 },
-		-- British (War Thunder: Churchill VII / Crocodile -12/+20, Comet -12/+20, Black Prince -10/+20, TOG II -10/+20)
-		ChurchillVII = { nil, nil, 12, 20 }, Crocodile = { nil, nil, 12, 20 }, Comet = { nil, nil, 12, 20 }, Cromwell = { nil, nil, 12, 20 },
-		Firefly = { nil, nil, 5, 25 }, BlackPrince = { nil, nil, 10, 20 }, TOGII = { nil, nil, 10, 20 },
-		KV220 = { nil, nil, 5, 25 }, IS3 = { nil, nil, 3, 19 }, Maus = { nil, nil, 7, 23 }, PantherII = { nil, nil, 8, 18 }, TigerP = { nil, nil, 8, 15 },
-		M6A1 = { nil, nil, 10, 30 }, NbFz = { nil, nil, 10, 22 }, T3457 = { nil, nil, 5, 25 },
-		T95 = { 10, 10, 5, 19.5 }, Brummbar = { 15, 15, 8, 30 }, StuIG33B = { 3, 3, 6, 25 },
-	}
+	-- One source of truth since 16 Dec 2026: read from TankCatalog (filled from Squads.GunLimits), the same numbers
+	-- the battle uses. Before, this was a second hand-written table that disagreed with the battle for 30+ vehicles.
+	local Cat = require(script.Parent:WaitForChild("TankCatalog"))
+	local ARC_ALIAS = { Elefant = "Ferdinand", Marder = "Marder3", PzIII = "PzIIIE" }
+	local ARC_FILM = { ISU122 = { 4, 6, 3, 22 } }      -- (film-only vehicles, not in the catalog)
+	K.ARC = setmetatable({}, { __index = function(_, id)
+		if ARC_FILM[id] then return ARC_FILM[id] end
+		local t = Cat.Tanks[ARC_ALIAS[id] or id]
+		if not (t and t.Elev) then return nil end
+		local cas = t.Casemate and t.Casemate <= 90
+		return { cas and (t.CasemateL or t.Casemate) or nil, cas and (t.CasemateR or t.Casemate) or nil, t.Depress or 8, t.Elev }
+	end })
 	K.NOFIT = { Pak38 = true, Pak40 = true, ZiS5Truck = true, OpelBlitz = true, Truck = true, BM13 = true, Puma = true, Laffly = true, Flak88 = true, Jeep = true }
 	K.tanks = {}
 	if not S.__kitTank then
@@ -94,7 +87,7 @@ return function(S, X, seed)
 			for _, r in T.Rigs do if r.Kind ~= "Gun" then pcall(K.fixPivot, T, r) end end
 			-- (once the set is built: if nothing gave this vehicle an engine, it gets one; a static engine sound the
 			-- scene put beside it is taken over and made to idle and rev with the vehicle)
-			task.delay(1.5, function()
+			SCN.delay(1.5, function()
 				if T.__eng or T.Dead or K.NOFIT[id] or not T.Model.Parent or T.Model:GetAttribute("Charred") or not S.folder.Parent then return end
 				local ENGS = {}
 				for k, v in K.ENG do if k ~= "Tracks" and k ~= "Skid" and k ~= "Fire" and k ~= "Fire2" then ENGS[v] = true end end
@@ -263,7 +256,7 @@ return function(S, X, seed)
 			slag(pos + n * 0.1, (out + n).Unit, math.floor(7 * k), 22)
 			burstLight(pos + n * 0.6, Color3.fromRGB(255, 186, 110), 16 * k, 7, 0.6)
 			local w = S.smoke(pos + n * 0.1, 0, 0.35 * k, Color3.fromRGB(120, 114, 106), 1.2, 2.2, (n + Vector3.new(0, 0.8, 0)).Unit, 20)
-			w.Rate = 7; w.Enabled = true; task.delay(2.5, function() if w.Parent then w.Enabled = false end end)
+			w.Rate = 7; w.Enabled = true; SCN.delay(2.5, function() if w.Parent then w.Enabled = false end end)
 			local camD = (S.camCF.Position - pos).Magnitude
 			if camD < 40 then S.shake = math.max(S.shake, 0.35 * k * (1 - camD / 40)) end
 		end
@@ -377,7 +370,7 @@ return function(S, X, seed)
 			-- (every so often one glances off and goes whining away)
 			if rng:NextNumber() < 0.22 then
 				local r = (out + Vector3.new(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0.1, 0.6), rng:NextNumber(-0.3, 0.3))).Unit
-				task.spawn(S.tracer, p, p + r * rng:NextNumber(25, 60), Color3.fromRGB(255, 190, 120), 500, 0.05)
+				SCN.spawn(S.tracer, p, p + r * rng:NextNumber(25, 60), Color3.fromRGB(255, 190, 120), 500, 0.05)
 			end
 			return h
 		end
@@ -518,7 +511,7 @@ return function(S, X, seed)
 				if rng:NextNumber() < 0.35 then
 					-- a round cooking off and flying out
 					local d = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.3, 1.2), rng:NextNumber(-1, 1)).Unit
-					task.spawn(S.tracer, q, q + d * rng:NextNumber(30, 80), Color3.fromRGB(255, 180, 100), 160, 0.25)
+					SCN.spawn(S.tracer, q, q + d * rng:NextNumber(30, 80), Color3.fromRGB(255, 180, 100), 160, 0.25)
 				end
 				S.sound(rng:NextNumber() < 0.5 and SND.Expl or SND.Clang, q, rng:NextNumber(0.35, 0.7), rng:NextNumber(1.1, 1.5), false, 200)
 			end)
@@ -544,14 +537,14 @@ return function(S, X, seed)
 				S.shake = math.max(S.shake, 2)
 				-- secondaries ripping through it, rounds flung out in every direction
 				for i = 1, 5 do
-					task.delay(0.15 + i * rng:NextNumber(0.12, 0.3), function()
+					SCN.delay(0.15 + i * rng:NextNumber(0.12, 0.3), function()
 						local q = ring + Vector3.new(rng:NextNumber(-1.5, 1.5), rng:NextNumber(0, 2), rng:NextNumber(-2, 2))
 						S.flash(q, 10, Color3.fromRGB(255, 200, 130), 0.15)
 						S.fire(q, 20, 2.5, 26, 0.5, Vector3.yAxis, 60)
 						S.sound(SND.Expl, q, 0.8, rng:NextNumber(0.9, 1.2), false, 600)
 						for _ = 1, 4 do
 							local d = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.2, 1.4), rng:NextNumber(-1, 1)).Unit
-							task.spawn(S.tracer, q, q + d * rng:NextNumber(40, 110), Color3.fromRGB(255, 190, 110), 200, 0.3)
+							SCN.spawn(S.tracer, q, q + d * rng:NextNumber(40, 110), Color3.fromRGB(255, 190, 110), 200, 0.3)
 						end
 					end)
 				end
@@ -602,7 +595,7 @@ return function(S, X, seed)
 				end)
 				S.shake = math.max(S.shake, 1)
 				cookOff(T, hatch - Vector3.new(0, 0.5, 0), 10)
-				task.delay(6, function() if T.Model.Parent then longFire(T, hatch, 1.6) end end)
+				SCN.delay(6, function() if T.Model.Parent then longFire(T, hatch, 1.6) end end)
 			else
 				baseBrew(T)
 				cookOff(T, ring, 6)
@@ -612,12 +605,12 @@ return function(S, X, seed)
 			-- (and it goes on burning inside: flames licking out of the turret ring / open hatches for the rest of
 			-- the film, an orange glow flickering on the hull and the ground round it - at night it is the light)
 			if kind ~= "torch" then
-				task.delay(2.5, function()
+				SCN.delay(2.5, function()
 					if not (T.Model.Parent and S.folder.Parent) then return end
 					longFire(T, ring + Vector3.new(0, 0.3, 0), 1.3)
 				end)
 			end
-			task.delay(0.3, function() pcall(K.wreckMarks, T, 2, 1) end)
+			SCN.delay(0.3, function() pcall(K.wreckMarks, T, 2, 1) end)
 			return kind
 		end
 		S.brewUp = function(T, ...) return K.death(T) end
@@ -707,7 +700,7 @@ return function(S, X, seed)
 						end
 					end
 					K.char(T.Model, rng:NextNumber(0.75, 0.9))
-					if K.wreckMarks then task.defer(pcall, K.wreckMarks, T, 2, 1, C + Vector3.new(0, 4, 0)) end
+					if K.wreckMarks then SCN.defer(pcall, K.wreckMarks, T, 2, 1, C + Vector3.new(0, 4, 0)) end
 					local sm = K.column(p + Vector3.new(0, T.Size.Y, 0), rng:NextNumber(1.6, 3), true)
 					if sm then sm.Rate = 4 end
 					if rng:NextNumber() < 0.5 then
@@ -737,13 +730,15 @@ return function(S, X, seed)
 				end
 			end
 		end
-		-- anti-tank obstacles: Czech hedgehogs of crossed rails
-		for _ = 1, o.Hedgehogs or 0 do
-			local p = spot()
-			if p then
-				local base = CFrame.new(p + Vector3.new(0, 1.1, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6.3), 0)
-				for _, rot in { CFrame.Angles(0, 0, math.rad(55)), CFrame.Angles(0, math.rad(90), math.rad(55)), CFrame.Angles(math.rad(55), 0, 0) * CFrame.Angles(0, 0, math.rad(90)) } do
-					S.P("Rail", Vector3.new(3.2, 0.28, 0.28), base * rot, Color3.fromRGB(70, 62, 56), Enum.Material.CorrodedMetal)
+		-- anti-tank obstacles: Czech hedgehogs, the game's one real design (Squads.Hedgehog; o.HogVariant picks
+		-- Czech / Omaha / Soviet, o.Snow lays snow on them). 11 Dec 2026: the old arms met at 48-62-90 deg with
+		-- tips under the ground and in the air.
+		if (o.Hedgehogs or 0) > 0 then
+			local Hog = require(script.Parent:WaitForChild("Hedgehog"))
+			for _ = 1, o.Hedgehogs do
+				local p = spot()
+				if p then
+					Hog.Build(CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, 6.3), 0), o.HogVariant or "Czech", S.folder, { Snow = o.Snow, Collide = false })
 				end
 			end
 		end
@@ -803,7 +798,7 @@ return function(S, X, seed)
 				local p = C + Vector3.new(math.cos(a) * d, 1, math.sin(a) * d)
 				S.flash(p, rng:NextNumber(10, 22), Color3.fromRGB(255, 190, 120), 0.18)
 				local sm = S.smoke(p + Vector3.new(0, 3, 0), 10, rng:NextNumber(6, 10), Color3.fromRGB(90, 84, 78), 6, 8, Vector3.yAxis, 30)
-				task.delay(math.min(2.5, d / 340), function()
+				SCN.delay(math.min(2.5, d / 340), function()
 					if S.folder.Parent then S.sound(rng:NextNumber() < 0.5 and SND.Boom or SND.Tail, (S.camCF * CFrame.new(0, 0, -30)).Position, (bo.Vol or 0.5) * rng:NextNumber(0.6, 1), rng:NextNumber(0.6, 0.85), false, 200) end
 				end)
 			end)
@@ -819,11 +814,11 @@ return function(S, X, seed)
 				local p = C + Vector3.new(math.cos(a) * d, rng:NextNumber(2, 6), math.sin(a) * d)
 				local q = p + Vector3.new(rng:NextNumber(-120, 120), rng:NextNumber(4, 30), rng:NextNumber(-120, 120))
 				local col = rng:NextNumber() < 0.5 and Color3.fromRGB(255, 120, 90) or Color3.fromRGB(150, 255, 150)
-				task.spawn(function()
+				SCN.spawn(function()
 					for _ = 1, rng:NextInteger(4, 9) do
 						if not S.folder.Parent then return end
 						local q2 = q + Vector3.new(rng:NextNumber(-6, 6), rng:NextNumber(-3, 3), rng:NextNumber(-6, 6))
-						task.spawn(S.tracer, p, q2, col, 500, 0.18)
+						SCN.spawn(S.tracer, p, q2, col, 500, 0.18)
 						task.wait(0.09)
 					end
 				end)
@@ -1050,7 +1045,7 @@ return function(S, X, seed)
 				p.CastShadow = false; p.Transparency = rng:NextNumber(0.35, 0.65); p.CanQuery = false
 			end
 			if not snow and mat == Enum.Material.Grass and opts.Tufts ~= false then
-				task.defer(function()
+				SCN.defer(function()
 					local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = { S.folder }
 					local flipped = {}
 					for _, p in S.folder:GetDescendants() do if p:IsA("BasePart") and not p.CanQuery and p.Name ~= "GroundPatch" and p.Transparency < 1 then p.CanQuery = true; table.insert(flipped, p) end end
@@ -1064,7 +1059,7 @@ return function(S, X, seed)
 				end)
 			end
 		end
-		if opts.Horizon ~= false then task.defer(K.horizon, col, mat, gy, opts) end
+		if opts.Horizon ~= false then SCN.defer(K.horizon, col, mat, gy, opts) end
 		return plate
 	end
 	-- THE HORIZON: whatever the scene, the world doesn't stop at the edge of the set. A ring of woods in clumps
@@ -1335,12 +1330,13 @@ return function(S, X, seed)
 		local r = opts.Rig or T.Turret
 		local mp, dir = T.muzzle(r)
 		local k = opts.K or math.clamp(cal / 90, 0.5, 2.2)
-		S.gunBlast(mp, dir, k, { Smoke = opts.Smoke or 0.6, Dust = opts.Dust or Color3.fromRGB(150, 136, 110), Shake = opts.Shake })
+		-- (the battlefield's blast, sized by the real calibre; the tank's own gun says whether it has a muzzle brake)
+		S.gunBlast(mp, dir, k, { Cal = cal, Tank = T, Brake = opts.Brake, Smoke = opts.Smoke or 0.6, Dust = opts.Dust or Color3.fromRGB(150, 136, 110), Shake = opts.Shake })
 		local g = K.GUN[cal] or K.GUN[88]
 		S.sound(g[1], mp, opts.Vol or 1.0, g[2] * (opts.Pitch or 1), false, opts.MinD or 300)
 		if cal >= 122 or opts.Boom then S.sound(SND.Boom, mp, 0.6, 0.8, false, 400) end
 		-- the report rolling back off the landscape
-		if SND.Tail then task.delay(0.12, function() S.sound(SND.Tail, mp, math.clamp(cal / 120, 0.3, 0.9), 0.9 + rng:NextNumber(-0.06, 0.06), false, 600) end) end
+		if SND.Tail then SCN.delay(0.12, function() S.sound(SND.Tail, mp, math.clamp(cal / 120, 0.3, 0.9), 0.9 + rng:NextNumber(-0.06, 0.06), false, 600) end) end
 		T.Shake = math.max(T.Shake, math.min(opts.Rock or math.clamp(cal / 120, 0.3, 1.0), 1.0))
 		return mp, dir
 	end
@@ -1387,12 +1383,12 @@ return function(S, X, seed)
 		for _, e in list do
 			local d = e[1]
 			local t0 = (e[2] / far) ^ 0.8 * dur + rng:NextNumber(0, dur * 0.15)
-			task.delay(t0, function()
+			SCN.delay(t0, function()
 				if not d.Parent then return end
 				local sa = d:FindFirstChildOfClass("SurfaceAppearance"); if sa then pcall(function() TS:Create(sa, TweenInfo.new(1.4), { Color = Color3.fromRGB(110, 96, 84) }):Play() end) end
 				for _, t in d:GetChildren() do if t:IsA("Texture") or t:IsA("Decal") then pcall(function() TS:Create(t, TweenInfo.new(1.4), { Color3 = Color3.fromRGB(90, 80, 70) }):Play() end) end end
 				TS:Create(d, TweenInfo.new(1.4, Enum.EasingStyle.Quad), { Color = d.Color:Lerp(Color3.fromRGB(40, 34, 30), 0.55) }):Play()
-				task.delay(1.3 + rng:NextNumber(0, 1.2), function() burnPart(d) end)
+				SCN.delay(1.3 + rng:NextNumber(0, 1.2), function() burnPart(d) end)
 			end)
 		end
 	end
@@ -1429,11 +1425,11 @@ return function(S, X, seed)
 		opts = opts or {}
 		local aim = (T.Base * CFrame.new(aimLocal)).Position
 		if opts.Blast ~= false then
-			S.gunBlast(from, (aim - from).Unit, opts.K or 0.7, { Smoke = 0.5, Dust = opts.Dust or Color3.fromRGB(130, 120, 100), Shake = false })
+			S.gunBlast(from, (aim - from).Unit, opts.K or 0.7, { Cal = opts.Cal or 75, Tank = opts.Shooter, Brake = opts.Brake, Smoke = 0.5, Dust = opts.Dust or Color3.fromRGB(130, 120, 100), Shake = false })
 			local g = K.GUN[opts.Cal or 75] or K.GUN[75]
 			S.sound(g[1], from, opts.Vol or 0.8, g[2], false, 300)
 		end
-		task.spawn(function()
+		SCN.spawn(function()
 			local h = S.strike(T.Model, from, aim)
 			local hit = h and h.Position or aim
 			S.tracer(from, hit, Color3.fromRGB(255, 150, 90), opts.Speed or 600, 0.25)
@@ -1561,7 +1557,7 @@ return function(S, X, seed)
 			-- (a driven tank always gets its own engine and track clatter, unless the scene gave it one)
 			if not snd then
 				snd = true
-				task.defer(function()
+				SCN.defer(function()
 					if T.Dead then return end
 					if not T.__eng then K.engine(T, K.engineId(T), c, 0.55) end
 					-- dust (or powder snow) kicked up behind the tracks, and exhaust smoke puffing off the engine deck
@@ -2130,7 +2126,7 @@ return function(S, X, seed)
 		local l = subtitles()
 		subGen += 1; local g = subGen
 		l.Text = text; l.TextTransparency = 0
-		task.delay(dur or 3, function() if subGen == g and l.Parent then l.TextTransparency = 1 end end)
+		SCN.delay(dur or 3, function() if subGen == g and l.Parent then l.TextTransparency = 1 end end)
 	end
 	-- voices: who -> { Id, Speed, Pitch, Radio }; lines: key -> { who, text }. Returns say(key) -> seconds
 	function K.voices(lines, voices)
@@ -2161,7 +2157,7 @@ return function(S, X, seed)
 				t.Parent = S.folder
 				local w = Instance.new("Wire"); w.SourceInstance = t; w.TargetInstance = bus[L[1]]; w.Parent = t
 				tts[key] = t
-				task.spawn(function() pcall(function() t:LoadAsync() end) end)
+				SCN.spawn(function() pcall(function() t:LoadAsync() end) end)
 			end
 		end) end
 		return function(key)
@@ -2194,11 +2190,11 @@ return function(S, X, seed)
 			l.Position = UDim2.new(0, 40, 1, -60 - (#lines - i) * (vy / 26)); l.Size = UDim2.new(0.6, 0, 0, vy / 28)
 			l.Font = Enum.Font.SpecialElite; l.TextSize = math.clamp(math.floor(vy / (i == 1 and 26 or 34)), 16, 40); l.TextXAlignment = Enum.TextXAlignment.Left
 			l.TextColor3 = Color3.fromRGB(236, 230, 214); l.TextStrokeTransparency = 0.4; l.Text = ""; l.Parent = g
-			task.spawn(function()
+			SCN.spawn(function()
 				for c = 1, #s do l.Text = s:sub(1, c); task.wait(0.035) end
 			end)
 		end
-		task.delay(dur or 4, function()
+		SCN.delay(dur or 4, function()
 			for _, l in g:GetChildren() do game:GetService("TweenService"):Create(l, TweenInfo.new(0.8), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play() end
 			task.wait(1); g:Destroy()
 		end)

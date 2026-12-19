@@ -34,6 +34,12 @@ function R.Rig(m: Model)
 	local rc = m.Turret:GetAttribute("RingCentre")
 	local ringXZ = rc and root.CFrame:PointToWorldSpace(rc) or tb.Position
 	local ring = rot + Vector3.new(ringXZ.X, tb.Position.Y - tb.Size.Y * 0.35, ringXZ.Z)
+	-- (a casemate gun swings about its trunnion, as in battle: SessionKit.TankRig and Squads.RigPivot, 17 Dec 2026)
+	local RP = require(game.ReplicatedStorage.Squads.RigPivot)
+	if RP.IsCasemate(m:GetAttribute("TankId")) then
+		local on = RP.Trunnion(m.Turret.Gun)
+		if on then ring = rot + on end
+	end
 	local tm = Instance.new("Motor6D"); tm.Name = "TurretMotor"; tm.Part0 = root; tm.Part1 = tb
 	tm.C0 = root.CFrame:ToObjectSpace(ring); tm.C1 = tb.CFrame:ToObjectSpace(ring); tm.Parent = root
 	local trun = rot + mantlet.Position
@@ -110,6 +116,50 @@ function R.Rig(m: Model)
 	end
 	local secBaseSet = {}
 	for _, s in secs do secBaseSet[s.Base] = true end
+
+	-- a towed trailer (the Crocodile's fuel trailer, a `Trailer` model with a `TrailerBody`): its own piece hung on
+	-- the tow hitch - Motor6D "TrailerHitch" from the Root to the body at the template's `Hitch` point (Root space) -
+	-- with each tyre on a Motor6D "TrailerAxle" to the body and its rim, hub, bolts and lugs welded to the tyre, so
+	-- the whole wheel turns as one. The server keeps it straight behind; each client (TrailerFX) swings and pitches
+	-- it after the hitch so its wheels stay on the ground, and rolls the wheels. (Before Dec 2026 it was welded
+	-- rigid to the hull: on a slope its wheels sank into the ground or hung in the air.)
+	local trailer = m:FindFirstChild("Trailer")
+	local tBody = trailer and trailer:FindFirstChild("TrailerBody")
+	local hitch = m:GetAttribute("Hitch")
+	if tBody and typeof(hitch) == "Vector3" then
+		local hcf = rot + root.CFrame:PointToWorldSpace(hitch)
+		local hm = Instance.new("Motor6D"); hm.Name = "TrailerHitch"; hm.Part0 = root; hm.Part1 = tBody
+		hm.C0 = root.CFrame:ToObjectSpace(hcf); hm.C1 = tBody.CFrame:ToObjectSpace(hcf); hm.Parent = root
+		-- (tagged, so TrailerFX finds it by its tag instead of hearing about every instance added to the workspace)
+		hm:AddTag("TrailerHitch")
+		secBaseSet[tBody] = true
+		local tyres = {}
+		for _, q in trailer:GetDescendants() do
+			if q:IsA("BasePart") and q.Name == "TrailerWheel" then
+				local wcf = rot + q.Position
+				local am = Instance.new("Motor6D"); am.Name = "TrailerAxle"; am.Part0 = tBody; am.Part1 = q
+				am.C0 = tBody.CFrame:ToObjectSpace(wcf); am.C1 = q.CFrame:ToObjectSpace(wcf); am.Parent = tBody
+				am:SetAttribute("R", q.Size.Y / 2)
+				secBaseSet[q] = true
+				table.insert(tyres, q)
+			end
+		end
+		local ON_TYRE = { TrailerWheelRim = true, TrailerWheelHub = true, WheelBolt = true, TyreLug = true }
+		for _, q in trailer:GetDescendants() do
+			if q:IsA("BasePart") and not secBaseSet[q] then
+				local to = tBody
+				if ON_TYRE[q.Name] then
+					local best, bd = nil, math.huge
+					for _, t in tyres do
+						local d = (q.Position - t.Position).Magnitude
+						if d < bd then best, bd = t, d end
+					end
+					if best and bd < best.Size.Y * 0.75 then to = best end
+				end
+				secBase[q] = to
+			end
+		end
+	end
 
 	for _, q in m:GetDescendants() do
 		if q:IsA("BasePart") then

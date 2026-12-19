@@ -196,7 +196,8 @@ conn = RunService.RenderStepped:Connect(function(dt)
 	local k = 0
 	for i, s in STEPS do
 		if s[2]() then k = i else
-			status.Text = s[1]
+			-- (ProfileWait: the server says why the service record is taking a while - Profiles' session lock)
+			status.Text = (i == 2 and player:GetAttribute("ProfileWait")) or s[1]
 			break
 		end
 	end

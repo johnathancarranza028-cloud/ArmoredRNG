@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	M26 PERSHING - Cologne, 6 March 1945. The cathedral square, the twin spires black against a grey sky, rubble
 	everywhere. A Panther sits at the far side of the square, by the cathedral. A Pershing noses round the corner.
@@ -284,7 +285,7 @@ return function(S, X)
 	S.focus(30, 20)
 	S.camCF = CFrame.lookAt(M.Base.Position + Vector3.new(-14, 2.4, 10), PP + Vector3.new(0, 4, 0))
 	local mp = K.fire(M, 90, { K = 1.5 })
-	task.spawn(function() K.shot(mp, PP + Vector3.new(0, 2.4, 0), { Hit = "he", K = 0.7, Speed = 900 }) end)
+	SCN.spawn(function() K.shot(mp, PP + Vector3.new(0, 2.4, 0), { Hit = "he", K = 0.7, Speed = 900 }) end)
 	S.wait(0.2)
 	whine2:Stop()
 	if P.Turret then P.Turret.Yaw = P.Turret.Yaw end

@@ -9,6 +9,9 @@
 	barricades and tank no-go volumes are never driven through.
 	R.Run(areaName) -> summary. New road parts are named "RoadLink" (marked Joined), roadblocks "RoadBlock"
 	(in Barricades). Re-run RoadWorks afterwards for the road dressing.
+	11 Dec 2026: a new stretch stops at the near edge of the road it meets (it used to run 0.6 studs into it, and a
+	road end already overlapping another counted as a gap), and RoadWorks.Untangle runs at the end, so no two
+	road surfaces ever overlap. Only flat, square road parts are measured (Untangle's wedge triangles are left out).
 ]]
 local R = {}
 local function isRoad(d) return d:IsA("BasePart") and (d.Name:find("Road") ~= nil or d.Name == "Lane" or d.Name == "CrossStreet") and d.Name ~= "RoadBlock" end
@@ -28,7 +31,7 @@ function R.Run(areaName)
 	local BX0, BZ0, BX1, BZ1 = D.X0, D.Z0, D.X0 + D.COLS * D.CELL, D.Z0 + D.ROWS * D.CELL
 	local roads = {}
 	for _, d in area.Ground:GetDescendants() do
-		if isRoad(d) and math.abs(d.CFrame.UpVector.Y) > 0.99 then table.insert(roads, rectOf(d)) end
+		if isRoad(d) and d.ClassName == "Part" and math.abs(d.CFrame.UpVector.Y) > 0.99 then table.insert(roads, rectOf(d)) end
 	end
 	-- what a road may not be laid through / what gets cleared off it
 	local hard, soft = {}, {}
@@ -116,10 +119,10 @@ function R.Run(areaName)
 					local d
 					if ax then if ez >= o.z0 + 1 and ez <= o.z1 - 1 then d = e > 0 and (o.x0 - ex) or (ex - o.x1) end
 					else if ex >= o.x0 + 1 and ex <= o.x1 - 1 then d = e > 0 and (o.z0 - ez) or (ez - o.z1) end end
-					if d and d > -0.5 and (not best or d < best) then best, bo = d, o end
+					if d and d > 0.05 and (not best or d < best) then best, bo = d, o end
 				end end
 				if best and best <= 170 then
-					local reach = best + 0.6
+					local reach = best
 					local x0, x1, z0, z1
 					if ax then x0, x1 = e > 0 and ex or ex - reach, e > 0 and ex + reach or ex; z0, z1 = r.z0, r.z1
 					else z0, z1 = e > 0 and ez or ez - reach, e > 0 and ez + reach or ez; x0, x1 = r.x0, r.x1 end
@@ -145,13 +148,13 @@ function R.Run(areaName)
 							local d
 							if ax then if cx >= o.x0 + 1 and cx <= o.x1 - 1 then d = s > 0 and (o.z0 - sqz1) or (sqz0 - o.z1) end
 							else if cz >= o.z0 + 1 and cz <= o.z1 - 1 then d = s > 0 and (o.x0 - sqx1) or (sqx0 - o.x1) end end
-							if d and d > -0.5 and (not bb or d < bb) then bb, bo2 = d, o end
+							if d and d > 0.05 and (not bb or d < bb) then bb, bo2 = d, o end
 						end end
 						if bb and bb <= 130 then table.insert(options, { s = s, d = bb }) end
 					end
 					table.sort(options, function(a, b) return a.d < b.d end)
 					for _, op in options do
-						local reach = op.d + 0.6
+						local reach = op.d
 						local x0, x1, z0, z1
 						if ax then x0, x1 = sqx0, sqx1; z0, z1 = op.s > 0 and sqz1 or sqz0 - reach, op.s > 0 and sqz1 + reach or sqz0
 						else z0, z1 = sqz0, sqz1; x0, x1 = op.s > 0 and sqx1 or sqx0 - reach, op.s > 0 and sqx1 + reach or sqx0 end
@@ -179,8 +182,8 @@ function R.Run(areaName)
 								local d
 								if ax then if cx >= o.x0 + 1 and cx <= o.x1 - 1 then d = s > 0 and (o.z0 - sqz1) or (sqz0 - o.z1) end
 								else if cz >= o.z0 + 1 and cz <= o.z1 - 1 then d = s > 0 and (o.x0 - sqx1) or (sqx0 - o.x1) end end
-								if d and d > -0.5 and d <= 110 and (not found or d < found.d) then
-									local reach = d + 0.6
+								if d and d > 0.05 and d <= 110 and (not found or d < found.d) then
+									local reach = d
 									local a0, a1, b0, b1
 									if ax then a0, a1 = sqx0, sqx1; b0, b1 = s > 0 and sqz1 or sqz0 - reach, s > 0 and sqz1 + reach or sqz0
 									else b0, b1 = sqz0, sqz1; a0, a1 = s > 0 and sqx1 or sqx0 - reach, s > 0 and sqx1 + reach or sqx0 end
@@ -208,6 +211,9 @@ function R.Run(areaName)
 			end
 		end
 	end
-	return string.format("%s: %d roads · carried straight on %d · dog-legs %d · roadblocks %d · run off the map edge %d · props cleared %d", areaName, count, nStraight, nLeg, nBlock, nEdge, cleared)
+	-- no two road surfaces may overlap (house rule): cut whatever still does so the roads meet edge to edge
+	local RW = game.ServerStorage.Tools:FindFirstChild("RoadWorks")
+	local untangled = RW and require(RW).Untangle(areaName) or "RoadWorks missing: not untangled"
+	return string.format("%s: %d roads · carried straight on %d · dog-legs %d · roadblocks %d · run off the map edge %d · props cleared %d | %s", areaName, count, nStraight, nLeg, nBlock, nEdge, cleared, tostring(untangled))
 end
 return R

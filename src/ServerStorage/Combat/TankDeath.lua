@@ -5,6 +5,8 @@
 	    · fire in the hull and a column of black smoke
 	    · opts.AmmoRack: the ammunition goes up — a fireball, a jet of flame out of the hatches, the turret
 	      is blown off its ring and thrown into the air, and the rounds keep cooking off for a few seconds
+	      (a casemate gun - StuG, ISU-152, SU-76M: model attribute Casemate - has no turret to throw: fireball and
+	      flames only, the gun stays where it was laid; owner 11 Dec 2026)
 ]]
 local D = {}
 local CHAR = Color3.fromRGB(32, 29, 26)
@@ -119,7 +121,7 @@ function D.Wreck(u, Battle, opts)
 		m:SetAttribute("AmmoRacked", true)
 		Battle.Fx("AmmoRack", pos + Vector3.new(0, 2.2, 0), m)
 		Battle.Text(pos + Vector3.new(0, 6, 0), "AMMO RACK!", Color3.fromRGB(255, 90, 40))
-		throwTurret(u, opts.Dir)
+		if not m:GetAttribute("Casemate") then throwTurret(u, opts.Dir) end
 	else
 		Battle.Fx("Explosion", pos + Vector3.new(0, 2, 0), Vector3.yAxis, 3.5)
 	end

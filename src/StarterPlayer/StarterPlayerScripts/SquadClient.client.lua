@@ -7,11 +7,14 @@
 	  • Also animates every tank's turret (idle scanning / forward while driving).
 ]]
 local Players = game:GetService("Players")
+local TextCase = require(game.ReplicatedStorage:WaitForChild("Squads"):WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local Squads = game.ReplicatedStorage:WaitForChild("Squads")
 local Command = Squads:WaitForChild("SquadCommand")
+-- one button, one action (5 Dec 2026): a controller press goes to the highest context that's active
+local Ctx = require(Squads:WaitForChild("InputContext"))
 local ZoneMap = require(Squads:WaitForChild("ZoneMap"))
 local D = ZoneMap.Data
 local squadsFolder = workspace:WaitForChild("Squads")
@@ -177,7 +180,14 @@ local function toggleAuto()
 	Command:FireServer("Auto", not (player:GetAttribute("AutoMode") == true))
 end
 autoBtn.Activated:Connect(function() toggleAuto() end)
-player:GetAttributeChangedSignal("AutoMode"):Connect(refreshAuto)
+local refreshSelRef   -- (refreshSelection, defined further down)
+player:GetAttributeChangedSignal("AutoMode"):Connect(function()
+	refreshAuto()
+	-- AUTO switched off: its "AUTO: taking ..." line goes back to the normal selection hint
+	if player:GetAttribute("AutoMode") ~= true and hint.Text:sub(1, 5) == "AUTO:" then
+		if refreshSelRef then refreshSelRef() else hint.Text = "" end
+	end
+end)
 player:GetAttributeChangedSignal("AutoAllowed"):Connect(refreshAuto)
 player:GetAttributeChangedSignal("AutoStatus"):Connect(function()
 	if player:GetAttribute("AutoMode") then hint.Text = "AUTO: " .. tostring(player:GetAttribute("AutoStatus") or "") end
@@ -240,7 +250,14 @@ end
 -- a point: right-clicked ground (the tanks go exactly there); nil: a zone picked on the map
 local moveMarker
 local function order(zone, point)
-	if not ZoneMap.CanOrder(zone, "Allied") then return false end
+	if not ZoneMap.CanOrder(zone, "Allied") then
+		-- (said out loud, in the order toast - a map click on such a zone used to do nothing at all, 11 Dec. Set
+		--  locally: the TargetFeedback handler below shows it in red like the server's refusals)
+		local z = D and D.Zones[zone]
+		local zn = z and z.name ~= "" and z.name or "that zone"
+		player:SetAttribute("TargetFeedback", "Can't reach " .. TextCase.upper(zn) .. ": take a neighbouring zone first.|" .. tostring(os.clock()))
+		return false
+	end
 	if point then
 		Command:FireServer("MoveTo", zone, selectedIds(), slowMode and "Slow" or "Normal", point)
 		-- a brief ring where they were sent
@@ -362,7 +379,7 @@ local function buildMap()
 		local b = Instance.new("TextButton"); b.AnchorPoint = Vector2.new(0.5, 0.5); b.Position = toMap(z.x, z.z)
 		b.Size = UDim2.fromOffset(z.home and 26 or 18, z.home and 26 or 18); b.Text = ""; b.ZIndex = 6; b.Name = "Marker_" .. z.id; b.Parent = map; corner(b, 99)
 		local st = Instance.new("UIStroke"); st.Thickness = 2; st.Color = Color3.new(1, 1, 1); st.Parent = b
-		local name = z.home and (z.name ~= "" and z.name or "BASE CAMP"):upper() or z.name
+		local name = z.home and TextCase.upper(z.name ~= "" and z.name or "BASE CAMP") or z.name
 		local lbl = txt(b, name, UDim2.fromOffset(150, 16), UDim2.new(0.5, -75, 1, 2), 12)
 		lbl.ZIndex = 7; lbl.TextStrokeTransparency = 0.25
 		local cap = txt(b, "", UDim2.fromOffset(60, 14), UDim2.new(0.5, -30, 0, -16), 11)
@@ -484,7 +501,8 @@ local function myUnit(i)
 	return f and f:FindFirstChild("Tank_" .. i)
 end
 local highlights = {}
-local function refreshSelection()
+local refreshSelection
+function refreshSelection()
 	for i = 1, 6 do
 		local on = selected[i] == true
 		cards[i].Stroke.Enabled = on
@@ -522,6 +540,7 @@ local function refreshSelection()
 	hint.Text = n == 0 and "No tanks selected — orders go to the whole platoon.  Click a zone on the map [M] or right-click the ground."
 		or string.format("%d tank%s selected — right-click the ground to send them, left-click an enemy to target it.", n, n == 1 and "" or "s")
 end
+refreshSelRef = refreshSelection
 local function toggle(i, exclusive)
 	if exclusive then local was = selected[i]; table.clear(selected); selected[i] = not was or nil
 	else selected[i] = not selected[i] or nil end
@@ -543,35 +562,63 @@ local function togglePanel() panel.Visible = not panel.Visible end
 panel:GetPropertyChangedSignal("Visible"):Connect(function() gui:SetAttribute("MapOpen", panel.Visible); if panel.Visible then gui:SetAttribute("MapOpened", true) end end)
 mapBtn.Activated:Connect(function() togglePanel() end)
 closeBtn.Activated:Connect(function() panel.Visible = false end)
+-- an HQ window (inventory, crates, upgrades...) opened while the map is up: the map closes - it sat dimmed
+-- underneath and its shade swallowed clicks meant for the window's own close button (playtest, 4 Dec)
+task.spawn(function()
+	local g = player:WaitForChild("PlayerGui"):WaitForChild("Garage", 60)
+	if not g then return end
+	g:GetAttributeChangedSignal("Open"):Connect(function()
+		if g:GetAttribute("Open") and panel.Visible then panel.Visible = false end
+	end)
+end)
 
--- wrecks that can be scrapped carry a small "SCRAP +N" tag when the camera is near
+-- wrecks that can be scrapped carry a small "SCRAP +N" tag when the camera is near; the map's own wrecks in our
+-- battle's copy (CollectionService "MapWreck", SessionKit.MapWrecks) a quieter "SALVAGE +N" one, from closer
 do
 	local tags = {}
+	local CS = game:GetService("CollectionService")
+	local function candidates()
+		local t = {}
+		for _, fo in squadsFolder:GetChildren() do for _, x in fo:GetChildren() do table.insert(t, x) end end
+		-- (only our battle's copy is in workspace.Areas: SessionView puts everyone else's away)
+		local areas = workspace:FindFirstChild("Areas")
+		for _, x in CS:GetTagged("MapWreck") do
+			if areas and x:IsDescendantOf(areas) then table.insert(t, x) end
+		end
+		return t
+	end
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
 			local cam = workspace.CurrentCamera
 			local seen = {}
-			for _, f in (function() local t = {} for _, fo in squadsFolder:GetChildren() do for _, x in fo:GetChildren() do table.insert(t, x) end end return t end)() do
+			for _, f in candidates() do
 				if f:IsA("Model") and f:GetAttribute("ScrapValue") then
 					seen[f] = true
 					if not tags[f] then
 						-- the tag is a button: click / tap it (or point the crosshair and press A) to send the recovery vehicle
 						local adorn = f.PrimaryPart or f:FindFirstChildWhichIsA("BasePart", true)
 						local bb = Instance.new("BillboardGui"); bb.Size = UDim2.fromOffset(124, 24); bb.StudsOffsetWorldSpace = Vector3.new(0, 4.5, 0)
-						bb.AlwaysOnTop = true; bb.MaxDistance = 160; bb.Adornee = adorn; bb.Active = true
+						bb.AlwaysOnTop = true; bb.MaxDistance = f:GetAttribute("Salvage") and 110 or 160; bb.Adornee = adorn; bb.Active = true
 						local l = Instance.new("TextButton"); l.Size = UDim2.fromScale(1, 1); l.BackgroundColor3 = Color3.fromRGB(30, 26, 18); l.BackgroundTransparency = 0.25
 						l.TextColor3 = Color3.fromRGB(240, 200, 90); l.Font = Enum.Font.GothamBold; l.TextSize = 12; l.AutoButtonColor = true
 						l.Text = ""; l.Parent = bb; corner(l, 4)
-						l.Activated:Connect(function() if adorn and adorn.Parent then Command:FireServer("Scrap", selectedIds(), adorn) end end)
+						l.Activated:Connect(function() local a = bb.Adornee; if a and a.Parent then Command:FireServer("Scrap", selectedIds(), a) end end)
 						bb.Parent = gui; tags[f] = bb
+					elseif not tags[f].Adornee then
+						-- (a map wreck's parts may still have been on their way to this client when its tag was made)
+						tags[f].Adornee = f.PrimaryPart or f:FindFirstChildWhichIsA("BasePart", true)
 					end
 					local l = tags[f]:FindFirstChildWhichIsA("TextButton")
 					if l then
 						local q = f:GetAttribute("Recovering")
 						local sv = f:GetAttribute("ScrapValue") or 0
-						local want = q and "RECOVERY QUEUED" or (sv > 0 and ("RECOVER  +" .. sv) or "CLEAR WRECK")
-						if l.Text ~= want then l.Text = want; l.TextColor3 = q and Color3.fromRGB(140, 210, 255) or Color3.fromRGB(240, 200, 90) end
+						local sal = f:GetAttribute("Salvage")
+						local want = q and "RECOVERY QUEUED" or (sv > 0 and ((sal and "SALVAGE  +" or "RECOVER  +") .. sv) or "CLEAR WRECK")
+						if l.Text ~= want then
+							l.Text = want; l.TextColor3 = q and Color3.fromRGB(140, 210, 255) or (sal and Color3.fromRGB(190, 182, 160) or Color3.fromRGB(240, 200, 90))
+							if sal then l.BackgroundTransparency = 0.45; l.TextSize = 11 end
+						end
 					end
 				end
 			end
@@ -585,7 +632,7 @@ player:GetAttributeChangedSignal("TargetFeedback"):Connect(function()
 	if typeof(v) ~= "string" then return end
 	local msg = v:match("^(.-)|") or v
 	hint.Text = msg
-	local bad = msg:find("No line") or msg:find("No smoke") or msg:find("Out of smoke") or msg:find("Can't lay")
+	local bad = msg:find("No line") or msg:find("No smoke") or msg:find("Out of smoke") or msg:find("Can't lay") or msg:find("Can't reach")
 	hint.TextColor3 = bad and Color3.fromRGB(255, 120, 100) or Color3.fromRGB(150, 240, 130)
 	task.delay(2.5, function() if hint.Text == msg then hint.TextColor3 = COL.Text; refreshSelection() end end)
 end)
@@ -633,7 +680,9 @@ local function worldClick(ray, additive)
 	if hit then
 		local m = hit.Instance:FindFirstAncestorWhichIsA("Model")
 		while m and not m:GetAttribute("Index") do m = m.Parent and m.Parent:FindFirstAncestorWhichIsA("Model") end
-		if m and m:GetAttribute("Owner") == player.UserId then
+		-- (one of yours knocked out: nothing to select - the click goes on through it, so an enemy wreck lying
+		-- under or behind it can still be clicked for recovery)
+		if m and m:GetAttribute("Owner") == player.UserId and m:GetAttribute("State") ~= "Destroyed" then
 			ownHit = true
 			toggle(m:GetAttribute("Index"), not additive)
 		end
@@ -686,7 +735,7 @@ local function groundOrder(ray)
 	if hit then
 		local z = ZoneMap.ZoneAt(hit.Position)
 		if z > 0 then
-			if not order(z, hit.Position) then hint.Text = "Can't send tanks there yet — capture a neighbouring zone first." end
+			order(z, hit.Position)   -- (a zone that can't be ordered yet: order() says so in the toast)
 		end
 	end
 end
@@ -717,12 +766,12 @@ local function driveNow()
 			end
 		end
 	end
-	if pick then Command:FireServer("Drive", pick) else hint.Text = "No tank fit to drive." end
+	if pick then Ctx.DriveRequested(); Command:FireServer("Drive", pick) else hint.Text = "No tank fit to drive." end
 end
 local driveBtn = mkBtn("DRIVE\n[F]", 70, Color3.fromRGB(96, 74, 40)); driveBtn.Name = "DriveButton"; driveBtn.LayoutOrder = 14
 -- the bar's two sizes: full (mouse and keyboard on a big screen) and compact (a controller - console or a pad on
 -- PC - or a phone / small window): narrower cards with just the name and health, command buttons with one short
--- word and the key under it, and the hint line above it gone. The bar fits itself round whatever's in it.
+-- word and the key under it; the hint line above it stays (round 4). The bar fits itself round whatever's in it.
 local CompactInput = require(Squads:WaitForChild("InputMode"))
 local function fitBar()
 	-- (from the buttons' own widths: the on-screen size is distorted by any phone scaling)
@@ -752,7 +801,10 @@ local function applyCompact()
 			end
 		end
 	end
-	hint.Visible = not compactBar
+	-- (the hint line stays on the compact bar too - it carries AUTO's status, and phone players never saw it;
+	--  MobileLayout sizes it above the bar on small screens. First Fight round 4, owner 6 Dec 2026. Still hidden
+	--  while driving, as onDriving below)
+	hint.Visible = player:GetAttribute("Driving") == nil
 	fitBar()
 end
 layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitBar)
@@ -789,8 +841,13 @@ UIS.InputBegan:Connect(function(input, gp)
 	-- controller
 	if Input.IsPad(input) then
 		local kc = input.KeyCode
+		-- (still the tank's for a moment after leaving it: RT pressed to fire as the tank was lost used to toggle AUTO)
+		if Ctx.Driving() then return end
 		if kc == Enum.KeyCode.ButtonB and panel.Visible then panel.Visible = false return end
 		if gp then return end
+		-- the platoon's buttons only while commanding: support aiming and open menus own the pad (Y still closes the map)
+		local ctx = Ctx.Get()
+		if ctx ~= "Commanding" and not (kc == Enum.KeyCode.ButtonY and panel.Visible and ctx == "Menu") then return end
 		local busy = player:GetAttribute("Targeting") or game:GetService("GamepadService").GamepadCursorEnabled
 		-- Y: tap for the map, hold to climb into a tank and drive it (TankDriver)
 		if kc == Enum.KeyCode.ButtonY then
@@ -813,6 +870,8 @@ UIS.InputBegan:Connect(function(input, gp)
 		end
 		return
 	end
+	-- (Escape closes the theatre map; it arrives game-processed, so before that test)
+	if input.KeyCode == Enum.KeyCode.Escape and panel.Visible then panel.Visible = false return end
 	if gp then return end
 	if input.KeyCode == Enum.KeyCode.F then driveNow()
 	elseif input.KeyCode == Enum.KeyCode.M then togglePanel()
@@ -919,6 +978,18 @@ RunService.RenderStepped:Connect(function()
 				local gm = tb and tb:FindFirstChild("GunMotor")
 				if not (tm and gm) then anim[u] = { None = true, Retry = now + 2 }; continue end
 				a = { Root = root, TM = tm, GM = gm, C0 = tm.C0, G0 = gm.C0, Yaw = 0, Pitch = 0, Phase = math.random(0, 3), WY = nil, WP = nil, WR = nil }
+				-- a launcher rack on its own pitch joint (TankRig RackMotor: the Calliope's rack tilts with its 75 mm) and the
+				-- link arms between gun and rack (RackLink: swung so both ends stay on)
+				local rm = tb:FindFirstChild("RackMotor")
+				if rm then
+					a.RM = rm; a.R0 = rm.C0; a.RF = rm:GetAttribute("Follow") or 1
+					a.Links = {}
+					for _, l in tb:GetChildren() do
+						if l.Name == "RackLink" and l:IsA("Motor6D") and l:GetAttribute("RackEnd") then
+							table.insert(a.Links, { J = l, L0 = l.C0, AR = l:GetAttribute("RackEnd"), AG = l:GetAttribute("GunEnd"), GP = l:GetAttribute("GunPivot") })
+						end
+					end
+				end
 				anim[u] = a
 				u.Destroying:Connect(function() anim[u] = nil end)
 			end
@@ -944,6 +1015,19 @@ RunService.RenderStepped:Connect(function()
 			if a.WY == nil or math.abs(a.Yaw - a.WY) > 1e-4 then tm.C0 = a.C0 * CFrame.Angles(0, a.Yaw, 0); a.WY = a.Yaw end
 			if a.WP == nil or math.abs(a.Pitch - a.WP) > 1e-4 or rec ~= a.WR then
 				gm.C0 = a.G0 * CFrame.Angles(a.Pitch, 0, 0) * CFrame.new(0, 0, rec); a.WP = a.Pitch; a.WR = rec
+				if a.RM and a.RM.Parent then
+					local rp = a.Pitch * a.RF
+					local rot = CFrame.Angles(rp, 0, 0)
+					a.RM.C0 = a.R0 * rot
+					-- (in the rack joint's rest frame: the rack end turns about the rack's pins, the gun end about the trunnion)
+					for _, k in a.Links do
+						local ar = rot * k.AR
+						local ag = k.GP + CFrame.Angles(a.Pitch, 0, 0) * (k.AG - k.GP)
+						local d0, d1 = k.AG - k.AR, ag - ar
+						local phi = math.atan2(d1.Y, -d1.Z) - math.atan2(d0.Y, -d0.Z)
+						k.J.C0 = k.L0 * CFrame.new(ar) * CFrame.Angles(phi, 0, 0) * CFrame.new(-k.AR)
+					end
+				end
 			end
 		end
 	end

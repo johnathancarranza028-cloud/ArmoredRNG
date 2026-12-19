@@ -33,6 +33,12 @@ local function setup(net)
 	for _, p in net:GetDescendants() do
 		if p:IsA("BasePart") then local z = R:PointToObjectSpace(p.Position).Z; zmin = math.min(zmin, z); zmax = math.max(zmax, z) end
 	end
+	-- (each net's copies in their own folder, tagged with the vehicle: TankDriver hides them with the rest of the
+	--  tank when you look through its gunsight - left out, the swinging strands hung across the sight)
+	local holder = Instance.new("Folder"); holder.Name = "Net"
+	local of = Instance.new("ObjectValue"); of.Name = "Of"; of.Value = m; of.Parent = holder
+	holder.Parent = fx
+	st.holder = holder
 	for _, p in net:GetDescendants() do
 		-- only the loose pieces swing (sides, hem, strands, tassels); the net lying on the deck stays as it is,
 		-- welded - it barely moves anyway, and copying every piece cost a lot of frame time
@@ -40,7 +46,7 @@ local function setup(net)
 			local c = p:Clone()
 			for _, k in c:GetChildren() do k:Destroy() end
 			c.Anchored = true; c.CanCollide = false; c.CanQuery = false; c.CanTouch = false
-			c.Parent = fx
+			c.Parent = holder
 			p.LocalTransparencyModifier = 1
 			table.insert(st.parts, p)
 			table.insert(st.copies, c)
@@ -60,6 +66,7 @@ local function setup(net)
 		if not nets[net] then return end
 		nets[net] = nil
 		for _, c in st.copies do c:Destroy() end
+		if st.holder then st.holder:Destroy() end
 		for _, p in st.parts do if p.Parent then p.LocalTransparencyModifier = 0 end end
 	end
 	net.AncestryChanged:Connect(function() if not net:IsDescendantOf(workspace) then drop() end end)

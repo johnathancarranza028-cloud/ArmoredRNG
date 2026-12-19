@@ -10,7 +10,8 @@ local Battle = require(script.Parent.Battle)
 local ZoneMap = require(script.Parent.ZoneMap)
 local RunService = game:GetService("RunService")
 
-local TREE = { Tree = true, Pine = true, Birch = true, BareTree = true, Palm = true, PalmStump = true }
+-- (LeafTree: JKyushu's and JLeyte's broad-leaf trees, which never fell before 11 Dec)
+local TREE = { Tree = true, Pine = true, Birch = true, BareTree = true, Palm = true, PalmStump = true, LeafTree = true }
 local trees = {}         -- { m = model, pos = base position, r = trunk radius }
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 

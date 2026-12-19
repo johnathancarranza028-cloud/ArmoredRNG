@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	TOG II - "The Old Gang". Fosters of Lincoln, the trials ground, 1941. The men who built the first tanks in
 	1916 were asked to build another for a war they expected to look like the last one: mud, shell holes, trenches.
@@ -115,10 +116,10 @@ return function(S, X)
 	S.focus(10, 14)
 	local c0, c1 = at(-6, 0.6, -12), at(-4, 1.4, -16)
 	S.camCF = CFrame.lookAt(c0, at(0, -1, DZ))
-	E.cranef({ c0, c1 }, { at(0, -1.5, DZ), at(0, 2, 20) }, 5, nil)
+	E.cranef({ c0, c1 }, { at(0, -1.5, DZ), at(0, 2, 20) }, 4, nil)
 	S.unblack(1.0)
-	K.card({ "FOSTERS OF LINCOLN - DEMONSTRATION FOR THE WAR OFFICE", "1941" }, 3.8)
-	S.wait(4.8)
+	K.card({ "FOSTERS OF LINCOLN - DEMONSTRATION FOR THE WAR OFFICE", "1941" }, 3.4)
+	S.wait(3.8)
 
 	-- ======================================== 2. (5-12) THROUGH THE WALL ========================================
 	-- a demonstration for the brass: a brick wall across the course, barbed wire beyond it. Behind the wall, an
@@ -177,7 +178,7 @@ return function(S, X)
 				end
 			end
 			-- the wire goes down under the tracks a moment later
-			task.delay(1.4, function()
+			SCN.delay(1.4, function()
 				for _, w in S.folder:GetChildren() do
 					if w.Name == "Wire" then w.CFrame = w.CFrame - Vector3.new(0, w.Position.Y - O.Y - 0.08, 0) end
 					if w.Name == "Picket" and math.abs(w.Position.X - O.X) < 4 then w.CFrame = w.CFrame * A3(80, 0, 0) - Vector3.new(0, 0.7, 0) end
@@ -192,7 +193,10 @@ return function(S, X)
 	S.fov(60)
 	S.focus(14, 14)
 	local stopW = S.every(function() S.camCF = CFrame.lookAt(wp, at(0, 3.2, WZ)) end)
-	S.wait(7)
+	-- (held until the wall goes, then long enough for the bricks to land - never a flat 7 s)
+	local tW = 0
+	while not wallDown and tW < 5 do S.wait(0.05); tW += 0.05 end
+	S.wait(1.9)
 	stopW()
 
 	-- ======================================== 3. (12-21) THE DITCH ========================================
@@ -209,9 +213,9 @@ return function(S, X)
 		local ke, ka = E.keep(e); mudE = ke; ke.Acceleration = Vector3.new(0, -30, 0)
 		S.every(function() ka.CFrame = CFrame.lookAt((T.Base * CFrame.new(0, 0.4, T.Size.Z / 2 - 1)).Position, (T.Base * CFrame.new(0, 3, T.Size.Z / 2 + 3)).Position); ke.Rate = drv.v > 0.5 and 26 or 0 end)
 	end
-	task.spawn(function() for k = 1, 4 do S.wait(1.6); local p = at(rng:NextNumber(-14, -6) * (k % 2 == 0 and -1 or 1), 0, DZ + rng:NextNumber(-12, 12)); S.geyser(p, MUD, 1.1); S.debris(p, 8, MUD, Enum.Material.Ground, 24, 1.2, 1); S.sound(SND.Expl, p, 0.9, 1, false, 250) end end)
+	SCN.spawn(function() for k = 1, 4 do S.wait(1.6); local p = at(rng:NextNumber(-14, -6) * (k % 2 == 0 and -1 or 1), 0, DZ + rng:NextNumber(-12, 12)); S.geyser(p, MUD, 1.1); S.debris(p, 8, MUD, Enum.Material.Ground, 24, 1.2, 1); S.sound(SND.Expl, p, 0.9, 1, false, 250) end end)
 	local tD = 0
-	while tD < 9 do
+	while tD < 7.7 do
 		-- (in the ditch the engine labours, the tracks slip and throw mud)
 		local inDitch = math.abs(T.Base.Position.Z - (O.Z + DZ)) < DW2 + 4
 		drv.want = inDitch and 2.2 or 3.4
@@ -229,10 +233,10 @@ return function(S, X)
 	local ov = S.every(function() S.camCF = CFrame.lookAt(gp, (T.Base * CFrame.new(-3, 3.2, -22)).Position) end)
 	local tgt = TB + Vector3.new(0, 3, 0)
 	if T.Turret then K.traverse(T, tgt, 0.5) end
-	S.wait(2.4)
+	S.wait(1.9)
 	K.fire(T, 76, { K = 1.1 })
 	local mp = T.muzzle(T.Turret)
-	task.spawn(function()
+	SCN.spawn(function()
 		S.tracer(mp, tgt, Color3.fromRGB(255, 160, 90), 500, 0.3)
 		S.bigBlast(tgt, 0.5, MUD)
 		S.sound(SND.Expl2, tgt, 0.8, 1, false, 300)
@@ -248,7 +252,7 @@ return function(S, X)
 			if k >= 1 then st(); S.smoke(TB, 14, 1.6, MUD, 3, 2, Vector3.yAxis, 60) end
 		end)
 	end)
-	S.wait(2.6)
+	S.wait(2.2)
 	ov()
 
 	-- ======================================== 5. (26-31) ONE BUILT ========================================
@@ -257,10 +261,10 @@ return function(S, X)
 	local e0, e1 = at(26, 6, -46), at(34, 9, -56)
 	S.camCF = CFrame.lookAt(e0, T.Base.Position)
 	E.cranef({ e0, e1 }, { T.Base.Position + Vector3.new(0, 2, 0), T.Base.Position + Vector3.new(0, 1, 6) }, 6, "linear")
-	S.wait(1.0)
-	K.card({ "One was built.", "It never left England." }, 4)
-	S.wait(4.4)
-	S.black(1.0)
+	S.wait(0.8)
+	K.card({ "One was built.", "It never left England." }, 3.0)
+	S.wait(3.2)
+	S.black(0.8)
 	K.silence()
 	S.wait(0.3)
 end

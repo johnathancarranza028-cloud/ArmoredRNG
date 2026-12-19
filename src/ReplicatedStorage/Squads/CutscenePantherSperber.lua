@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	PANTHER "SPERBER" - Hungary, Lake Balaton, March 1945. A moonless night: nothing to see at all. Then the view through
 	the infrared sight - a grainy green world - and there, crossing the plain with no lights, a Soviet column. The Panther
@@ -126,7 +127,7 @@ return function(S, X)
 		local bl = Lighting:FindFirstChild("FilmBloom"); if bl then bl.Intensity = 0.7; bl.Threshold = 0.92; bl.Size = 28 end
 	end
 	-- the hum of the IR set and its power supply
-	local hum = S.sound(SND.Gear, PP + Vector3.new(0, 3, 0), 0, 2.2, true, 20)
+	local hum = S.sound("rbxassetid://9112889082", PP + Vector3.new(0, 3, 0), 0, 1.0, true, 20) -- steady transformer hum
 
 	local say = K.voices({
 		nothing = { "COMMANDER", "Nothing. Black as pitch." },
@@ -158,13 +159,13 @@ return function(S, X)
 		local pl = Instance.new("PointLight"); pl.Range = 60; pl.Brightness = 16; pl.Color = Color3.fromRGB(255, 200, 130); pl.Shadows = true; pl.Parent = lp
 		TS:Create(pl, TweenInfo.new(0.7 / math.max(0.25, S.speed()), Enum.EasingStyle.Quad), { Brightness = 0 }):Play()
 		Lighting.ExposureCompensation = 0.4
-		TS:Create(Lighting, TweenInfo.new(0.5), { ExposureCompensation = DARK.ExposureCompensation }):Play()
+		SCN.tween(Lighting, TweenInfo.new(0.5), { ExposureCompensation = DARK.ExposureCompensation })
 		return mp, md
 	end
 	local function killNext(c)
 		if not c then return end
 		local b = c.V.Base.Position + Vector3.new(0, c.V.Size.Y * 0.5, 0)
-		task.delay(0.45, function()
+		SCN.delay(0.45, function()
 			c.dead = true; K.kill(c.V); S.sound(SND.Boom, b, 0.7, 0.9, false, 2000)
 			-- the fire lights the road, the poplars and the column around it
 			local lp = S.P("FireLight", Vector3.one * 0.2, CFrame.new(b + Vector3.new(0, 4, 0))); lp.Transparency = 1
@@ -177,10 +178,10 @@ return function(S, X)
 	S.fov(55)
 	S.camCF = CFrame.lookAt((P.Base * CFrame.new(-7, 2.2, 7)).Position, (P.Base * CFrame.new(0, 2.4, -6)).Position)
 	S.unblack(2.5)
-	K.card({ "LAKE BALATON, HUNGARY", "March 1945, 02:00" }, 5)
-	S.wait(3.0)
+	K.card({ "LAKE BALATON, HUNGARY", "March 1945, 02:00" }, 4)
+	S.wait(2.2)
 	local l = say("nothing")
-	S.wait(l + 0.6)
+	S.wait(l + 0.4)
 	l = say("sight")
 	hum.Volume = 0.18 * S.vol
 	S.wait(l + 0.2)
@@ -191,7 +192,7 @@ return function(S, X)
 	sightView()
 	aimT = function() return O + Vector3.new(60, 2, RZ) end
 	follow = 0.8
-	S.wait(2.6)
+	S.wait(2.0)
 	aimT = function() return COL[1] and COL[1].V.Base.Position + Vector3.new(0, 2, 0) or aim end
 	follow = 1.4
 	l = say("there")
@@ -206,14 +207,14 @@ return function(S, X)
 	S.camCF = CFrame.lookAt((P.Base * CFrame.new(-8, 1.8, 4)).Position, (P.Base * CFrame.new(0, 2.6, -5)).Position)
 	flash()
 	killNext(COL[1])
-	S.wait(1.2)
+	S.wait(1.0)
 	-- 4. back in the sight: the T-34 burning white-hot in the green; the column scattering
 	S.fov(14)
 	nvOn()
 	sightView()
 	aimT = function() return COL[1] and COL[1].V.Base.Position + Vector3.new(0, 2, 0) or aim end
 	colV = 2
-	S.wait(1.0)
+	S.wait(0.7)
 	l = say("hit")
 	S.wait(l + 0.3)
 	l = say("next")
@@ -232,7 +233,7 @@ return function(S, X)
 	killNext(COL[3])
 	S.wait(0.5)
 	S.camCF = CFrame.lookAt(c3 + Vector3.new(14, 2.4, 22), c3 + Vector3.new(0, 2, 0))
-	S.wait(1.0)
+	S.wait(0.8)
 	-- the Russians put up a flare: a white star swinging down under its parachute, the plain suddenly lit, the
 	-- column's machine guns spraying blind at the dark where the shots came from
 	local fl = S.P("Flare", Vector3.one * 0.6, CFrame.new(c3 + Vector3.new(30, 2, 60)), Color3.fromRGB(255, 250, 230), Enum.Material.Neon)
@@ -248,28 +249,28 @@ return function(S, X)
 		flL.Brightness = ft < 1.2 and ft * 4 or math.max(0, 5 + math.noise(ft * 6) * 1.5)
 	end)
 	Lighting.OutdoorAmbient = Color3.fromRGB(70, 74, 86); Lighting.Brightness = 0.3
-	task.spawn(function()
+	SCN.spawn(function()
 		for _ = 1, 8 do
 			for _, c in COL do
 				if not c.dead and rng:NextNumber() < 0.5 then
 					local from = c.V.Base.Position + Vector3.new(0, c.V.Size.Y * 0.8, 0)
-					task.spawn(S.tracer, from, O + Vector3.new(rng:NextNumber(-80, 80), rng:NextNumber(0, 12), rng:NextNumber(-40, 30)), Color3.fromRGB(150, 255, 150), 500, 0.18)
+					SCN.spawn(S.tracer, from, O + Vector3.new(rng:NextNumber(-80, 80), rng:NextNumber(0, 12), rng:NextNumber(-40, 30)), Color3.fromRGB(150, 255, 150), 500, 0.18)
 				end
 			end
 			S.sound(SND.MG, c3, 0.4, 1.1, false, 200)
 			task.wait(0.25)
 		end
 	end)
-	S.wait(1.8)
+	S.wait(1.2)
 	-- 5. the last look through the sight: two fires burning on the plain, the column broken
 	S.fov(10)
 	nvOn()
 	sightView()
 	aimT = function() return O + Vector3.new(c3.X - O.X - 20, 2, RZ) end
-	S.wait(3.0)
+	S.wait(2.2)
 	sightStop()
 	nvOff()
 	S.black(0.6)
 	K.silence()
-	S.wait(0.4)
+	S.wait(0.3)
 end

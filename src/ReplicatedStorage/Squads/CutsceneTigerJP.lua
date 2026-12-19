@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneTigerJP - "The voyage that never was". Japan paid for Tiger 250 455 in 1943 and it never left Germany:
 	no ship or submarine could get it through. Here one did. The hold of a blockade-runner somewhere on the long
@@ -26,7 +27,7 @@ return function(S, X)
 		Atmosphere = { Density = 0.3, Color = Color3.fromRGB(190, 204, 216), Decay = Color3.fromRGB(110, 120, 130), Haze = 1, Glare = 0.6, Offset = 0 } })
 	local EXP = 1.4
 	local function expTo(v, T)
-		task.spawn(function()
+		SCN.spawn(function()
 			local a, t = EXP, 0
 			while t < T do t += RunService.RenderStepped:Wait() * S.speed(); local k = math.min(1, t / T); EXP = a + (v - a) * k * k * (3 - 2 * k) end
 		end)
@@ -487,11 +488,11 @@ return function(S, X)
 	local c3 = at(9.4, 1.0, 7.6)
 	local tg3 = at(HXc, DECK + 1, HZc)
 	S.camCF = CFrame.lookAt(c3, tg3)
-	task.spawn(function()
+	SCN.spawn(function()
 		S.wait(1.0)
 		for i, b in boards do
 			S.sound(SFX.Boards, b.P.Position, 0.5 * VOL, rng:NextNumber(0.75, 0.9), false, 40)
-			task.spawn(function()
+			SCN.spawn(function()
 				local t = 0
 				while t < 1.1 do
 					t += RunService.RenderStepped:Wait() * S.speed()
@@ -503,7 +504,7 @@ return function(S, X)
 			shaft.On = math.min(1, i / 6)
 			if i == 2 then
 				gullS = S.sound(SFX.Gulls, at(HXc, DECK + 8, HZc), 0, 1, true, 60)
-				task.spawn(function() for k = 1, 30 do gullS.Volume = 0.35 * VOL * k / 30; S.wait(0.06) end end)
+				SCN.spawn(function() for k = 1, 30 do gullS.Volume = 0.35 * VOL * k / 30; S.wait(0.06) end end)
 				sea.Volume = 0.65 * VOL
 			end
 			S.wait(0.42)
@@ -517,7 +518,7 @@ return function(S, X)
 	S.focus(14, 12)
 	local c4a, c4b = at(-12.8, 5.2, -8.4), at(-11.4, 5.8, -7.5)
 	local tg4 = at(0, 3.4, 0)
-	task.spawn(function()
+	SCN.spawn(function()
 		local winch = S.sound(SFX.Winch, hookPos, 0.4 * VOL, 0.8, true, 40)
 		local eye = (lidCF0 * CFrame.new(0, 2.6, 0)).Position
 		local from = hookPos
@@ -543,7 +544,7 @@ return function(S, X)
 		expTo(0.42, 2.6)
 		-- the walls: one after another, out and down with a crash and a burst of dust
 		for i, pn in { pSideN, pBack, pFront, pSideP } do
-			task.spawn(function()
+			SCN.spawn(function()
 				local t2 = 0
 				while t2 < 0.85 do
 					t2 += RunService.RenderStepped:Wait() * S.speed()

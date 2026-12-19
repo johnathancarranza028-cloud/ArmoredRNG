@@ -129,10 +129,24 @@ Grid = {
 },
 Zones = {
 	{ id = "Camp", name = "Staging Camp", x = 7200.0, y = 4.10, z = 134.0, home = true },
-	{ id = "Seregelyes", name = "Seregelyes", x = 7200.0, y = 4.10, z = 70.0, home = false, troops = 4 },
-	{ id = "LakeVelence", name = "Lake Velence", x = 7142.0, y = 4.10, z = 38.0, home = false, troops = 3 },
-	{ id = "Sarkeresztur", name = "Sarkeresztur", x = 7258.0, y = 4.10, z = 38.0, home = false, troops = 2 },
-	{ id = "Deg", name = "Deg", x = 7200.0, y = 4.10, z = 8.0, home = false, troops = 3 },
+	{ id = "Seregelyes", name = "Seregelyes", x = 7200.0, y = 4.10, z = 70.0, home = false, troops = 4,
+		-- AUTO's first-point hold spots in cover, world {x, z} (First Fight round 4, owner 6 Dec 2026): the manor farm.
+		-- Round 5: moved west of the farm. The round-4 farm lane (x 7241) is narrower than a tank (stable and straw stacks), so tanks jammed; these take a 7x10 tank box clear in Play, 14+ studs apart, all within 30 of the flag. (AreaBuilder / AreaExpand / AreaApproach re-bakes drop this.)
+		hold = { {7230, 70}, {7222, 54}, {7220, 88}, {7216, 74} },
+		-- the free mortar smoke call for the road crossing (First Fight round 5, owner 6 Dec 2026; SessionKit.MortarSmoke):
+		-- the road (z 32..44), the screen line on the enemy side (z 27, the crest of road banks V1-V3), a light northerly
+		-- (a game choice), the mortars behind camp; German 8 cm GrW 34, 4 tubes x 3, Wgr 34 Nb acid smoke: wells up over
+		-- ~5 s, opaque ~40 s, fades ~15 s, lies low and wide (Historian, historian-r5-mortars.md). Re-bakes drop this too.
+		bound = { roadZ = {32, 44}, screenZ = 27, wind = {-0.04, 0.2}, from = {7200, 215}, look = "Acid",
+			tubes = 4, rounds = 3, grow = 5, opaque = 40, fade = 15, rise = 0.5, cloudR = 8 } },
+	{ id = "LakeVelence", name = "Lake Velence", x = 7142.0, y = 4.10, z = 38.0, home = false, troops = 3,
+		-- AUTO's hold after the road crossing (First Fight round 5b, owner 6 Dec 2026): 3 spots surveyed in Play, seen by 1-3 vs 4 on the flag, all see the flag, all inside CAP_R and the zone, lanes from the flag clear. (Re-bakes drop this.)
+		hold = { {7138, 50}, {7142, 66}, {7142, 18} } },
+	{ id = "Sarkeresztur", name = "Sarkeresztur", x = 7258.0, y = 4.10, z = 38.0, home = false, troops = 2,
+		-- AUTO's hold after the road crossing (First Fight round 5b, owner 6 Dec 2026): 4 spots surveyed in Play, seen by 3-4 enemy guns vs 8 on the flag, all see the flag; the first three are inside CAP_R and the zone, {7278, 70} is a fire position only. (Re-bakes drop this.)
+		-- Director 6 Dec (Level Designer runs V-R5b): Granary_1, Izba_4 and Stable_1 block every lane from the west (where the platoon comes from) to the east spots (7258,66) and (7278,70), and the Pz IV wreck blocks (7278,70) from the flag, so both are dropped; (7238,34) is reachable, seen by 3, and counts (inside zone 4, 20 studs from the flag).
+		hold = { {7234, 50}, {7238, 34}, {7270, 54} } },
+	{ id = "Deg", name = "Hill 159.0", x = 7200.0, y = 4.10, z = 8.0, home = false, troops = 3 },
 	{ id = "SarvizCanal", name = "Sarviz Canal", x = 7138.0, y = 4.10, z = -30.0, home = false, troops = 2 },
 	{ id = "Enying", name = "Enying", x = 7262.0, y = 4.10, z = -30.0, home = false, troops = 3 },
 	{ id = "SioCanal", name = "Sio Canal", x = 7170.0, y = 4.10, z = -68.0, home = false, troops = 2 },

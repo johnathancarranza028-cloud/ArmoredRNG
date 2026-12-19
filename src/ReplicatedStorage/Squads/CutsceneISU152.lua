@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	ISU-152 "Zveroboy" - the beast-killer. Kursk salient, July 1943, late afternoon. A Tiger burns in a wheat field,
 	turret skewed, ammunition cooking off. The camera pulls back along the line of the shot... over the wheat,
@@ -137,9 +138,9 @@ return function(S, X)
 	local c1 = CFrame.lookAt(O + Vector3.new(15, 3.2, -103), tPos + Vector3.new(0, 0.6, 0))
 	S.camCF = c0
 	S.unblack(1.4)
-	K.card({ "KURSK SALIENT", "July 1943" }, 4.5)
-	task.spawn(function() S.camMove(c0, c1, 5.5, "out") end)
-	S.wait(5.2)
+	K.card({ "KURSK SALIENT", "July 1943" }, 3.8)
+	SCN.spawn(function() S.camMove(c0, c1, 4.5, "out") end)
+	S.wait(4.2)
 	-- 2. pull back along the line of the shot: over the wheat, the Tiger shrinking behind it, into the trees
 	S.focus(70, 60)
 	local path = {
@@ -148,7 +149,7 @@ return function(S, X)
 		CFrame.lookAt(O + Vector3.new(1.6, 3.2, -12), tPos),
 		CFrame.lookAt(mp + Vector3.new(-0.35, 0.8, 4.4), tPos + Vector3.new(-1, -1.2, 0)),
 	}
-	local T2 = 6.0
+	local T2 = 4.6
 	local t = 0
 	S.fov(40, 5)
 	while t < T2 do
@@ -179,7 +180,7 @@ return function(S, X)
 	local m0 = CFrame.lookAt(mp + Vector3.new(1.9, 0.5, 0.9), mp + md * 0.2)
 	local m1 = CFrame.lookAt(mp + Vector3.new(1.4, 0.35, -0.5), mp)
 	S.fov(34)
-	task.spawn(function() S.camMove(m0, m1, 4.5, "linear") end)
+	SCN.spawn(function() S.camMove(m0, m1, 4.5, "linear") end)
 	S.focus(1.8, 1.2)
 	l = say("third")
 	S.wait(l + 0.4)
@@ -187,7 +188,7 @@ return function(S, X)
 	S.wait(l * 0.8)
 	-- the breech: the loader rams a round, the hull settles
 	S.sound(SND.Clang, ISU + Vector3.new(0, 2, 0), 0.6, 0.8, false, 40)
-	task.delay(0.5, function() S.sound(SND.Clang, ISU + Vector3.new(0, 2, 0), 0.5, 1.1, false, 40) end)
+	SCN.delay(0.5, function() S.sound(SND.Clang, ISU + Vector3.new(0, 2, 0), 0.5, 1.1, false, 40) end)
 	-- ANOTHER ONE: a second Tiger noses out of the poplars far across the field
 	local T2p = O + Vector3.new(-70, 0, -200)
 	local Tg2 = S.tank("Tiger", CFrame.lookAt(T2p, T2p + Vector3.new(0.5, 0, 1)))
@@ -206,7 +207,7 @@ return function(S, X)
 	local fl2 = Instance.new("PointLight"); fl2.Range = 9; fl2.Brightness = 1.0; fl2.Color = Color3.fromRGB(200, 210, 230); fl2.Shadows = false; fl2.Parent = fill2
 	local Lt = game:GetService("Lighting")
 	local exp0 = Lt.ExposureCompensation
-	game:GetService("TweenService"):Create(Lt, TweenInfo.new(0.6), { ExposureCompensation = exp0 + 0.3 }):Play()
+	SCN.tween(Lt, TweenInfo.new(0.6), { ExposureCompensation = exp0 + 0.3 })
 	-- (from up the edge of the field, above the wheat, three-quarters on: the whole hull in view as it swings)
 	local w0 = CFrame.lookAt(ISU + Vector3.new(-7, 5.2, -6.5), ISU + Vector3.new(0, 1.2, -0.5))
 	local w1 = CFrame.lookAt(ISU + Vector3.new(-8, 5.6, -7.5), ISU + Vector3.new(0, 1.1, -0.5))
@@ -229,16 +230,16 @@ return function(S, X)
 	end
 	S.fov(40)
 	S.focus(11, 7)
-	task.spawn(function() S.camMove(w0, w1, 3, "linear") end)
+	SCN.spawn(function() S.camMove(w0, w1, 3, "linear") end)
 	idle.Volume = 0.35 * S.vol; idle.PlaybackSpeed = 1.0
 	local done = I and Tg2 and select(1, K.traverse(I, function() return Tg2.Base.Position + Vector3.new(0, 2, 0) end, 0.25, I.Turret))
-	S.wait(2.4)
+	S.wait(2.0)
 	-- the telephoto across the wheat: the second Tiger, rolling, unaware
 	if Tg2 then
 		S.fov(9); S.focus(220, 80)
-		game:GetService("TweenService"):Create(Lt, TweenInfo.new(0.4), { ExposureCompensation = exp0 }):Play()
+		SCN.tween(Lt, TweenInfo.new(0.4), { ExposureCompensation = exp0 })
 		local tele = S.every(function() S.camCF = CFrame.lookAt(ISU + Vector3.new(-2, 3.2, -6), Tg2.Base.Position + Vector3.new(0, 2.2, 0)) end)
-		S.wait(2.0)
+		S.wait(1.8)
 		tele()
 	end
 	-- FIRE: 152 mm. The ground jumps, dust and leaves blown out of the bushes, the hull slams back
@@ -260,12 +261,12 @@ return function(S, X)
 			S.wait(0.15)
 			Tg2.Dead = true; K.kill(Tg2)
 			S.sound(SND.Expl2, Tg2.Base.Position, 1, 0.8, false, 900)
-			S.wait(2.6)
+			S.wait(2.0)
 		end
 	end
 	local l2 = say("hit")
-	S.wait(l2 + 0.8)
+	S.wait(l2 + 0.5)
 	S.black(0.8)
 	K.silence()
-	S.wait(0.6)
+	S.wait(0.3)
 end

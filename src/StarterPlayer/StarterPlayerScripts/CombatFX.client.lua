@@ -521,25 +521,10 @@ local function bigCloud(pos: Vector3, size: number, col: Color3)
 	for k = 0, 5 do a.CFrame = CFrame.new(a.Position) * CFrame.Angles(0, k * math.pi / 3, 0); h:Emit(3) end
 end
 
--- the muzzle blast of a tank gun (k: the gun's size, ~0.6 for a 20 mm up to ~2 for a big howitzer):
---   the jet: a fast cone of grey-white propellant smoke punched out along the bore, braking hard in the air so
---     it balloons into a cloud a few lengths in front of the gun
---   the ring: the gas spilling sideways round the muzzle (a muzzle brake throws it out in a flat star)
---   the cloud: what's left hangs there, spreading and drifting up, and slowly thins over several seconds
-local MUZZLE_SMOKE = Color3.fromRGB(196, 192, 184)
--- guns with a muzzle brake. "Double": the big two-baffle brakes (Tiger, Panther, Pz IV G/H/J, IS-2...) throw
--- most of the gas out sideways and a little back in two flat jets; "Single": the ball-shaped / one-baffle
--- brakes (Pz IV F2, StuG F, the US 76 and 90 mm) split it about evenly between the sides and the front
-local BRAKE = {
-	KwK40_43 = "Single", StuK40_43 = "Single",                                  -- Pz IV F2, StuG III F
-	KwK40_48 = "Double", StuK40_48 = "Double",                                  -- Pz IV G/H/J, StuG III G
-	KwK42 = "Double",                                                           -- Panther
-	KwK36_88 = "Double", KwK43 = "Double", PaK43 = "Double",                    -- Tiger, Tiger II, Jagdpanther / Nashorn
-	Pak40 = "Double", StuH42_105 = "Double", LeFH18 = "Single",                 -- Marders, StuH 42, Wespe
-	D25T = "Double", ML20S = "Double",                                          -- IS-2, ISU-152
-	ZiS3_76 = "Single", ZiS3Sh = "Single",                                      -- ZiS-3, SU-76M
-	M1_76 = "Single", M3_90 = "Single", T15E1 = "Single",                       -- Easy Eight / Hellcat / Jumbo 76, Pershing / M36
-}
+-- the muzzle blast of a tank gun: Squads.MuzzleBlast (shared with the Legendary films, so a gun fires the same
+-- way in battle and in its film). The smoke jet down the bore, the brief fire core, the side ring or a muzzle
+-- brake's flat side jets, the cloud left hanging; which guns have a brake: MuzzleBlast.BRAKE
+local MB = require(game.ReplicatedStorage.Squads:WaitForChild("MuzzleBlast"))
 local function gunIdOf(model)
 	if not model then return nil end
 	local id = gunIdByName[model:GetAttribute("GunName") or ""]
@@ -547,128 +532,9 @@ local function gunIdOf(model)
 	local t = Cat.Tanks[model:GetAttribute("TankId") or ""]
 	return t and t.Gun
 end
--- the brake's side jets: two flat, fast plumes square to the bore (swept back a little), each with a puff of
--- flame at the vents; they kick up the ground under them when the gun is low
-local function brakeJets(a, muzzle: Vector3, dir: Vector3, k: number, kind: string)
-	local double = kind == "Double"
-	local side = dir:Cross(Vector3.yAxis)
-	side = side.Magnitude > 0.01 and side.Unit or Vector3.xAxis
-	local back = double and 0.32 or 0.12             -- how far the jets sweep back toward the gun
-	for _, sgn in { 1, -1 } do
-		local out = (side * sgn - dir * back).Unit
-		local v = anchorAt(muzzle - dir * 0.15 + side * sgn * 0.3 * k, 8)
-		v.CFrame = CFrame.lookAt(v.Position, v.Position + out)
-		local jet = emitter(v, {
-			Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(228, 222, 210), MUZZLE_SMOKE),
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6 * k), NumberSequenceKeypoint.new(0.25, 2.2 * k), NumberSequenceKeypoint.new(1, 4.2 * k) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.3), NumberSequenceKeypoint.new(1, 1) }),
-			Lifetime = NumberRange.new(1.4, 2.6), Speed = NumberRange.new(6 * k, (double and 55 or 38) * k),
-			-- flat: wide along the bore, thin up and down (the baffle slot)
-			SpreadAngle = Vector2.new(double and 6 or 14, double and 22 or 30),
-			EmissionDirection = Enum.NormalId.Front, Drag = 3.8, Acceleration = Vector3.new(0, 1.4, 0),
-			Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-60, 60), LightInfluence = 0.85,
-		})
-		jet:Emit(math.floor((double and 12 or 7) + (double and 7 or 4) * k))
-		-- the flame: the burning propellant gas blasting out of the baffles in a wide, flat wing of fire,
-		-- white-yellow at the vent, orange at the tips, gone in a fifth of a second
-		local reach = double and 1 or 0.65
-		local fire = emitter(v, {
-			Texture = TEX_FIRE,
-			Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 180)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 176, 64)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 110, 30)) }),
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2 * k), NumberSequenceKeypoint.new(0.4, 3.0 * k * reach), NumberSequenceKeypoint.new(1, 2.2 * k * reach) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.45, 0.2), NumberSequenceKeypoint.new(1, 1) }),
-			Lifetime = NumberRange.new(0.12, 0.24), Speed = NumberRange.new(18 * k * reach, 60 * k * reach),
-			SpreadAngle = Vector2.new(double and 8 or 16, double and 26 or 34),
-			EmissionDirection = Enum.NormalId.Front, Drag = 7, LightEmission = 0.7, LightInfluence = 0,
-			Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-180, 180), ZOffset = 1,
-		})
-		fire:Emit(math.floor((double and 16 or 10) + 6 * k))
-		-- the hot white core right at the vent
-		local core = emitter(v, {
-			Texture = TEX_FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 236, 170), Color3.fromRGB(255, 170, 70)),
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1 * k), NumberSequenceKeypoint.new(1, 0.5 * k) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }),
-			Lifetime = NumberRange.new(0.05, 0.1), Speed = NumberRange.new(4 * k, 10 * k), SpreadAngle = Vector2.new(10, 20),
-			EmissionDirection = Enum.NormalId.Front, LightEmission = 0.5, LightInfluence = 0, ZOffset = 1.5,
-		})
-		core:Emit(math.floor(4 + 2 * k))
-		flash(v.Position + out * 1.2 * k * reach, 2.2 * k * reach, Color3.fromRGB(255, 180, 90), 0.12)
-	end
-	-- the blast off the brake hits the ground right under the muzzle hard: a sideways sheet of dust
-	local g = workspace:Raycast(muzzle, Vector3.new(0, -6, 0))
-	if g then
-		for _, sgn in { 1, -1 } do
-			local d = anchorAt(g.Position + Vector3.new(0, 0.3, 0), 6)
-			d.CFrame = CFrame.lookAt(d.Position, d.Position + side * sgn - dir * back)
-			local dust = emitter(d, {
-				Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(176, 164, 142)), LightInfluence = 1,
-				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8 * k), NumberSequenceKeypoint.new(1, 3 * k) }),
-				Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }),
-				Lifetime = NumberRange.new(1.2, 2.2), Speed = NumberRange.new(8 * k, 18 * k), SpreadAngle = Vector2.new(30, 8),
-				EmissionDirection = Enum.NormalId.Front, Drag = 3, Acceleration = Vector3.new(0, 0.8, 0),
-				Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-30, 30),
-			})
-			dust:Emit(math.floor(4 + 3 * k))
-		end
-	end
-end
+local BLAST_ENV = { anchor = anchorAt, flash = flash, ground = function(p, depth) local r = workspace:Raycast(p, Vector3.new(0, -depth, 0)); return r and r.Position end }
 local function muzzleBlast(muzzle: Vector3, dir: Vector3, k: number, brake: string?)
-	local a = anchorAt(muzzle + dir * 0.4, 9)
-	a.CFrame = CFrame.lookAt(a.Position, a.Position + dir)
-	local jet = emitter(a, {
-		Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(226, 220, 208), MUZZLE_SMOKE),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8 * k), NumberSequenceKeypoint.new(0.2, 2.8 * k), NumberSequenceKeypoint.new(1, 5 * k) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.3), NumberSequenceKeypoint.new(1, 1) }),
-		Lifetime = NumberRange.new(1.8, 3.2), Speed = NumberRange.new(5 * k, 70 * k), SpreadAngle = Vector2.new(7, 7),
-		EmissionDirection = Enum.NormalId.Front, Drag = 3.6, Acceleration = Vector3.new(0, 1.2, 0),
-		Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-60, 60), LightInfluence = 0.85,
-	})
-	-- (a brake strips most of the gas off sideways before it leaves the bore: much less goes forward)
-	jet:Emit(math.floor((16 + 10 * k) * (brake == "Double" and 0.35 or brake == "Single" and 0.6 or 1)))
-	-- the hot core right at the muzzle: brief, bright-edged
-	local fwd = brake == "Double" and 0.5 or brake == "Single" and 0.75 or 1
-	local core = emitter(a, {
-		Texture = TEX_FIRE,
-		Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 180)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 176, 64)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 110, 30)) }),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4 * k), NumberSequenceKeypoint.new(0.4, 3.2 * k * fwd), NumberSequenceKeypoint.new(1, 2.4 * k * fwd) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.6, 0.2), NumberSequenceKeypoint.new(1, 1) }),
-		Lifetime = NumberRange.new(0.12, 0.24), Speed = NumberRange.new(10 * k * fwd, 45 * k * fwd), SpreadAngle = Vector2.new(14, 14),
-		EmissionDirection = Enum.NormalId.Front, Drag = 7, LightEmission = 0.7, LightInfluence = 0,
-		Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-180, 180), ZOffset = 1,
-	})
-	core:Emit(math.floor((10 + 6 * k) * fwd))
-	-- the side ring: puffs thrown out round the muzzle, square to the bore
-	local ring = emitter(a, {
-		Texture = TEX_SMOKE, Color = ColorSequence.new(MUZZLE_SMOKE),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6 * k), NumberSequenceKeypoint.new(1, 2.8 * k) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }),
-		Lifetime = NumberRange.new(1.0, 1.8), Speed = NumberRange.new(14 * k, 26 * k), SpreadAngle = Vector2.new(0, 180),
-		EmissionDirection = Enum.NormalId.Top, Drag = 6, Acceleration = Vector3.new(0, 1, 0),
-		Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40), LightInfluence = 0.85,
-	})
-	if brake then
-		brakeJets(a, muzzle, dir, k, brake)
-	else
-		-- (Top with a 180° spread in one axis = a flat fan; turn the anchor round the bore for a full ring)
-		for r = 0, 3 do
-			a.CFrame = CFrame.lookAt(a.Position, a.Position + dir) * CFrame.Angles(0, 0, r * math.pi / 4)
-			ring:Emit(math.floor(2 + k))
-		end
-		a.CFrame = CFrame.lookAt(a.Position, a.Position + dir)
-	end
-	-- the cloud left hanging in front of the gun
-	local hang = anchorAt(muzzle + dir * (7 + 6 * k), 12)
-	local cloud = emitter(hang, {
-		Texture = TEX_SMOKE, Color = ColorSequence.new(MUZZLE_SMOKE, Color3.fromRGB(176, 172, 166)),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3 * k), NumberSequenceKeypoint.new(1, 7 * k) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.12, 0.5), NumberSequenceKeypoint.new(0.6, 0.72), NumberSequenceKeypoint.new(1, 1) }),
-		Lifetime = NumberRange.new(4, 7), Speed = NumberRange.new(0.5, 1.6), SpreadAngle = Vector2.new(180, 180),
-		Acceleration = Vector3.new(0.4, 0.7, 0.2), Drag = 0.6,
-		Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-12, 12), LightInfluence = 0.9,
-	})
-	cloud:Emit(math.floor(4 + 3 * k))
+	MB.blast(muzzle, dir, k, brake, BLAST_ENV)
 end
 local H = {}
 function H.Cannon(model, muzzle: Vector3, dir: Vector3, which)
@@ -685,7 +551,7 @@ function H.Cannon(model, muzzle: Vector3, dir: Vector3, which)
 	local k = math.clamp(((tonumber(cal) or 75) / 75) ^ 0.7, 0.55, 2.0)
 	if prof and prof.Rocket then k = 0.7 end
 	flash(muzzle + dir * 0.6, 2.2 * k, Color3.fromRGB(255, 190, 90), 0.18)
-	muzzleBlast(muzzle, dir, k, BRAKE[gunIdOf(model) or ""])
+	muzzleBlast(muzzle, dir, k, MB.BRAKE[gunIdOf(model) or ""])
 	-- blast kicks dust off the ground under the muzzle
 	local g = workspace:Raycast(muzzle, Vector3.new(0, -8, 0))
 	if g then smoke(g.Position, math.floor(8 + 4 * k), 1.0 * k, Color3.fromRGB(170, 160, 140), dir * 3 + Vector3.new(0, 0.5, 0), 1.8) end
@@ -1396,7 +1262,8 @@ local SNOW_THEMES = { Snow = true, SnowTown = true, Forest = true }
 local function onSnow()
 	local id = game.Players.LocalPlayer:GetAttribute("Area")
 	local def = id and FlareDefs.Get(id)
-	return id == "Leningrad" or (def ~= nil and SNOW_THEMES[def.Theme] == true)
+	-- (Leningrad is September 1941 since 10 Dec 2026: no snow, so no longer forced here)
+	return def ~= nil and SNOW_THEMES[def.Theme] == true
 end
 local liveFlares = 0
 function H.Flare(pos: Vector3, life: number, fall: number)
@@ -1525,6 +1392,10 @@ function H.TankSmoke(model, kind, from: Vector3, clouds)
 				Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
 				Rate = 9 * k,
 			})
+			-- (COVER: the server blocks sight through this cloud, so SmokeBudget must never switch it off on your
+			--  screen - far away or in a smoky fight it did, leaving an invisible wall. Test switch FidOff_TankSmokeKeep)
+			local keep = not workspace:GetAttribute("FidOff_TankSmokeKeep")
+			if keep then e:SetAttribute("SBKeep", true) end
 			-- the burst as it goes off: puffs thrown out sideways and up, braking hard into a billowing dome
 			if kind ~= "BDSh" then
 				local burst = emitter(box, {
@@ -1535,6 +1406,7 @@ function H.TankSmoke(model, kind, from: Vector3, clouds)
 					EmissionDirection = Enum.NormalId.Top,
 					Acceleration = WIND + Vector3.new(0, 0.25, 0), Drag = 1.8, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-14, 14),
 				})
+				if keep then burst:SetAttribute("SBKeep", true) end
 				burst:Emit(math.floor(40 * k + 0.5))
 				if near then sound(SND.Explosion, land, 0.2, 2.4, 0.5, 160) end
 			end
@@ -1551,6 +1423,7 @@ function H.TankSmoke(model, kind, from: Vector3, clouds)
 					Acceleration = WIND + Vector3.new(0, 0.4, 0), Drag = 0.7, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-10, 10),
 					Rate = 9,
 				})
+				if keep then jet:SetAttribute("SBKeep", true) end
 				src.CFrame = CFrame.lookAt(from, from + Vector3.new(0, 1, 0)); jet.Enabled = true
 				-- (the canisters ride on the tank: the jet follows it while they burn)
 				local rel = model and model.PrimaryPart and model.PrimaryPart.CFrame:ToObjectSpace(CFrame.new(from))

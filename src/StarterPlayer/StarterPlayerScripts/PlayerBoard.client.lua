@@ -1,4 +1,4 @@
--- PlayerBoard — TAB: a clipboard slides up from the bottom right with the roll call of everyone on the server
+-- PlayerBoard — TAB (controller: hold View/Create, from GamepadControls through the gui's "Hold" attribute): a clipboard slides up from the bottom right with the roll call of everyone on the server
 -- (replaces the default player list): name, the front they're fighting on, platoon size.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -120,7 +120,13 @@ local function set(v)
 	if not v then tw.Completed:Once(function() if not open then board.Visible = false end end) end
 end
 UIS.InputBegan:Connect(function(i, gp)
-	if (i.KeyCode == Enum.KeyCode.Tab or i.KeyCode == Enum.KeyCode.ButtonR3) and not UIS:GetFocusedTextBox() then set(not open) end
+	-- (not R3 any more: in a tank R3 is the artillery sight, and one button does one thing - 5 Dec 2026)
+	if i.KeyCode == Enum.KeyCode.Tab and not UIS:GetFocusedTextBox() then set(not open) end
+end)
+-- controller: shown while View is held (GamepadControls sets this)
+gui:GetAttributeChangedSignal("Hold"):Connect(function()
+	local h = gui:GetAttribute("Hold") == true
+	if h ~= open then set(h) end
 end)
 Players.PlayerAdded:Connect(function() if open then refresh() end end)
 Players.PlayerRemoving:Connect(function() task.defer(function() if open then refresh() end end) end)

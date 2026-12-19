@@ -144,8 +144,8 @@ Zones = {
 	{ id = "SpandauRoad", name = "Spandau Road", x = 6128.0, y = 4.10, z = -150.0, home = false, troops = 4 },
 	{ id = "KrollOpera", name = "Kroll Opera", x = 6000.0, y = 4.10, z = -168.0, home = false, troops = 4 },
 	{ id = "BrandenburgGate", name = "Brandenburg Gate", x = 5794.0, y = 4.10, z = 36.0, home = false, troops = 3 },
-	{ id = "ReichChancellery", name = "Reich Chancellery", x = 6206.0, y = 4.10, z = 36.0, home = false, troops = 3 },
-	{ id = "GestapoHQ", name = "Gestapo HQ", x = 5794.0, y = 4.10, z = -128.0, home = false, troops = 4 },
+	{ id = "ReichChancellery", name = "Voss-Strasse", x = 6206.0, y = 4.10, z = 36.0, home = false, troops = 3 },
+	{ id = "GestapoHQ", name = "Prinz-Albrecht-Strasse", x = 5794.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "KaiserWilhelmChurch", name = "Kaiser Wilhelm Church", x = 6206.0, y = 4.10, z = -128.0, home = false, troops = 4 },
 	{ id = "SchlesischerBahnhof", name = "Schlesischer Bahnhof", x = 5888.0, y = 4.10, z = -254.0, home = false, troops = 4 },
 	{ id = "OranienburgRoad", name = "Oranienburg Road", x = 6112.0, y = 4.10, z = -254.0, home = false, troops = 4 }

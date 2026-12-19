@@ -15,9 +15,16 @@
 	  Japan          olive Type 98 tunic, Type 90 helmet with star, puttees, tan leather pouches. Arisaka.
 	  France         khaki-moutarde capote (greatcoat), Adrian M26 helmet with crest, puttees, brown leather
 	                 M1935 pouches. MAS-36.
+
+	The group leader (Role "SMG", Builder 14 Dec 2026; vault note "Infantry Roles and Trenches") carries his army's sub-machine
+	gun, built by Squads.GunBuilds: Germany MP 40, USSR PPSh-41 ("SMG_Late": PPS-43), US Thompson M1A1 ("SMG_Late":
+	M3), UK Sten Mk II ("SMG_Late": Sten Mk V). Japan and France keep a rifle leader (owner call). US riflemen carry
+	the M1 Garand. Every armed soldier gets the attributes Weapon ("Rifle"/"SMG"), GunKind, GunName and Action
+	("Bolt"/"Semi"/"Auto": only "Bolt" works a bolt between shots). M.MakeLeaders() builds the SMG templates.
 ]]
 local M = {}
 local SPHERE, CYL = "Sphere", "Cylinder"
+local GB = require(script.Parent:WaitForChild("GunBuilds"))
 
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 local SKIN = rgb(226, 182, 148)
@@ -26,22 +33,22 @@ local N = {
 	Germany = {
 		Tunic = rgb(92, 98, 82), Trousers = rgb(86, 90, 78), Collar = rgb(52, 64, 50), Boot = "jack", BootCol = rgb(26, 24, 22),
 		Helmet = "M35", HelmetCol = rgb(80, 86, 78), Leather = rgb(30, 28, 26), Pouch = "K98", Kit = { "Bread", "Canteen", "GasCan", "Spade", "Bayonet" },
-		Rifle = "Kar98k", Pockets = true, Buttons = rgb(150, 150, 140),
+		Rifle = "Kar98k", SMG = "MP40", Pockets = true, Buttons = rgb(150, 150, 140),
 	},
 	GermanyDAK = {
 		Tunic = rgb(150, 134, 92), Trousers = rgb(142, 126, 88), Collar = rgb(150, 134, 92), Boot = "lace", BootCol = rgb(96, 70, 44),
 		Helmet = "M35", HelmetCol = rgb(176, 156, 112), Leather = rgb(110, 96, 64), Pouch = "K98", Kit = { "Bread", "Canteen", "GasCan", "Spade" },
-		Rifle = "Kar98k", Pockets = true, Buttons = rgb(120, 110, 80),
+		Rifle = "Kar98k", SMG = "MP40", Pockets = true, Buttons = rgb(120, 110, 80),
 	},
 	GermanyWinter = {
 		Tunic = rgb(222, 224, 226), Trousers = rgb(214, 216, 220), Collar = rgb(222, 224, 226), Boot = "jack", BootCol = rgb(30, 28, 26),
 		Helmet = "M35", HelmetCol = rgb(226, 228, 230), Leather = rgb(34, 32, 30), Pouch = "K98", Kit = { "Bread", "Canteen", "GasCan" },
-		Rifle = "Kar98k", Hood = true,
+		Rifle = "Kar98k", SMG = "MP40", Hood = true,
 	},
 	USSR = {
 		Tunic = rgb(132, 122, 84), Trousers = rgb(112, 104, 72), Collar = rgb(132, 122, 84), Boot = "jack", BootCol = rgb(40, 34, 30),
 		Helmet = "SSh40", HelmetCol = rgb(68, 80, 56), Leather = rgb(96, 66, 42), Pouch = "Canvas", Kit = { "Skatka", "Sidor", "Canteen", "Spade" },
-		Rifle = "Mosin", Star = true, Buttons = rgb(90, 84, 60),
+		Rifle = "Mosin", SMG = "PPSh41", SMGLate = "PPS43", Star = true, Buttons = rgb(90, 84, 60),
 	},
 	Japan = {
 		Tunic = rgb(128, 116, 70), Trousers = rgb(124, 112, 68), Collar = rgb(128, 116, 70), Boot = "puttee", BootCol = rgb(100, 74, 46), Puttee = rgb(118, 106, 68),
@@ -53,7 +60,7 @@ local N = {
 		-- shoes, the M1 helmet, OD web gear (M1936 suspenders, M1923 cartridge belt), a canteen on the hip
 		Tunic = rgb(118, 106, 76), Trousers = rgb(92, 82, 62), Collar = rgb(118, 106, 76), Boot = "puttee", BootCol = rgb(92, 64, 42), Puttee = rgb(142, 130, 98),
 		Helmet = "M1", HelmetCol = rgb(80, 84, 60), Leather = rgb(112, 104, 76), Pouch = "Canvas", Kit = { "Canteen" },
-		Pockets = true, Buttons = rgb(70, 64, 50),
+		Rifle = "Garand", SMG = "ThompsonM1A1", SMGLate = "M3", Pockets = true, Buttons = rgb(70, 64, 50),
 	},
 	-- the British Tommy: the 1937-pattern battledress in brown-khaki serge, the Mk II "Brodie" helmet with its wide
 	-- flat brim (scrim netting), 1937-pattern webbing in pale blancoed khaki - the two big basic pouches high on the
@@ -61,7 +68,7 @@ local N = {
 	UK = {
 		Tunic = rgb(122, 104, 70), Trousers = rgb(118, 100, 68), Collar = rgb(122, 104, 70), Boot = "puttee", BootCol = rgb(38, 30, 24), Puttee = rgb(150, 140, 104),
 		Helmet = "Brodie", HelmetCol = rgb(86, 88, 66), Leather = rgb(150, 140, 104), Pouch = "P37", Kit = { "Canteen", "Bayonet", "Spade" },
-		Rifle = "LeeEnfield", Pockets = true, Buttons = rgb(84, 74, 52),
+		Rifle = "LeeEnfield", SMG = "StenMk2", SMGLate = "StenMk5", Pockets = true, Buttons = rgb(84, 74, 52),
 	},
 	France = {
 		Tunic = rgb(138, 120, 76), Trousers = rgb(130, 112, 72), Collar = rgb(138, 120, 76), Boot = "puttee", BootCol = rgb(70, 50, 34), Puttee = rgb(124, 108, 70),
@@ -208,6 +215,112 @@ local function rifle(G, grip, kind, k)
 end
 
 -- ------------------------------------------------------------------------------------------------
+-- the ammunition pouches on the belt, either side of the buckle. style = cfg.Pouch for riflemen; the SMG leader
+-- carries his gun's magazines instead (SMG_POUCH below):
+--   "MP"   the tall three-cell magazine pouch, one each side: the German MP 38/40 pouch, the Soviet PPS pouch,
+--          the US three-cell 30-round Thompson / M3 pouch (canvas, a flap over each cell)
+--   "Drum" the Soviet PPSh drum pouch (a square canvas box with a flap) on the right, a canvas pouch on the left
+-- (the Sten man keeps the 1937 basic pouches: they were made to take three Sten magazines each)
+local CANVAS = { Germany = rgb(104, 102, 82), GermanyDAK = rgb(150, 134, 94), GermanyWinter = rgb(104, 102, 82), USSR = rgb(108, 100, 72), US = rgb(112, 104, 76) }
+local SMG_POUCH = { MP40 = "MP", PPS43 = "MP", ThompsonM1A1 = "MP", M3 = "MP", PPSh41 = "Drum" }
+local function beltPouches(G, UT, LT, cfg, nation, style, k)
+	local ut, lt, L, F = UT.Size, LT.Size, cfg.Leather, -1
+	if style == "MP" or style == "Drum" then
+		local cv = CANVAS[nation] or rgb(108, 100, 72)
+		-- from just under the tunic's hem (clear of the braces' ends) down to the hip, standing just proud of the
+		-- belt - never hanging over the thigh, which swings when he walks
+		local top, bot = lt.Y * 0.5 - 0.004 * k, -lt.Y * 0.5
+		local h, yc = top - bot, (top + bot) / 2
+		-- (the Soviet greatcoat roll comes down to the right hip: there he keeps his canvas pouch)
+		for _, sx in { -1, 1 } do
+			if nation == "USSR" and sx == 1 then
+				part(G, LT, "Pouch", Vector3.new(0.2 * k, 0.2 * k, 0.11 * k), C(sx * 0.26 * k, lt.Y * 0.15, F * (lt.Z * 0.5 + 0.055 * k)), rgb(108, 100, 72), Enum.Material.Plastic)
+				part(G, LT, "PouchFlap", Vector3.new(0.21 * k, 0.07 * k, 0.12 * k), C(sx * 0.26 * k, lt.Y * 0.15 + 0.08 * k, F * (lt.Z * 0.5 + 0.06 * k)), rgb(96, 88, 64), Enum.Material.Plastic)
+			elseif style == "Drum" then
+				local d = 0.11 * k
+				part(G, LT, "DrumPouch", Vector3.new(0.27 * k, h, d), C(sx * 0.27 * k, yc, F * (lt.Z * 0.535 + d / 2)), cv, Enum.Material.Fabric)
+				part(G, LT, "DrumPouchFlap", Vector3.new(0.27 * k, h * 0.42, 0.014 * k), C(sx * 0.27 * k, top - h * 0.21, F * (lt.Z * 0.535 + d + 0.007 * k)), cv:Lerp(rgb(0, 0, 0), 0.18), Enum.Material.Fabric)
+			else
+				local d = 0.075 * k
+				part(G, LT, "MagPouch", Vector3.new(0.21 * k, h, d), C(sx * 0.255 * k, yc, F * (lt.Z * 0.535 + d / 2)), cv, Enum.Material.Fabric)
+				for i = -1, 1 do
+					part(G, LT, "MagPouchFlap", Vector3.new(0.062 * k, 0.07 * k, 0.012 * k), C(sx * 0.255 * k + i * 0.07 * k, top - 0.035 * k, F * (lt.Z * 0.535 + d + 0.006 * k)), nation:match("^Germany") and L or cv:Lerp(rgb(0, 0, 0), 0.18), nation:match("^Germany") and Enum.Material.Leather or Enum.Material.Fabric)
+				end
+			end
+		end
+		return
+	end
+	for _, sx in { -1, 1 } do
+		if style == "K98" then
+			-- three cells each side, each with its own flap
+			for i = 0, 2 do
+				local x = sx * (0.17 + i * 0.105) * k
+				part(G, LT, "Pouch", Vector3.new(0.095 * k, 0.17 * k, 0.1 * k), C(x, lt.Y * 0.2, F * (lt.Z * 0.5 + 0.05 * k)), L, Enum.Material.Leather)
+				part(G, LT, "PouchFlap", Vector3.new(0.1 * k, 0.05 * k, 0.11 * k), C(x, lt.Y * 0.2 + 0.07 * k, F * (lt.Z * 0.5 + 0.055 * k)), L:Lerp(rgb(0, 0, 0), 0.25), Enum.Material.Leather)
+			end
+		elseif style == "P37" then
+			-- the 1937-pattern basic pouches: two big square canvas boxes riding high on the chest
+			part(G, UT, "Pouch", Vector3.new(0.24 * k, 0.26 * k, 0.12 * k), C(sx * 0.25 * k, -ut.Y * 0.12, F * (ut.Z * 0.5 + 0.06 * k)), L, Enum.Material.Fabric)
+			part(G, UT, "PouchFlap", Vector3.new(0.25 * k, 0.08 * k, 0.13 * k), C(sx * 0.25 * k, -ut.Y * 0.12 + 0.1 * k, F * (ut.Z * 0.5 + 0.065 * k)), L:Lerp(rgb(0, 0, 0), 0.15), Enum.Material.Fabric)
+		elseif style == "Canvas" then
+			part(G, LT, "Pouch", Vector3.new(0.2 * k, 0.2 * k, 0.11 * k), C(sx * 0.26 * k, lt.Y * 0.15, F * (lt.Z * 0.5 + 0.055 * k)), rgb(108, 100, 72), Enum.Material.Plastic)
+			part(G, LT, "PouchFlap", Vector3.new(0.21 * k, 0.07 * k, 0.12 * k), C(sx * 0.26 * k, lt.Y * 0.15 + 0.08 * k, F * (lt.Z * 0.5 + 0.06 * k)), rgb(96, 88, 64), Enum.Material.Plastic)
+		else
+			part(G, LT, "Pouch", Vector3.new(0.22 * k, 0.18 * k, 0.1 * k), C(sx * 0.25 * k, lt.Y * 0.2, F * (lt.Z * 0.5 + 0.05 * k)), L, Enum.Material.Leather)
+			part(G, LT, "PouchFlap", Vector3.new(0.23 * k, 0.06 * k, 0.11 * k), C(sx * 0.25 * k, lt.Y * 0.2 + 0.075 * k, F * (lt.Z * 0.5 + 0.055 * k)), L:Lerp(rgb(0, 0, 0), 0.2), Enum.Material.Leather)
+		end
+	end
+
+end
+
+-- ------------------------------------------------------------------------------------------------
+-- M.Arm(m, nation): (re)builds the soldier's weapon on his WeaponGrip and sets the weapon attributes. Riflemen get
+-- the army's rifle; Role "SMG" gets m.GunKind (if set) or the army's SMG - or the rifle where the army has none
+-- (Japan, France). Only the weapon is touched (the uniform and kit stay as they are).
+--   Weapon  "Rifle" | "SMG"        GunKind  the build key (Kar98k, Mosin, Garand, PPSh41, MP40 ...)
+--   GunName the name to show       Action   "Bolt" | "Semi" | "Auto" (SoldierAnim: only "Bolt" works a bolt)
+-- An SMG also moves the grip's HandR / HandL / Muzzle attachments onto that gun (riflemen keep the rifle's).
+local RIFLE_NAME = { Kar98k = "Kar98k", Mosin = "Mosin-Nagant M91/30", Arisaka = "Arisaka Type 99", MAS36 = "MAS-36", LeeEnfield = "Lee-Enfield No.4 Mk I" }
+function M.Arm(m, nation)
+	local cfg = N[nation]
+	local role = m:GetAttribute("Role")
+	local UT = m:FindFirstChild("UpperTorso")
+	local grip = m:FindFirstChild("WeaponGrip")
+	local wm = m:FindFirstChild("Kar98k") or m:FindFirstChild("Rifle") or m:FindFirstChild("Gun")
+	if not (cfg and UT and grip and wm and (role == "Rifleman" or role == "SMG")) then return false end
+	local k = UT.Size.X / 1.07
+	local kind = role == "SMG" and (m:GetAttribute("GunKind") or cfg.SMG) or cfg.Rifle
+	if role == "SMG" and not GB.Specs[kind] and not RIFLE_NAME[kind] then kind = cfg.Rifle end
+	wm:ClearAllChildren()
+	local ma = grip:FindFirstChild("Muzzle")
+	local spec = GB.Specs[kind]
+	local name, action
+	if spec then
+		GB.Build(wm, grip, kind, k)
+		local s = GB.SCALE * k
+		if ma then ma.Position = spec.Muzzle * s end
+		if spec.Action == "Auto" then
+			local hr, hl = grip:FindFirstChild("HandR"), grip:FindFirstChild("HandL")
+			if hr then hr.Position = spec.HandR * s end
+			if hl then hl.Position = spec.HandL * s end
+		end
+		name, action = spec.Name, spec.Action
+	else
+		local mz = rifle(wm, grip, kind, k)
+		if ma then ma.Position = Vector3.new(0, 0.075 * k, mz * k) end
+		name, action = RIFLE_NAME[kind], "Bolt"
+	end
+	local weapon = action == "Auto" and "SMG" or "Rifle"
+	wm.Name = weapon == "SMG" and "Gun" or "Rifle"
+	m:SetAttribute("Weapon", weapon)
+	m:SetAttribute("GunKind", kind)
+	m:SetAttribute("GunName", name)
+	m:SetAttribute("Action", action)
+	m:SetAttribute("RifleName", weapon == "Rifle" and name or nil)
+	return true
+end
+
+-- ------------------------------------------------------------------------------------------------
 function M.Dress(m, nation)
 	local cfg = N[nation]
 	if not cfg then return false, "no outfit for " .. tostring(nation) end
@@ -287,26 +400,7 @@ function M.Dress(m, nation)
 	end
 
 	-- ammunition pouches on the belt, either side of the buckle
-	for _, sx in { -1, 1 } do
-		if cfg.Pouch == "K98" then
-			-- three cells each side, each with its own flap
-			for i = 0, 2 do
-				local x = sx * (0.17 + i * 0.105) * k
-				part(G, LT, "Pouch", Vector3.new(0.095 * k, 0.17 * k, 0.1 * k), C(x, lt.Y * 0.2, F * (lt.Z * 0.5 + 0.05 * k)), L, Enum.Material.Leather)
-				part(G, LT, "PouchFlap", Vector3.new(0.1 * k, 0.05 * k, 0.11 * k), C(x, lt.Y * 0.2 + 0.07 * k, F * (lt.Z * 0.5 + 0.055 * k)), L:Lerp(rgb(0, 0, 0), 0.25), Enum.Material.Leather)
-			end
-		elseif cfg.Pouch == "P37" then
-			-- the 1937-pattern basic pouches: two big square canvas boxes riding high on the chest
-			part(G, UT, "Pouch", Vector3.new(0.24 * k, 0.26 * k, 0.12 * k), C(sx * 0.25 * k, -ut.Y * 0.12, F * (ut.Z * 0.5 + 0.06 * k)), L, Enum.Material.Fabric)
-			part(G, UT, "PouchFlap", Vector3.new(0.25 * k, 0.08 * k, 0.13 * k), C(sx * 0.25 * k, -ut.Y * 0.12 + 0.1 * k, F * (ut.Z * 0.5 + 0.065 * k)), L:Lerp(rgb(0, 0, 0), 0.15), Enum.Material.Fabric)
-		elseif cfg.Pouch == "Canvas" then
-			part(G, LT, "Pouch", Vector3.new(0.2 * k, 0.2 * k, 0.11 * k), C(sx * 0.26 * k, lt.Y * 0.15, F * (lt.Z * 0.5 + 0.055 * k)), rgb(108, 100, 72), Enum.Material.Plastic)
-			part(G, LT, "PouchFlap", Vector3.new(0.21 * k, 0.07 * k, 0.12 * k), C(sx * 0.26 * k, lt.Y * 0.15 + 0.08 * k, F * (lt.Z * 0.5 + 0.06 * k)), rgb(96, 88, 64), Enum.Material.Plastic)
-		else
-			part(G, LT, "Pouch", Vector3.new(0.22 * k, 0.18 * k, 0.1 * k), C(sx * 0.25 * k, lt.Y * 0.2, F * (lt.Z * 0.5 + 0.05 * k)), L, Enum.Material.Leather)
-			part(G, LT, "PouchFlap", Vector3.new(0.23 * k, 0.06 * k, 0.11 * k), C(sx * 0.25 * k, lt.Y * 0.2 + 0.075 * k, F * (lt.Z * 0.5 + 0.055 * k)), L:Lerp(rgb(0, 0, 0), 0.2), Enum.Material.Leather)
-		end
-	end
+	beltPouches(G, UT, LT, cfg, nation, m:GetAttribute("Role") == "SMG" and SMG_POUCH[m:GetAttribute("GunKind") or cfg.SMG or ""] or cfg.Pouch, k)
 
 	-- kit hung on the belt and the back
 	for _, item in cfg.Kit do
@@ -334,17 +428,8 @@ function M.Dress(m, nation)
 	-- the helmet
 	helmet(G, head, cfg, k)
 
-	-- the rifle (riflemen; AT men keep their weapon)
-	local grip = m:FindFirstChild("WeaponGrip")
-	local wm = m:FindFirstChild("Kar98k") or m:FindFirstChild("Rifle")
-	if grip and wm and m:GetAttribute("Role") == "Rifleman" then
-		wm:ClearAllChildren()
-		wm.Name = "Rifle"
-		local mz = rifle(wm, grip, cfg.Rifle, k)
-		local ma = grip:FindFirstChild("Muzzle")
-		if ma then ma.Position = Vector3.new(0, 0.075 * k, mz * k) end
-		m:SetAttribute("RifleName", ({ Kar98k = "Kar98k", Mosin = "Mosin-Nagant M91/30", Arisaka = "Arisaka Type 99", MAS36 = "MAS-36", LeeEnfield = "Lee-Enfield No.4 Mk I" })[cfg.Rifle])
-	end
+	-- the weapon (riflemen and the SMG leader; AT men keep theirs)
+	M.Arm(m, nation)
 	return true
 end
 
@@ -357,6 +442,43 @@ function M.DressAll()
 		for _, m in nat:GetChildren() do
 			local ok, err = M.Dress(m, nat.Name)
 			table.insert(out, nat.Name .. "/" .. m.Name .. " " .. tostring(ok) .. (err and (" " .. err) or ""))
+		end
+	end
+	return table.concat(out, "\n")
+end
+
+-- M.MakeLeaders(): the group leaders' templates, cloned from each army's Rifleman (so they wear exactly what his
+-- riflemen wear) and re-armed: "SMG" (the army's SMG; Japan and France a rifle) and, where the army had a later
+-- gun, "SMG_Late" (USSR PPS-43, US M3, UK Sten Mk V). The leader's belt pouches become magazine pouches. Every
+-- Rifleman is re-armed too (US: the M1 Garand) so all of them carry the weapon attributes. Safe to run again.
+function M.MakeLeaders()
+	local T = game.ServerStorage.EnemyTemplates
+	local out = {}
+	for _, nat in T:GetChildren() do
+		local cfg, rif = N[nat.Name], nat:FindFirstChild("Rifleman")
+		if cfg and rif then
+			M.Arm(rif, nat.Name)
+			for name, kind in { SMG = cfg.SMG or cfg.Rifle, SMG_Late = cfg.SMGLate } do
+				local old = nat:FindFirstChild(name); if old then old:Destroy() end
+				if kind then
+					local c = rif:Clone()
+					c.Name = name
+					c:SetAttribute("Role", "SMG")
+					c:SetAttribute("GunKind", kind)
+					M.Arm(c, nat.Name)
+					local style = SMG_POUCH[kind]
+					local G, UT, LT = c:FindFirstChild("Gear"), c:FindFirstChild("UpperTorso"), c:FindFirstChild("LowerTorso")
+					if style and G and UT and LT then
+						for _, p in G:GetChildren() do
+							local w = p:FindFirstChildOfClass("WeldConstraint")
+							if (p.Name == "Pouch" or p.Name == "PouchFlap") and w and w.Part0 == LT then p:Destroy() end
+						end
+						beltPouches(G, UT, LT, cfg, nat.Name, style, UT.Size.X / 1.07)
+					end
+					c.Parent = nat
+					table.insert(out, nat.Name .. "/" .. name .. ": " .. tostring(c:GetAttribute("GunName")))
+				end
+			end
 		end
 	end
 	return table.concat(out, "\n")

@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	KV-220 - "Straight from the factory". Leningrad, October 1941. The front was a few kilometres from the Kirov
 	Works: the one KV-220 - a stretched KV with an 85 mm gun and 100 mm of armour - went from the factory yard
@@ -84,15 +85,15 @@ return function(S, X)
 	local c0 = at(5, 1.4, -20)
 	S.camCF = CFrame.lookAt(c0, at(0, 3, 20))
 	S.unblack(0.8)
-	K.card({ "THE LENINGRAD FRONT", "October 1941" }, 3.6)
+	K.card({ "THE LENINGRAD FRONT", "October 1941" }, 3.2)
 	S.smoke(at(0, 2, 18), 40, 5, Color3.fromRGB(170, 170, 176), 2, 8, Vector3.yAxis, 120)
 	drv.s = 4; drv.want = 2.6; drv.acc = 1.4
-	S.wait(1.6)
+	S.wait(1.4)
 	K.bounce(T, muzzle(P3, P3P + Vector3.new(0, 2, 0)), Vector3.new(0.4, T.Size.Y * 0.78, -T.Size.Z * 0.2), { Cal = 50, K = 0.8, Dent = true })
 	local stopC = E.watch(c0, T, Vector3.new(0, 2.6, 0))
-	S.wait(2.6)
+	S.wait(1.8)
 	local l = say("hit")
-	S.wait(1.0)
+	S.wait(0.9)
 	stopC()
 
 	-- 2. (5-12) alongside it, low: the hull huge in frame, tracer and rounds glancing off
@@ -101,26 +102,26 @@ return function(S, X)
 	local side = E.ride(T, Vector3.new(-7.5, 1.4, -3), Vector3.new(0, 2.4, 1))
 	say("go")
 	local mgOn = true
-	task.spawn(function()
+	SCN.spawn(function()
 		local mg = at(-14, 3.5, -40)
 		while mgOn and S.folder.Parent do
 			S.sound(SND.MG, mg, 0.5, 1.2, false, 120)
 			for _ = 1, 9 do
 				if not mgOn then break end
 				local aim = (T.Base * CFrame.new(rng:NextNumber(-1.5, 1.5), rng:NextNumber(1, T.Size.Y * 0.9), rng:NextNumber(-3, 3))).Position
-				task.spawn(S.tracer, mg, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
-				task.delay(0.08, function() if S.mgHit then pcall(S.mgHit, T.Model, mg, aim, SNOW) end end)
+				SCN.spawn(S.tracer, mg, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
+				SCN.delay(0.08, function() if S.mgHit then pcall(S.mgHit, T.Model, mg, aim, SNOW) end end)
 				S.mgFlash(mg, (aim - mg).Unit, 0.5)
 				task.wait(0.07)
 			end
 			task.wait(rng:NextNumber(0.4, 0.9))
 		end
 	end)
-	S.wait(1.6)
+	S.wait(1.2)
 	K.bounce(T, muzzle(P3, P3P + Vector3.new(0, 2, 0)), Vector3.new(-0.8, T.Size.Y * 0.4, -T.Size.Z * 0.46), { Cal = 50, K = 0.8, Dent = true })
-	S.wait(2.0)
+	S.wait(1.6)
 	K.bounce(T, muzzle(P3, P3P + Vector3.new(0, 2, 0)), Vector3.new(0.9, T.Size.Y * 0.55, -T.Size.Z * 0.44), { Cal = 50, K = 0.8, Dent = true })
-	S.wait(2.4)
+	S.wait(1.8)
 	side()
 
 	-- 3. (12-18) it halts; the 85 comes round; fires; the Panzer III brews up
@@ -134,8 +135,8 @@ return function(S, X)
 	S.wait(2.2)
 	K.fire(T, 85, { K = 1.2 })
 	local mp = T.muzzle(T.Turret)
-	task.spawn(function() S.tracer(mp, pzAim, Color3.fromRGB(255, 160, 90), 700, 0.3); if P3 then pcall(K.penetrate, P3, mp); S.wait(0.4); K.kill(P3) end end)
-	S.wait(3.4)
+	SCN.spawn(function() S.tracer(mp, pzAim, Color3.fromRGB(255, 160, 90), 700, 0.3); if P3 then pcall(K.penetrate, P3, mp); S.wait(0.4); K.kill(P3) end end)
+	S.wait(2.6)
 	ov()
 
 	-- 4. (18-25) the assault gun in the barn fires - bounce - and the KV-220 goes straight at it through the fence
@@ -153,7 +154,7 @@ return function(S, X)
 	E.gunFlash(sgM, (T.Base.Position - sgM).Unit, 0.9)
 	S.sound(SND.G75s, sgM, 1, 1, false, 200)
 	K.bounce(T, sgM, Vector3.new(0.4, T.Size.Y * 0.8, -T.Size.Z * 0.18), { Cal = 75, K = 0, Blast = false, Dent = true })
-	S.wait(1.0)
+	S.wait(0.8)
 	say("ram")
 	drv.want = 4.5; drv.acc = 3
 	if T.Turret then K.traverse(T, function() return SGP + Vector3.new(0, 1.6, 0) end, 0.7) end
@@ -173,12 +174,12 @@ return function(S, X)
 		end
 	end)
 	local tr = 0
-	while drv.s < PL - 6 and tr < 4 do S.wait(0.05); tr += 0.05 end
+	while drv.s < PL - 6 and tr < 3.3 do S.wait(0.05); tr += 0.05 end
 	drv.want = 0; drv.acc = 6
 	S.wait(0.4)
 	K.fire(T, 85, { K = 1.2 })
 	mp = T.muzzle(T.Turret)
-	task.spawn(function() S.tracer(mp, SGP + Vector3.new(0, 1.6, 0), Color3.fromRGB(255, 160, 90), 700, 0.3); if SG then pcall(K.penetrate, SG, mp); S.wait(0.3); K.kill(SG) end end)
+	SCN.spawn(function() S.tracer(mp, SGP + Vector3.new(0, 1.6, 0), Color3.fromRGB(255, 160, 90), 700, 0.3); if SG then pcall(K.penetrate, SG, mp); S.wait(0.3); K.kill(SG) end end)
 	S.wait(0.25)
 	stopB()
 	-- (cut outside: the barn going up behind the KV-220, from across the street)
@@ -186,7 +187,7 @@ return function(S, X)
 	S.fov(50)
 	S.focus(16, 20)
 	S.camCF = CFrame.lookAt(xp, SGP + Vector3.new(-2, 2.5, 0))
-	S.wait(2.4)
+	S.wait(2.0)
 
 	-- 5. (25-31) on into the burning village, the snow coming down
 	drv.want = 3; drv.acc = 2
@@ -194,10 +195,10 @@ return function(S, X)
 	S.focus(16, 30)
 	local e0 = (T.Base * CFrame.new(-3, 1.6, 12)).Position
 	local stopE = S.every(function() S.camCF = CFrame.lookAt(e0, T.Base.Position + Vector3.new(0, 2.6, 0)) end)
-	S.wait(1.4)
-	K.card({ "One KV-220 was built.", "It went to the front from the factory gate." }, 4)
-	S.wait(4.4)
-	S.black(1.0)
+	S.wait(1.0)
+	K.card({ "One KV-220 was built.", "It went to the front from the factory gate." }, 3.4)
+	S.wait(3.6)
+	S.black(0.8)
 	stopE()
 	K.silence()
 	S.wait(0.3)

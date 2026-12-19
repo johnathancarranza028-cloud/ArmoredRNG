@@ -91,7 +91,7 @@ local function lamps(st, on)
 		a.Parent = root
 		-- blackout headlamps: a narrow, dim beam (the hooded wartime lamp), dimmer still on snow, which throws it back
 		local ar = game.Players.LocalPlayer:GetAttribute("Area")
-		local snow = ar == "Leningrad" or ar == "Moscow" or ar == "Bastogne" or ar == "Bulge"
+		local snow = ar == "Moscow" or ar == "Bastogne" or ar == "Bulge"   -- (Leningrad: September 1941, no snow)
 		local sl = Instance.new("SpotLight"); sl.Face = Enum.NormalId.Front; sl.Range = 34; sl.Angle = 36; sl.Brightness = snow and 0.7 or 1.4
 		sl.Color = Color3.fromRGB(255, 232, 190); sl.Shadows = false; sl.Parent = a
 		local glow = Instance.new("PointLight"); glow.Range = 3; glow.Brightness = 1; glow.Color = sl.Color; glow.Parent = a

@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneOI - "The hundred-tonne secret". Dawn, 1945: the Mitsubishi proving ground at Sagamihara, mist lying on
 	the wet earth, a travelling gantry still standing over the place it was put together. Out of the dark, one road
@@ -88,7 +89,7 @@ return function(S, X)
 	local function ripple(pt, size)
 		local r = P("Ripple", Vector3.new(0.01, 0.2, 0.2), CFrame.new(pt + Vector3.new(0, 0.012, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(214, 210, 206), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		r.Transparency = 0.5; r.CastShadow = false
-		task.spawn(function()
+		SCN.spawn(function()
 			local t = 0
 			while t < 1.4 and r.Parent do
 				t += RunService.RenderStepped:Wait() * S.speed()
@@ -218,11 +219,11 @@ return function(S, X)
 		local since = driveT - tStop
 		if since > 0 then
 			pitch = -math.rad(1.6) * math.exp(-2.4 * since) * math.sin(7 * since)
-			if not stopped then stopped = true; for _, f in onStop do task.spawn(f) end end
+			if not stopped then stopped = true; for _, f in onStop do SCN.spawn(f) end end
 		end
 		T.place(base(XS + s) * CFrame.Angles(pitch, 0, 0))
 	end)
-	task.delay(0.3, function() K.engine(T, K.engineId(T), drv, 0.75) end)
+	SCN.delay(0.3, function() K.engine(T, K.engineId(T), drv, 0.75) end)
 	local trk = S.sound(K.ENG.Tracks, at(XS, 1, 0), 0, 0.62, true, 40)
 	S.every(function()
 		if not trk.Parent then return end
@@ -400,7 +401,7 @@ return function(S, X)
 
 	S.sound(SND.Wind, at(0, 6, 0), 0.12 * VOL, 0.8, true, 80)
 	S.sound(SFX.Thunder, at(200, 30, -200), 0.08 * VOL, 0.6, true, 400)
-	task.delay(1.6, function() S.sound("rbxassetid://9114369509", at(SHOPX - 6, 24, 12), 0.5 * VOL, 0.92, false, 250) end)
+	SCN.delay(1.6, function() S.sound("rbxassetid://9114369509", at(SHOPX - 6, 24, 12), 0.5 * VOL, 0.92, false, 250) end)
 	-- the commander, who climbs up out of the main turret's hatch at the end
 	local cmdr = person(tk(0, 2, 0, B0), tk(0, 0, -10, B0), "cap", Color3.fromRGB(96, 92, 66), 2.45)
 	local cmdrUp = -1
@@ -456,7 +457,7 @@ return function(S, X)
 			a.R.Yaw = a.Y0 + (a.Y1 - a.Y0) * ui
 		end
 		T.place()
-		gear.Volume = (t > 2.6 and t < 6.3) and 0.4 * VOL or 0
+		gear.Volume = 0 -- the small turrets were laid by hand: no motor
 		if t > 6.0 and not clanked then clanked = true; S.sound(SND.Clang, tk(HW - 1, 2.5, -HL + 1, B0), 0.2 * VOL, 1.2, false, 25) end
 		return CFrame.lookAt(spline(p2, k), spline(t2, k))
 	end)
@@ -471,12 +472,12 @@ return function(S, X)
 	S.fov(44)
 	S.focus(14, 10)
 	local c4 = tk(HW * 0.5 + 1.4, 0.45, -HL - 10.5, B0)
-	task.delay(0.9, function()
+	SCN.delay(0.9, function()
 		driveT = 0
 		shake = 0.9; shakeFloor = 0.25
 		shedDust(18)
 		for _, x in exh do x.E:Emit(10) end
-		task.delay(0.25, function() flyT = 0; S.sound(SFX.Wings, at(0, GH, 0), 0.55 * VOL, 0.9, false, 60) end)
+		SCN.delay(0.25, function() flyT = 0; S.sound(SFX.Wings, at(0, GH, 0), 0.55 * VOL, 0.9, false, 60) end)
 	end)
 	table.insert(onStop, function() shakeFloor = 0; lookUp = 1 end)
 	shot(6.6, function(t)
@@ -512,7 +513,7 @@ return function(S, X)
 	-- 6. the yard in the mist: the men, the gantry, the thing they built
 	S.fov(46)
 	S.focus(13, 14)
-	task.delay(1.2, function() cmdrUp = 0 end)
+	SCN.delay(1.2, function() cmdrUp = 0 end)
 	crane({ tk(HW + 8.5, 0.6, -HL - 8.5, B1), tk(HW + 11.5, 2.0, -HL - 6, B1) }, { tk(0, 2.4, -1.5, B1), tk(0, 3.0, 0.5, B1) }, 8.2)
 	S.black(1.8)
 	K.silence()

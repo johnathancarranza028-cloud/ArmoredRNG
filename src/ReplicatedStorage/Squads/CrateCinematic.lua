@@ -205,9 +205,10 @@ local function getStage()
 			local at = base + Vector3.new(0, 17.4, 0) + side
 			local head = CFrame.lookAt(at, O + Vector3.new(0, 1.5, 0) + side * 2)
 			local h = SP(m, "Lamp", Vector3.new(1.6, 1.3, 1.2), head, Color3.fromRGB(46, 48, 44), Enum.Material.Metal)
-			local lens = SP(m, "Lens", Vector3.new(1.3, 1.0, 0.1), head * CFrame.new(0, 0, -0.62), Color3.fromRGB(255, 236, 196), Enum.Material.Neon)
+			local lens = SP(m, "Lens", Vector3.new(1.3, 1.0, 0.1), head * CFrame.new(0, 0, -0.62), Color3.fromRGB(150, 132, 104), Enum.Material.Neon)
 			lens.CastShadow = false
-			local sl = Instance.new("SpotLight"); sl.Face = Enum.NormalId.Front; sl.Range = 60; sl.Angle = 48; sl.Brightness = 7
+			-- (dimmed: eight lamps at 7 flooded the pad white and the lenses blew out the sky in every shot)
+			local sl = Instance.new("SpotLight"); sl.Face = Enum.NormalId.Front; sl.Range = 55; sl.Angle = 48; sl.Brightness = 1.6
 			sl.Color = Color3.fromRGB(255, 228, 184); sl.Shadows = true; sl.Parent = h
 		end
 	end
@@ -276,9 +277,18 @@ local function getStage()
 end
 -- the set's own light: dusk, warm haze; returns a function that puts the area's light back
 local function stageLighting()
-	local keys = { "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "FogColor", "FogStart", "FogEnd", "ExposureCompensation", "EnvironmentDiffuseScale", "EnvironmentSpecularScale" }
+	local keys = { "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "FogColor", "FogStart", "FogEnd", "ExposureCompensation", "EnvironmentDiffuseScale", "EnvironmentSpecularScale",
+		"GeographicLatitude", "ShadowSoftness", "ColorShift_Top", "ColorShift_Bottom" }
 	local keep = {}
 	for _, k in keys do keep[k] = Lighting[k] end
+	-- (the front's light pass moves the sun, softens shadows under cloud and grades the bloom per front: the crate
+	--  scene pins the look it was made with - G 0, shadow softness 0.2, no colour shift, bloom 0.9 / 24 / 1.7 - so a
+	--  crate opens the same on every front)
+	local bloom = Lighting:FindFirstChild("Bloom")
+	local bloomKeep = bloom and bloom:IsA("BloomEffect") and { bloom.Intensity, bloom.Size, bloom.Threshold }
+	if bloomKeep then bloom.Intensity, bloom.Size, bloom.Threshold = 0.9, 24, 1.7 end
+	Lighting.GeographicLatitude = 0; Lighting.ShadowSoftness = 0.2
+	Lighting.ColorShift_Top = Color3.new(0, 0, 0); Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	local made = false
 	if not atm then atm = Instance.new("Atmosphere"); atm.Parent = Lighting; made = true end
@@ -294,11 +304,17 @@ local function stageLighting()
 	-- ground runs ~8000 studs, under the stage too (Leningrad's snow fields lit by the stage's low sun blew the
 	-- whole picture out white). It's put away while the scene runs and comes back exactly as it was.
 	local stash = {}
-	for _, n in { "Outskirts", "AreaBackdrop", "DistantWar" } do
-		for _, f in workspace:GetChildren() do
-			if f.Name == n and f:IsA("Folder") then f.Parent = game.ReplicatedStorage; table.insert(stash, f) end
-		end
+	local STASH = { Outskirts = true, AreaBackdrop = true, DistantWar = true }
+	for _, f in workspace:GetChildren() do
+		if STASH[f.Name] and f:IsA("Folder") then f.Parent = game.ReplicatedStorage; table.insert(stash, f) end
 	end
+	-- (the outskirts are built up to a minute after you join a front - open a crate before then and they arrived
+	--  in the middle of the scene: Leningrad's snow fields rose up over the pad and buried the tank to its turret)
+	local addConn = workspace.ChildAdded:Connect(function(f)
+		if STASH[f.Name] and f:IsA("Folder") then
+			task.defer(function() if f.Parent == workspace then f.Parent = game.ReplicatedStorage; table.insert(stash, f) end end)
+		end
+	end)
 	-- golden hour: a low warm sun, warm haze
 	Lighting.ClockTime = 17.1; Lighting.Brightness = 2.6; Lighting.ExposureCompensation = 0.15
 	Lighting.Ambient = Color3.fromRGB(78, 70, 74); Lighting.OutdoorAmbient = Color3.fromRGB(150, 128, 118)
@@ -306,7 +322,9 @@ local function stageLighting()
 	Lighting.FogColor = Color3.fromRGB(176, 136, 112); Lighting.FogStart = 200; Lighting.FogEnd = 1200
 	atm.Density = 0.28; atm.Offset = 0.1; atm.Color = Color3.fromRGB(232, 176, 132); atm.Decay = Color3.fromRGB(120, 86, 92); atm.Glare = 0.6; atm.Haze = 1.4
 	return function()
+		addConn:Disconnect()
 		for k, v in keep do Lighting[k] = v end
+		if bloomKeep and bloom.Parent then bloom.Intensity, bloom.Size, bloom.Threshold = bloomKeep[1], bloomKeep[2], bloomKeep[3] end
 		for _, c in offCC do if c.Parent then c.Enabled = true end end
 		if made then atm:Destroy() else for k, v in akeep do atm[k] = v end end
 		for _, f in stash do pcall(function() if f.Parent == game.ReplicatedStorage then f.Parent = workspace end end) end
@@ -318,6 +336,20 @@ M.BuildStage = getStage   -- (for previewing the set in Studio)
 
 -- what the running cutscene has changed, so a crash part-way can undo exactly that (see M.Play below)
 local current
+-- put the camera back the way it looked before the scene, before it's handed back to the player: the default
+-- camera takes its heading from wherever the camera is when it's switched back, so without this it came back
+-- facing wherever the last crate shot pointed (Bug Audit C2). After a reset the same view is set up round the
+-- new body.
+local function restoreView(cam, A)
+	if not A.oldCF then return end
+	local ch = player.Character
+	local root = ch and ch:FindFirstChild("HumanoidRootPart")
+	if root and A.oldRel then
+		cam.CFrame = CFrame.new(root.Position + A.oldRel) * A.oldCF.Rotation
+	else
+		cam.CFrame = A.oldCF
+	end
+end
 local function play(opts)
 	local A = {}; current = A
 	local vol = opts.Volume or 1
@@ -355,6 +387,8 @@ local function play(opts)
 	local oldWalk = hum and (hum.WalkSpeed > 0.5 and hum.WalkSpeed or game:GetService("StarterPlayer").CharacterWalkSpeed)
 	if hum then hum.WalkSpeed = 0 end
 	A.hidden, A.hum, A.oldWalk, A.oldType = hidden, hum, oldWalk, oldType
+	-- (the view to come back to, as a heading and an offset from the body, so it still fits a body that has respawned)
+	A.oldCF, A.oldRel = oldCF, hrp and (oldCF.Position - hrp.Position)
 	-- your own character steps out of shot
 	local hiddenChar = {}
 	if char then
@@ -384,14 +418,28 @@ local function play(opts)
 	end)
 	A.hiddenChar = hiddenChar
 	A.conns = { charConn }
+	-- (Esc > Reset during the scene: the new body is kept out of shot and standing still like the old one, and at
+	--  the end the camera and the walk speed go to the body the player has then, not the dead one)
+	A.respawnConns = {}
+	local function takeChar(c)
+		local function hide(d) if d:IsA("BasePart") or d:IsA("Decal") then table.insert(hiddenChar, d); d.LocalTransparencyModifier = 1 end end
+		for _, d in c:GetDescendants() do hide(d) end
+		table.insert(A.respawnConns, c.DescendantAdded:Connect(hide))
+		local h = c:FindFirstChildOfClass("Humanoid") or c:WaitForChild("Humanoid", 5)
+		if h and current == A then h.WalkSpeed = 0 end
+	end
+	table.insert(A.respawnConns, player.CharacterAdded:Connect(function(c) task.spawn(takeChar, c) end))
 	cam.CameraType = Enum.CameraType.Scriptable
 	local cc = Instance.new("ColorCorrectionEffect"); cc.Name = "CrateCC"; cc.Contrast = 0.1; cc.Saturation = 0.05; cc.Brightness = 0.03
 	cc.TintColor = Color3.fromRGB(255, 240, 222); cc.Parent = Lighting
-	local dof = Instance.new("DepthOfFieldEffect"); dof.Name = "CrateDOF"; dof.FarIntensity = 0.22; dof.FocusDistance = 15; dof.InFocusRadius = 14; dof.NearIntensity = 0; dof.Parent = Lighting
+	local dof = Instance.new("DepthOfFieldEffect"); dof.Name = "CrateDOF"; dof.FarIntensity = 0.07; dof.FocusDistance = 15; dof.InFocusRadius = 14; dof.NearIntensity = 0; dof.Parent = Lighting
+	-- (a gentle focus only: at 0.22 with a fixed 14-stud band everything past ~30 studs went to mush at high graphics.
+	--  The in-focus band grows with the distance to the subject, so the crate, the tank and the ground around them stay sharp)
+	local dofMinR = 14
 	A.cc, A.dof = cc, dof
 	-- a soft bloom so the rarity light really glows, and the score: a low tension bed under the drop and the
 	-- strain, cut dead for the beat before the burst; a brass theme for the reveal
-	local bloom = Instance.new("BloomEffect"); bloom.Name = "CrateBloom"; bloom.Intensity = 0.55; bloom.Size = 30; bloom.Threshold = 1.4; bloom.Parent = Lighting
+	local bloom = Instance.new("BloomEffect"); bloom.Name = "CrateBloom"; bloom.Intensity = 0.3; bloom.Size = 24; bloom.Threshold = 1.8; bloom.Parent = Lighting
 	A.bloom = bloom
 	A.oldFov = cam.FieldOfView
 	local function music(id, v0)
@@ -547,6 +595,7 @@ local function play(opts)
 		cam.FieldOfView += (camFov - cam.FieldOfView) * (1 - math.exp(-dt * 3.5))
 		cam.CFrame = CFrame.lookAt(camPos + sh + drift, focusS) * CFrame.Angles(0, 0, roll)
 		dof.FocusDistance = (focusS - cam.CFrame.Position).Magnitude
+		dof.InFocusRadius = math.max(dofMinR, dof.FocusDistance * 0.6)
 	end)
 	table.insert(A.conns, camConn)
 	camPos = (base * CFrame.new(7, 9, -22)).Position
@@ -2166,6 +2215,8 @@ local function play(opts)
 			cineHold = true
 			local hadStage = stage.Parent
 			stage.Parent = nil; fx.Parent = nil
+			-- (put back as it was, not forced on: ConsolePerf keeps the crate's focus off on consoles)
+			local dofWas = dof.Enabled
 			dof.Enabled = false
 			local first = opts.FirstFilm == true
 			local okP, err = pcall(CS.Play, opts.TankId, { Cam = cam, Fade = fade, Volume = vol, Speed = function() return speed end, Character = char, NoSkip = first })
@@ -2179,7 +2230,7 @@ local function play(opts)
 			end
 			fade.BackgroundTransparency = 0
 			stage.Parent = hadStage; fx.Parent = workspace
-			dof.Enabled = true
+			dof.Enabled = dofWas
 			cineHold = false
 			speed = opts.TimeScale or 1
 			cam.CFrame = CFrame.lookAt(camPos, focus)
@@ -2477,7 +2528,7 @@ local function play(opts)
 	local r = math.max(tsize.Magnitude * 1.05, 11)
 	camTarget = (base * CFrame.new(r * 0.35, r * 0.32 + 1, -r)).Position
 	focus = (base * CFrame.new(-r * 0.22, tsize.Y * 0.45 + 0.4, 0)).Position
-	dof.FocusDistance = r; dof.InFocusRadius = tsize.Magnitude
+	dof.FocusDistance = r; dofMinR = tsize.Magnitude; dof.InFocusRadius = math.max(dofMinR, r * 0.6)
 	skipLbl.Visible = false
 	speed = 1
 	wait(0.35)
@@ -2573,9 +2624,15 @@ local function play(opts)
 	stage.Parent = nil
 	restoreLight()
 	if A.cloudsBack then pcall(A.cloudsBack) end
+	restoreView(cam, A)
 	cam.CameraType = oldType ~= Enum.CameraType.Scriptable and oldType or Enum.CameraType.Custom
-	if hum then cam.CameraSubject = hum end
-	if hum and oldWalk then hum.WalkSpeed = oldWalk end
+	for _, c in A.respawnConns do c:Disconnect() end
+	-- (to the body the player has NOW: after a reset during the scene the old humanoid is dead and gone, and a
+	--  camera left on it stays stuck where he died)
+	local nowHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if nowHum then cam.CameraSubject = nowHum end
+	if hum and oldWalk and hum:IsDescendantOf(workspace) then hum.WalkSpeed = oldWalk end
+	if nowHum and nowHum ~= hum then nowHum.WalkSpeed = oldWalk or game:GetService("StarterPlayer").CharacterWalkSpeed end
 	for _, g in hidden do if g.Parent then g.Enabled = true end end
 	barT:Destroy(); barB:Destroy(); panel:Destroy()
 	tw(fade, 0.45, { BackgroundTransparency = 1 })
@@ -2596,13 +2653,23 @@ local function emergency(A)
 	if A.restoreLight then pcall(A.restoreLight) end
 	if A.cloudsBack then pcall(A.cloudsBack) end
 	local cam = workspace.CurrentCamera
+	pcall(restoreView, cam, A)
 	cam.CameraType = (A.oldType and A.oldType ~= Enum.CameraType.Scriptable) and A.oldType or Enum.CameraType.Custom
-	if A.hum and A.hum.Parent then cam.CameraSubject = A.hum; if A.oldWalk then A.hum.WalkSpeed = A.oldWalk end end
+	for _, c in A.respawnConns or {} do pcall(function() c:Disconnect() end) end
+	local nowHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if nowHum then cam.CameraSubject = nowHum end
+	if A.hum and A.oldWalk and A.hum:IsDescendantOf(workspace) then A.hum.WalkSpeed = A.oldWalk end
+	if nowHum and nowHum ~= A.hum then nowHum.WalkSpeed = A.oldWalk or game:GetService("StarterPlayer").CharacterWalkSpeed end
 	for _, g in A.hidden or {} do if g.Parent then g.Enabled = true end end
 	if A.ui then A.ui:Destroy() end
 end
+-- (the player's InCutscene attribute is on for the whole scene, cleared on every way out: NightVision,
+--  MenuClient and GamepadControls stand down for it. A film inside the crate leaves it to the crate.)
 function M.Play(opts)
+	local setFlag = player:GetAttribute("InCutscene") ~= true
+	if setFlag then player:SetAttribute("InCutscene", true) end
 	local ok, res = pcall(play, opts)
+	if setFlag then player:SetAttribute("InCutscene", nil) end
 	if ok then return res end
 	if current then pcall(emergency, current); current = nil end
 	error(res, 0)

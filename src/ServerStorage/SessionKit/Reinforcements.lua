@@ -15,6 +15,7 @@
 	  · Warnings: when the column is spotted assembling, and when it moves off (with the point's name).
 ]]
 local Kit = require(script.Parent.Kit)
+local TextCase = require(game.ReplicatedStorage.Squads:WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 local ZoneMap = require(script.Parent.ZoneMap)
 local Battle = require(script.Parent.Battle)
 local EA = require(script.Parent.EnemyArmor)
@@ -98,7 +99,9 @@ local function spawnSpot(start, goal, used)
 						tries += 1
 						local path = PFS:CreatePath({ AgentRadius = 3, AgentHeight = 4.5, AgentCanJump = false, WaypointSpacing = 5, Costs = { TankNoGo = 40, TankRiver = math.huge } })
 						local ok = pcall(function() path:ComputeAsync(g, goal) end)
-						if ok and path.Status == Enum.PathStatus.Success then return g end
+						local good = ok and path.Status == Enum.PathStatus.Success
+						path:Destroy()   -- (only the answer is needed: the Path used to stay in memory, 13 Dec 2026)
+						if good then return g end
 						if tries >= 10 then return nil end
 					end
 				end
@@ -176,7 +179,7 @@ local function send()
 	for _, id in ids do table.insert(names, C.Tanks[id].Short) end
 	local zname = ZoneMap.Data.Zones[target].name ~= "" and ZoneMap.Data.Zones[target].name or "the front line"
 	local fname = from and ZoneMap.Data.Zones[from].name ~= "" and ZoneMap.Data.Zones[from].name or "behind their lines"
-	Kit.FireAll(Feed, 0, string.format("RECON: enemy armour (%s) assembling at %s!", table.concat(names, ", "), fname:upper()))
+	Kit.FireAll(Feed, 0, string.format("RECON: enemy armour (%s) assembling at %s!", table.concat(names, ", "), TextCase.upper(fname)))
 	local my = gen
 	task.wait(E.Assemble)
 	if my ~= gen or not Kit.Alive() or ZoneMap.Cleared() then return false end
@@ -228,7 +231,7 @@ local function send()
 		end
 	end
 	if sent == 0 then return false end
-	Kit.FireAll(Feed, 0, string.format("ENEMY REINFORCEMENTS: %d tanks (%s) moving up to dig in at %s", sent, table.concat(names, ", "), zname:upper()))
+	Kit.FireAll(Feed, 0, string.format("ENEMY REINFORCEMENTS: %d tanks (%s) moving up to dig in at %s", sent, table.concat(names, ", "), TextCase.upper(zname)))
 	Battle.Text(tflag + Vector3.new(0, 8, 0), "Enemy armour moving up!", Color3.fromRGB(255, 120, 90))
 	print(string.format("[Reinforce] %s / %s: wave %d -> %s (%s)", Kit.Player.Name, ZoneMap.Area, wave, zname, table.concat(ids, ",")))
 	return true
@@ -240,6 +243,10 @@ local function arm()
 	local my = gen
 	base, wave = nil, 0
 	task.wait(6)
+	-- (PerfLoad, 17 Dec 2026: the garrison and the armour are placed over a few frames now; the strength is
+	--  measured once both stand, as it was when they were placed in one frame)
+	local t = os.clock()
+	while (Kit.GarrisonDeploying or EA.DeployThread) and my == gen and Kit.Alive() and os.clock() - t < 30 do task.wait(0.25) end
 	if my ~= gen or not Kit.Alive() then return end
 	if ZoneMap.Def and ZoneMap.Def.Tutorial then return end
 	local s, men, tanks = strength()

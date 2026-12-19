@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	SMK - the Winter War, Finland, December 1939. A frozen birch forest, deep snow, low grey light. Through the trees
 	a single small turret shows above the drifts - the rest of whatever it is lies hidden in the undergrowth. Its 45 mm
@@ -160,9 +161,9 @@ return function(S, X)
 	local function frontFire()
 		if not front then return end
 		local mp, dir = T.muzzle(front)
-		S.gunBlast(mp, dir, 0.6, { Smoke = 0.6, Dust = SNOW })
+		S.gunBlast(mp, dir, 0.6, { Cal = 45, Smoke = 0.6, Dust = SNOW })
 		S.sound(SND.G45, mp, 1, 1, false, 200)
-		task.spawn(function()
+		SCN.spawn(function()
 			local b = atMuzzle + Vector3.new(rng:NextNumber(-4, 4), -1, rng:NextNumber(-3, 3))
 			S.tracer(mp, b, Color3.fromRGB(255, 150, 90), 600, 0.18)
 			S.geyser(b, SNOW, 0.8)
@@ -177,7 +178,7 @@ return function(S, X)
 	S.camCF = c0
 	S.unblack(1.6)
 	K.card({ "SUMMA, KARELIAN ISTHMUS", "17 December 1939" }, 4.5)
-	task.spawn(function() S.camMove(c0, CFrame.lookAt(eye + Vector3.new(-1, 0.3, 0), SP + Vector3.new(0, 3, 0)), 6, "linear") end)
+	SCN.spawn(function() S.camMove(c0, CFrame.lookAt(eye + Vector3.new(-1, 0.3, 0), SP + Vector3.new(0, 3, 0)), 6, "linear") end)
 	if front then K.traverse(T, eye, 0.15, front) end
 	S.wait(2.0)
 	local l = say("what")
@@ -209,7 +210,7 @@ return function(S, X)
 		local order = {}
 		for _, b in BOUGHS do if b.kind == "laid" then table.insert(order, b) end end
 		for _, b in BOUGHS do if b.kind == "stood" then table.insert(order, b) end end
-		for i, b in order do task.delay(0.45 + i * 0.22 + rng:NextNumber(0, 0.15), function() b.falling = true end) end
+		for i, b in order do SCN.delay(0.45 + i * 0.22 + rng:NextNumber(0, 0.15), function() b.falling = true end) end
 	end
 	-- the brush in its way gets pushed over and flattened as the hull reaches it
 	S.every(function()
@@ -233,14 +234,14 @@ return function(S, X)
 	l = say("moving")
 	-- the hull machine guns rake the Finnish line: tracer into the snow, puffs kicked up along the logs
 	local rake = true
-	task.spawn(function()
+	SCN.spawn(function()
 		while rake and S.folder.Parent do
 			local from = (T.Base * CFrame.new(0.6, T.Size.Y * 0.55, -T.Size.Z * 0.45)).Position
 			S.sound(SND.MG, from, 0.6, 1.0, false, 120)
 			for _ = 1, 9 do
 				local b = O + Vector3.new(rng:NextNumber(-10, 28), 0.3, rng:NextNumber(0, 10))
-				task.spawn(S.tracer, from, b, Color3.fromRGB(255, 130, 90), 700, 0.12)
-				task.delay(0.08, function() S.smoke(b, 4, 0.6, SNOW, 3, 1, Vector3.yAxis, 40) end)
+				SCN.spawn(S.tracer, from, b, Color3.fromRGB(255, 130, 90), 700, 0.12)
+				SCN.delay(0.08, function() S.smoke(b, 4, 0.6, SNOW, 3, 1, Vector3.yAxis, 40) end)
 				task.wait(0.07)
 			end
 			task.wait(rng:NextNumber(0.3, 0.7))
@@ -265,7 +266,7 @@ return function(S, X)
 	S.wait(0.6)
 	if rear then
 		local mp, dir = T.muzzle(rear)
-		S.gunBlast(mp, dir, 1.2, { Smoke = 0.4, Dust = SNOW })
+		S.gunBlast(mp, dir, 1.2, { Cal = 76, Smoke = 0.4, Dust = SNOW })
 		S.sound(SND.G76, mp, 1, 0.95, false, 300)
 	end
 	S.wait(0.06)

@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
+-- (every thread and tween a film starts goes on this register, and S.close cancels what's left: see CutsceneThreads)
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))
 local SQ = script.Parent
 local Previews = SQ:WaitForChild("TankPreviews")
 local CS = {}
@@ -36,7 +38,7 @@ local SND = {
 	MG = "rbxassetid://9116358356", Clang = "rbxassetid://133529119213142", Ricochet = "rbxassetid://132825961615609",
 	Maybach = "rbxassetid://99983675377388", SovietHeavy = "rbxassetid://5273222273",
 	Ric = { "rbxassetid://9118168612", "rbxassetid://9118168610", "rbxassetid://9118168962", "rbxassetid://9118168943" },
-	Wind = "rbxassetid://9113286969", Gear = "rbxassetid://9116684830", Whoosh = "rbxassetid://126810031871816",
+	Wind = "rbxassetid://9113286969", Gear = "rbxassetid://9125924586", Whoosh = "rbxassetid://126810031871816",
 }
 local SET_O = Vector3.new(-24000, 400, 24000)    -- the film set: far from every battlefield
 local function A3(x, y, z) return CFrame.Angles(math.rad(x or 0), math.rad(y or 0), math.rad(z or 0)) end
@@ -110,14 +112,19 @@ local function newScene(ctx)
 			end
 		end
 	end
+	-- (skipped: a scene thread still waiting stops here, quietly, and is then cancelled so nothing holds on to the
+	--  film. S.close cancels the registered ones itself; this catches any other.)
+	local function stopHere()
+		task.defer(pcall, task.cancel, coroutine.running())
+		coroutine.yield()
+	end
 	function S.wait(d)
 		local e = 0
 		while e < d do
-			-- (skipped: any scene thread still waiting just stops here, quietly, never to run again)
-			if S.dead then coroutine.yield() end
+			if S.dead then stopHere() end
 			e += RunService.RenderStepped:Wait() * S.speed()
 		end
-		if S.dead then coroutine.yield() end
+		if S.dead then stopHere() end
 	end
 	-- per-frame callback in scene time (stops while time is frozen); returns a stop function
 	function S.every(fn)
@@ -209,7 +216,7 @@ local function newScene(ctx)
 		if lowest == math.huge then lowest = bcf.Position.Y - size.Y / 2 end
 		local lift = m:GetPivot().Position.Y - lowest - 0.04
 		m.Parent = folder
-		local T = { Model = m, Size = size, Lift = lift, Base = cf }
+		local T = { Model = m, Size = size, Lift = lift, Base = cf, Id = id }
 		table.insert(S.tanks, T)
 		local root = m:FindFirstChild("Root")
 		local piv0 = m:GetPivot()
@@ -266,7 +273,8 @@ local function newScene(ctx)
 		if tur then
 			-- the ring centre: marked on the model, or else the middle of the turret's base casting (the biggest
 			-- part of the turret that isn't the gun) - never the tank's own middle
-			local rc = tur:GetAttribute("RingCentre")
+			-- (a casemate swings about its trunnion, as in battle: RigPivot, 17 Dec 2026)
+			local rc = require(script.Parent.RigPivot).CasemateLocal(m, rcf, m:GetAttribute("TankId") or id) or tur:GetAttribute("RingCentre")
 			if not rc then
 				local base = tur:FindFirstChild("TurretBase")
 				if not base then
@@ -1139,8 +1147,8 @@ local function newScene(ctx)
 			LightEmission = 1, LightInfluence = 0, Brightness = 2.5, Rate = 90, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-90, 90),
 		})
 		jet.Enabled = true
-		task.delay(1.6, function() if jet.Parent then jet.Rate = 30; jet.Speed = NumberRange.new(10, 16) end end)
-		task.delay(3.5, function() if jet.Parent then jet.Rate = 12 end end)
+		SCN.delay(1.6, function() if jet.Parent then jet.Rate = 30; jet.Speed = NumberRange.new(10, 16) end end)
+		SCN.delay(3.5, function() if jet.Parent then jet.Rate = 12 end end)
 		local pops = 0
 		S.every(function(dt)
 			if pops > 10 or not K.Model.Parent then return end
@@ -1399,7 +1407,7 @@ local function newScene(ctx)
 		if math.random() < 0.5 then MGF.Wisp:Emit(1) end
 		MGF.L.Brightness = 1.8 * k
 		local c = os.clock(); MGF.C = c
-		task.delay(0.045, function() if MGF and MGF.C == c then MGF.L.Brightness = 0 end end)
+		SCN.delay(0.045, function() if MGF and MGF.C == c then MGF.L.Brightness = 0 end end)
 	end
 	function S.smoke(pos, n, size, col, vel, life, dir, spread)
 		return S.emitter(dir and CFrame.lookAt(pos, pos + dir) or CFrame.new(pos), {
@@ -1465,20 +1473,77 @@ local function newScene(ctx)
 			Debris:AddItem(c, 12)
 		end
 	end
-	-- a gun firing: the flash, the cone of flame, the smoke jet and side puffs, the ground's dust, the shake
+	-- a gun firing: the battlefield's own muzzle blast (Squads.MuzzleBlast, the same as CombatFX: the smoke jet
+	-- punched down the bore, a brief fire core, a muzzle brake's flat side jets), sized by calibre, and one light
+	-- that lights the set for a moment. No neon ball (owner, 5 Dec 2026).
+	-- opts: Cal (mm; without it k is the old film size, k x 90 mm), Tank (T: its gun's muzzle brake, the model's
+	--   film scale), Brake ("Single" / "Double" / false), Smoke (thins the smoke), Dust (colour, or false), Shake (false)
+	local MB = require(SQ:WaitForChild("MuzzleBlast"))
+	S.MB = MB
+	function S.muzzleLight(pos, kb)
+		local lp = S.P("MuzzleLight", Vector3.one * 0.1, CFrame.new(pos)); lp.Transparency = 1
+		local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 196, 110); l.Range = math.min(60, 21 * kb); l.Brightness = 8; l.Shadows = false; l.Parent = lp
+		TweenService:Create(l, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Brightness = 0 }):Play()
+		Debris:AddItem(lp, 0.4)
+	end
+	local function fxAnchor(p, life)
+		local a = S.P("Fx", Vector3.one * 0.2, CFrame.new(p)); a.Transparency = 1; a.CastShadow = false
+		Debris:AddItem(a, life or 4)
+		return a
+	end
+	local blastTimes = {}
 	function S.gunBlast(pos, dir, k, opts)
 		opts = opts or {}
-		S.flash(pos + dir * 0.6 * k, 3.4 * k, Color3.fromRGB(255, 196, 110), 0.12)
-		S.fire(pos, math.floor(14 + 8 * k), 1.3 * k, 45 * k, 0.22, dir, 12)
-		S.fire(pos, math.floor(6 + 4 * k), 1.0 * k, 18 * k, 0.18, dir, 70)
-		-- (opts.Smoke thins the smoke for a gun that fires often, so the set doesn't fog over)
-		local sm = opts.Smoke or 1
-		S.smoke(pos + dir * 0.5, math.max(2, math.floor((14 + 8 * k) * sm)), 2.0 * k, Color3.fromRGB(214, 210, 200), 55 * k, 3.2 * math.max(sm, 0.5), dir, 8)
-		S.smoke(pos, math.max(1, math.floor((6 + 4 * k) * sm)), 1.4 * k, Color3.fromRGB(200, 196, 188), 14 * k, 2.4, dir, 85)
-		if sm >= 0.6 then S.smoke(pos + dir * (6 + 5 * k), math.floor((4 + 3 * k) * sm), 3.5 * k, Color3.fromRGB(190, 186, 178), 1.5, 6.5 * sm) end
-		local ground = Vector3.new(pos.X, S.O.Y, pos.Z)
-		if opts.Dust ~= false and pos.Y - S.O.Y < 8 then S.shockwave(ground + dir * 2, 10 * k, opts.Dust, 1.6) end
-		if opts.Shake ~= false then S.shake = math.max(S.shake, 0.8 * k) end
+		dir = (dir and dir.Magnitude > 0.01) and dir.Unit or Vector3.new(0, 0, -1)
+		local T = opts.Tank
+		local kb = MB.kFromCal(opts.Cal or (k or 1) * 90) * (T and S.tankScale and S.tankScale[T.Id] or 1)
+		local brake = opts.Brake
+		if brake == nil and T then brake = MB.brakeForTank(T.Id) end
+		if brake == false then brake = nil end
+		-- (the camera in the blast's path - in front of the gun, or right beside a brake - is swallowed by the
+		--  smoke and the frame goes white: thin it, and leave out the cloud that hangs in front of the gun)
+		local rel = (S.camCF or S.cam.CFrame).Position - pos -- (the film's camera: the live one still sits on the player between frames)
+		local along = rel:Dot(dir)
+		local off = (rel - dir * math.clamp(along, 0, 8 + 7 * kb)).Magnitude
+		local inside = along > -2 and along < 8 + 7 * kb and off < (brake and 6 or 3.5) * kb
+		local sm = math.min(opts.Smoke or 1, inside and 0.3 or 1)
+		-- (a salvo - T-35's five turrets, a battle - stacks smoke faster than it clears and the frame rate drops:
+		--  from the fourth shot in 3 s, thinner smoke and no hanging cloud)
+		local now = os.clock()
+		local recent = 0
+		for i = #blastTimes, 1, -1 do
+			if now - blastTimes[i] < 3 then recent += 1 else table.remove(blastTimes, i) end
+		end
+		table.insert(blastTimes, now)
+		local busy = recent >= 3
+		if busy then sm *= recent >= 6 and 0.4 or 0.6 end
+		-- (the flame is a fifth of a second; with the lens a few metres off, or a long lens on it, it fills the
+		--  frame like a flamethrower: shrink it by how big it looks - the distance, as seen through a 70-degree lens)
+		local zoom = math.tan(math.rad(math.clamp(S.cam.FieldOfView, 1, 120) / 2)) / math.tan(math.rad(35))
+		local fire = math.clamp(rel.Magnitude * zoom / (16 * kb), 0.3, 1)
+		-- (drawn a few studs nearer the lens so the brake's own smoke can't bury it - and shrunk to match, as
+		--  nearer also means bigger)
+		local dist = math.max(rel.Magnitude, 2)
+		local fireZ = math.clamp(dist * 0.3, 1, 4)
+		fire *= (dist - fireZ) / math.max(dist - 1, 0.5)
+		MB.blast(pos, dir, kb, brake, {
+			anchor = fxAnchor, scale = S.perfConsole and 0.55 or 1, smoke = sm, cloud = not (inside or busy), fire = fire, fireZ = fireZ,
+			ground = function(p, depth) if opts.Dust ~= false and p.Y - S.O.Y < depth then return Vector3.new(p.X, S.O.Y, p.Z) end end,
+			dust = opts.Dust or nil,
+		})
+		S.muzzleLight(pos + dir * 0.8 * kb, kb)
+		-- the blast kicks dust off the ground under the muzzle
+		if opts.Dust ~= false and pos.Y - S.O.Y < 8 then
+			S.emitter(CFrame.new(Vector3.new(pos.X, S.O.Y + 0.3, pos.Z)), {
+				Texture = TEX_SMOKE, Color = ColorSequence.new(opts.Dust or Color3.fromRGB(170, 160, 140)),
+				Size = NS(0, 0.5 * kb, 1, 1.6 * kb), Transparency = NS(0, 0.35, 1, 1),
+				Lifetime = NumberRange.new(1.1, 1.8), Speed = NumberRange.new(1, 4), SpreadAngle = Vector2.new(180, 180),
+				Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-30, 30), Drag = 2, Acceleration = dir * 3 + Vector3.new(0, 0.5, 0),
+				LightInfluence = 0.6,
+			}, math.floor((8 + 4 * kb) * math.max(sm, 0.5)))
+		end
+		if opts.Shake ~= false then S.shake = math.max(S.shake, 0.67 * kb) end
+		return kb
 	end
 	-- a shell bursting against armour or ground
 	function S.impact(pos, normal, big, col)
@@ -1563,7 +1628,7 @@ local function newScene(ctx)
 		table.insert(made, g)
 		-- it cools from white-hot orange to bare grey steel
 		TweenService:Create(g, TweenInfo.new(1.6, Enum.EasingStyle.Quad), { Color = Color3.fromRGB(70, 60, 54) }):Play()
-		task.delay(1.6, function() if g.Parent then g.Material = Enum.Material.Metal; g.Color = Color3.fromRGB(140, 134, 124) end end)
+		SCN.delay(1.6, function() if g.Parent then g.Material = Enum.Material.Metal; g.Color = Color3.fromRGB(140, 134, 124) end end)
 		-- ride on the part it struck
 		if part then
 			local rels = {}
@@ -1768,8 +1833,10 @@ local function newScene(ctx)
 		end))
 	end
 	function S.fov(f, t)
+		-- (a zoom still running would overwrite a cut's new FOV, or the area's after the film: it's stopped first)
+		if S.fovTw then S.fovTw:Cancel(); S.fovTw = nil end
 		if (t or 0) <= 0 then cam.FieldOfView = f return end
-		TweenService:Create(cam, TweenInfo.new(t / math.max(0.25, S.speed()), Enum.EasingStyle.Sine), { FieldOfView = f }):Play()
+		S.fovTw = SCN.tween(cam, TweenInfo.new(t / math.max(0.25, S.speed()), Enum.EasingStyle.Sine), { FieldOfView = f })
 	end
 	-- (each move takes the camera over: a move still running from an earlier shot stops at once, so two
 	-- shots can never fight over the camera)
@@ -1798,9 +1865,11 @@ local function newScene(ctx)
 	end
 
 	-- =================================================== look ===================================================
-	local keys = { "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "FogColor", "FogStart", "FogEnd", "ExposureCompensation", "GeographicLatitude", "EnvironmentDiffuseScale", "EnvironmentSpecularScale" }
+	local keys = { "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "FogColor", "FogStart", "FogEnd", "ExposureCompensation", "GeographicLatitude", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "ShadowSoftness", "ColorShift_Top", "ColorShift_Bottom" }
 	local keep = {}
 	for _, k in keys do keep[k] = Lighting[k] end
+	-- (films start from G 0, softness 0.2, no colour shift - not the front's light pass; S.light overrides)
+	Lighting.GeographicLatitude = 0; Lighting.ShadowSoftness = 0.2; Lighting.ColorShift_Top = Color3.new(); Lighting.ColorShift_Bottom = Color3.new()
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	local atmKeep = atm and { Density = atm.Density, Color = atm.Color, Decay = atm.Decay, Haze = atm.Haze, Glare = atm.Glare, Offset = atm.Offset }
 	-- the area's own effects are switched off while the film runs; the film grades itself
@@ -1811,7 +1880,7 @@ local function newScene(ctx)
 	local cc = Instance.new("ColorCorrectionEffect"); cc.Name = "FilmCC"; cc.Parent = Lighting
 	local bloom = Instance.new("BloomEffect"); bloom.Name = "FilmBloom"; bloom.Intensity = 0.7; bloom.Size = 28; bloom.Threshold = 0.92; bloom.Parent = Lighting
 	local rays = Instance.new("SunRaysEffect"); rays.Name = "FilmRays"; rays.Intensity = 0.06; rays.Spread = 0.6; rays.Parent = Lighting
-	local dof = Instance.new("DepthOfFieldEffect"); dof.Name = "FilmDOF"; dof.FarIntensity = 0.2; dof.NearIntensity = 0.12; dof.FocusDistance = 25; dof.InFocusRadius = 18; dof.Parent = Lighting
+	local dof = Instance.new("DepthOfFieldEffect"); dof.Name = "FilmDOF"; dof.FarIntensity = 0.1; dof.NearIntensity = 0.12; dof.FocusDistance = 25; dof.InFocusRadius = 18; dof.Parent = Lighting
 	S.cc, S.dof = cc, dof
 	function S.grade(t)
 		cc.Contrast = t.Contrast or 0.12; cc.Saturation = t.Saturation or -0.08; cc.Brightness = t.Brightness or 0
@@ -1974,6 +2043,9 @@ local function newScene(ctx)
 		if snow then S.P("NaveSnow", Vector3.new(10.8, 0.4, 16.4), cf * CFrame.new(0, 11.1, 0), Color3.fromRGB(232, 238, 246), Enum.Material.Snow) end
 	end
 	function S.close()
+		-- first stop everything the film still has running (Lighting and FOV tweens, scene threads, delayed calls),
+		-- so nothing writes the film's values over the ones put back below
+		SCN.close()
 		for _, c in S.conns do c:Disconnect() end
 		for _, x in S.extras do pcall(function() x:Destroy() end) end
 		for _, r in tregs do pcall(function() Terrain:FillBlock(r[1], r[2] + Vector3.one * 8, Enum.Material.Air) end) end
@@ -2307,13 +2379,13 @@ Scenes.BM13 = function(S)
 	S.focus(24, 18)
 	S.unblack(0.8)
 	S.sound(SND.Wind, S.O, 0.35, 1)
-	task.spawn(function() S.camMove(S.camCF, S.camCF * CFrame.new(0.4, 0.1, -1.6), 3.4, "linear") end)
+	SCN.spawn(function() S.camMove(S.camCF, S.camCF * CFrame.new(0.4, 0.1, -1.6), 3.4, "linear") end)
 	S.wait(0.5)
 	-- he looks along the line, checking each truck
 	want({ Neck = A3(-4, 10, 0), Waist = A3(0, 6, 0) }, 3)
 	local gears = {}
 	for k, T in lanes do
-		task.delay((k - 1) * 0.28, function()
+		SCN.delay((k - 1) * 0.28, function()
 			if not S.folder.Parent then return end
 			table.insert(gears, S.sound(SND.Gear, T.Base.Position, 0.22, 0.5 + k * 0.03, true))
 			local t0 = 0
@@ -2344,7 +2416,7 @@ Scenes.BM13 = function(S)
 	S.fov(55)
 	S.camCF = hero
 	S.focus(7.6, 4)
-	task.spawn(function() S.camMove(hero, hero * CFrame.new(0.2, 0.05, -1.2), 2.6, "linear") end)
+	SCN.spawn(function() S.camMove(hero, hero * CFrame.new(0.2, 0.05, -1.2), 2.6, "linear") end)
 	S.wait(0.35)
 	-- the turn of the head to the guns, the weight settles back, a breath
 	want({ Neck = A3(4, 0, 0), Waist = A3(4, 0, 0), LS = A3(-18, 0, -8), LE = A3(30, 0, 0), RS = A3(-10, 0, 10), RE = A3(20, 0, 0) }, 6)
@@ -2452,7 +2524,7 @@ Scenes.BM13 = function(S)
 	-- the ripple: each launcher in turn, its sixteen rockets in quick succession
 	local N = 16
 	for i = 1, N do
-		for k, T in lanes do task.delay((k - 1) * 0.08, function() if S.folder.Parent then launch(T, i) end end) end
+		for k, T in lanes do SCN.delay((k - 1) * 0.08, function() if S.folder.Parent then launch(T, i) end end) end
 		S.shake = 0.45
 		S.wait(0.24)
 		if i == 6 then
@@ -2460,13 +2532,13 @@ Scenes.BM13 = function(S)
 			S.fov(62)
 			S.camCF = CFrame.lookAt((base * CFrame.new(4, 3.2, 16)).Position, (base * CFrame.new(-2, 30, -60)).Position)
 			S.focus(14, 30)
-			task.spawn(function() S.camMove(S.camCF, S.camCF * CFrame.new(0, 0.8, 2), 2.4, "linear") end)
+			SCN.spawn(function() S.camMove(S.camCF, S.camCF * CFrame.new(0, 0.8, 2), 2.4, "linear") end)
 		elseif i == 8 then
 			-- SHOT 5: up high behind the battery, looking out over the steppe as the salvo comes down on the horizon
 			S.fov(48)
 			S.camCF = CFrame.lookAt((base * CFrame.new(-14, 22, 34)).Position, (base * CFrame.new(0, 6, -250)).Position)
 			S.focus(200, 400)
-			task.spawn(function() S.camMove(S.camCF, S.camCF * CFrame.new(0, -1.5, -12), 3.0, "linear") end)
+			SCN.spawn(function() S.camMove(S.camCF, S.camCF * CFrame.new(0, -1.5, -12), 3.0, "linear") end)
 		elseif i == 13 then
 			-- SHOT 6: on the German side, low behind a parked panzer, as the salvo comes down all round the base
 			S.fov(55)
@@ -2474,12 +2546,12 @@ Scenes.BM13 = function(S)
 			S.camCF = gbCam
 			S.focus(30, 40)
 			S.grade({ Contrast = 0.26, Saturation = -0.1, Tint = Color3.fromRGB(255, 226, 196) })
-			task.spawn(function() S.camMove(gbCam, gbCam * CFrame.new(-4, 0.8, 3), 5.5, "linear") end)
+			SCN.spawn(function() S.camMove(gbCam, gbCam * CFrame.new(-4, 0.8, 3), 5.5, "linear") end)
 		end
 	end
 	-- whatever the salvo missed, the last rockets find
 	S.wait(1.6)
-	for _, tg in targets do if tg.Alive and math.random() < 0.7 then task.delay(math.random() * 1.2, function() if S.folder.Parent then wreck(tg) end end) end end
+	for _, tg in targets do if tg.Alive and math.random() < 0.7 then SCN.delay(math.random() * 1.2, function() if S.folder.Parent then wreck(tg) end end) end end
 	S.wait(2.2)
 	S.black(0.8)
 end
@@ -2751,13 +2823,13 @@ Scenes.T35 = function(S)
 		local mp, dir = T.muzzle(r)
 		local aimAt = F.Base.Position + Vector3.new(rng:NextNumber(-2, 2), rng:NextNumber(1, 2.5), rng:NextNumber(-2, 2))
 		if r.Kind == "MG" then
-			task.spawn(function()
+			SCN.spawn(function()
 				for i = 1, 12 do
 					local m2, d2 = T.muzzle(r)
 					S.mgFlash(m2, d2)
 					if i % 3 == 1 then S.sound(SND.MG, m2, 0.35, 1.05) end
 					local hit = aimAt + Vector3.new(rng:NextNumber(-2.5, 2.5), rng:NextNumber(-1, 1.5), rng:NextNumber(-2.5, 2.5))
-					task.spawn(function()
+					SCN.spawn(function()
 						S.tracer(m2, hit, Color3.fromRGB(255, 232, 100), 700, 0.12)
 						if S.mgHit then S.mgHit(F.Model, m2, hit, SNOW) else S.smoke(hit, 2, 0.5, SNOW, 4, 1, Vector3.yAxis, 30) end
 					end)
@@ -2766,11 +2838,11 @@ Scenes.T35 = function(S)
 			end)
 		else
 			local k = (r == T.Turret) and 1.6 or 1.0
-			S.gunBlast(mp, dir, k, { Dust = (r == T.Turret) and SNOW or false, Shake = false, Smoke = (r == T.Turret) and 0.6 or 0.3 })
+			S.gunBlast(mp, dir, k, { Cal = (r == T.Turret) and 76 or 45, Dust = (r == T.Turret) and SNOW or false, Shake = false, Smoke = (r == T.Turret) and 0.6 or 0.3 })
 			S.shake = math.max(S.shake, k * 0.6)
 			T.Shake = math.max(T.Shake, k * 0.35)
 			S.sound(r == T.Turret and SND.G76 or SND.G45, mp, r == T.Turret and 0.95 or 0.65, r == T.Turret and 0.95 or 1.0 + rng:NextNumber(-0.04, 0.04))
-			task.spawn(function()
+			SCN.spawn(function()
 				S.tracer(mp, aimAt, Color3.fromRGB(255, 232, 100), 520, 0.22)
 				local h = (rng:NextNumber() < 0.6) and r.Target and r.Target.Model and S.strike(r.Target.Model, mp, aimAt)
 				if h then
@@ -2787,12 +2859,12 @@ Scenes.T35 = function(S)
 		if #alive == 0 then return end
 		local F = alive[rng:NextInteger(1, #alive)]
 		local mp, dir = F.muzzle()
-		S.gunBlast(mp, ((T.Base.Position + Vector3.new(0, 2, 0)) - mp).Unit, 0.9, { Dust = false, Shake = false, Smoke = 0.35 })
 		local kind = F.Model and F.Model.Name or ""
+		S.gunBlast(mp, ((T.Base.Position + Vector3.new(0, 2, 0)) - mp).Unit, 0.9, { Cal = kind:find("PzIII") and 50 or 75, Tank = F, Dust = false, Shake = false, Smoke = 0.35 })
 		if kind:find("PzIII") then S.sound(SND.G50, mp, 0.6, 1 + rng:NextNumber(-0.04, 0.04))
 		elseif kind:find("PzIV") then S.sound(SND.G75s, mp, 0.6, 1 + rng:NextNumber(-0.04, 0.04))
 		else S.sound(SND.G75, mp, 0.5, 1.05) end
-		task.spawn(function()
+		SCN.spawn(function()
 			local aim = (T.Base * CFrame.new(rng:NextNumber(-1.6, 1.6), rng:NextNumber(1.2, 3.2), rng:NextNumber(-4.5, 4.5))).Position
 			if rng:NextNumber() < 0.65 then
 				S.tracer(mp, aim, Color3.fromRGB(110, 255, 120), 560, 0.2)
@@ -2874,7 +2946,7 @@ Scenes.T35 = function(S)
 			local look = tpos:Lerp(mp, 0.45) + Vector3.new(0, 0.3, 0)
 			S.camCF = CFrame.lookAt(camP, look)
 			-- (a slow drift along the barrel while it fires)
-			task.spawn(function() S.camMove(S.camCF, CFrame.lookAt(camP + side * 0.6 * sc - flat * 0.3 * sc, look), 1.1, "linear") end)
+			SCN.spawn(function() S.camMove(S.camCF, CFrame.lookAt(camP + side * 0.6 * sc - flat * 0.3 * sc, look), 1.1, "linear") end)
 			S.wait(0.35)
 			fire(r)
 			if i == 2 then incoming() end
@@ -2916,7 +2988,7 @@ Scenes.T35 = function(S)
 	S.focus(22, 6)
 	camAim = camP
 	-- (the others keep firing past the camera)
-	task.spawn(function()
+	SCN.spawn(function()
 		for k = 1, 3 do if S.folder.Parent then fire(rigs[1 + k % #rigs]); incoming() end; S.wait(0.7) end
 	end)
 	-- a slow push in as the barrel comes round, the engine growling
@@ -2931,7 +3003,7 @@ Scenes.T35 = function(S)
 	S.wait(0.45)
 	-- FIRE - into the lens
 	local mp, dir = T.muzzle()
-	S.gunBlast(mp, dir, 2, { Dust = SNOW })
+	S.gunBlast(mp, dir, 2, { Cal = 76, Tank = T, Dust = SNOW })
 	S.sound(SND.G76, mp, 1.0, 0.85)
 	S.sound(SND.Boom, mp, 0.7, 0.8)
 	S.wait(0.05)
@@ -3285,7 +3357,7 @@ Scenes.Sturmtiger = function(S)
 		-- muzzle flashes from its windows: the enemy is in there
 		for k = 1, 4 do
 			local p = tgtC + Vector3.new(rng:NextNumber(-16, 16), rng:NextInteger(1, 4) * 5.2 + 2.5, D / 2 + 0.3)
-			task.delay(rng:NextNumber(0.5, 5), function() if S.folder.Parent then S.flash(p, 1.2, Color3.fromRGB(255, 220, 140), 0.06) end end)
+			SCN.delay(rng:NextNumber(0.5, 5), function() if S.folder.Parent then S.flash(p, 1.2, Color3.fromRGB(255, 220, 140), 0.06) end end)
 		end
 	end
 	-- the Sturmtiger, rolling up the street
@@ -3322,7 +3394,7 @@ Scenes.Sturmtiger = function(S)
 	S.fov(48)
 	S.camCF = CFrame.lookAt(side.Position, (T.Base * CFrame.new(0.4, 3.2, -4)).Position)
 	S.focus(6, 3)
-	local gear = S.sound(SND.Gear, mp0, 0.35, 0.55, true)
+	local gear = S.sound(SND.Gear, mp0, 0, 0.55, true) -- silent: the mortar was elevated by hand
 	local tr = T.Turret
 	local t0 = 0
 	local stopRaise = S.every(function(dt)
@@ -3357,7 +3429,7 @@ Scenes.Sturmtiger = function(S)
 	S.focus((mp - boreCam.Position).Magnitude, 6)
 	S.camMove(S.camCF, boreCam, 1.3, "out")
 	-- IGNITION: no gun blast - the rocket motor lights in the barrel and it leaves on its own fire
-	S.flash(mp + dir * 0.4, 2.6, Color3.fromRGB(255, 190, 110), 0.18)
+	S.muzzleLight(mp + dir * 0.4, 1.4)
 	S.fire(mp, 10, 0.9, 16, 0.25, dir, 18)
 	S.smoke(mp, 6, 0.8, Color3.fromRGB(196, 190, 182), 6, 1.6, dir, 30)
 	-- (the 38 cm round: a sharp crack as the propellant lights in the bore, then the rocket motor's tearing roar)
@@ -3693,10 +3765,17 @@ Scenes.Tiger = function(S)
 		local x, z = O.X + sx * rng:NextNumber(60, 170), O.Z + rng:NextNumber(10, 120)
 		S.leafTree(Vector3.new(x, S.groundAt(x, z) - 0.3, z), rng:NextNumber(12, 20), rng)
 	end
+	-- (11 Dec 2026) real bocage either side of the field - earth bank, ragged hedge, oaks and pollards (Squads.Bocage) -
+	-- with a field opening about 6 studs wide between lengths; was a row of grass-coloured sphere lumps
+	local Bocage = require(script.Parent:WaitForChild("Bocage"))
 	for _, sx in { -1, 1 } do
-		for z = -10, 140, 6 do
+		local z = -10
+		while z < 140 do
+			local len = rng:NextNumber(16, 30)
+			local z2 = math.min(z + len, 140)
 			local x = O.X + sx * 58
-			S.ball("Hedge", Vector3.new(rng:NextNumber(4, 6), rng:NextNumber(4, 6), rng:NextNumber(6, 9)), CFrame.new(x, S.groundAt(x, O.Z + z) + 1.2, O.Z + z), Color3.fromRGB(46, 62, 36):Lerp(Color3.fromRGB(74, 86, 48), rng:NextNumber(0, 0.5)), Enum.Material.Grass)
+			Bocage.Segment(S.folder, Vector3.new(x, S.groundAt(x, O.Z + z), O.Z + z), Vector3.new(x, S.groundAt(x, O.Z + z2), O.Z + z2), { Rng = rng, Collide = false, Ditch = -sx })
+			z = z2 + 6
 		end
 	end
 	S.house(CFrame.new(O + Vector3.new(-88, S.groundAt(O.X - 88, O.Z + 20) - O.Y, 20)) * A3(0, 74, 0), 14, 9, 5.4, rng, { Wall = Color3.fromRGB(196, 186, 166), Roof = Color3.fromRGB(130, 70, 56), Ruined = true })
@@ -3788,10 +3867,10 @@ Scenes.Tiger = function(S)
 		local hitP = h and h.Position or aimPt
 		local hitN = h and h.Normal or (mp - aimPt).Unit
 		local tgt = CFrame.new(hitP)
-		S.gunBlast(mp, dir, 1, { Smoke = 0.3, Dust = false })
+		S.gunBlast(mp, dir, 1, { Cal = 75, Tank = M, Smoke = 0.3, Dust = false })
 		M.Shake = 0.8
 		S.sound(SND.G75, mp, 0.55, 1 + rng:NextNumber(-0.05, 0.05))
-		task.spawn(function()
+		SCN.spawn(function()
 			S.tracer(mp, tgt.Position, Color3.fromRGB(255, 90, 70), 480, 0.2)
 			-- ricochet: sparks, a clang, and the shot goes skyward off the armour
 			-- (the mark rides on the tank as it moves: weld it to the part it hit)
@@ -3818,7 +3897,7 @@ Scenes.Tiger = function(S)
 	S.unblack(1.0)
 	local eng = S.sound(SND.Maybach, O + Vector3.new(0, hillH, crestZ - 30), 0.05, 1.05, true, 600)
 	local eng2 = S.sound(SND.SovietHeavy, O + Vector3.new(0, hillH, crestZ - 30), 0.05, 0.62, true, 600)
-	task.spawn(function() for k = 1, 40 do if eng.Parent then eng.Volume = (0.05 + k * 0.02) * S.vol; eng2.Volume = (0.03 + k * 0.012) * S.vol end; S.wait(0.07) end end)
+	SCN.spawn(function() for k = 1, 40 do if eng.Parent then eng.Volume = (0.05 + k * 0.02) * S.vol; eng2.Volume = (0.03 + k * 0.012) * S.vol end; S.wait(0.07) end end)
 	-- the Tiger climbs: quick while it's out of sight, then a heavy crawl over the top
 	local z = tz
 	local climbing = true
@@ -3864,7 +3943,7 @@ Scenes.Tiger = function(S)
 	S.focus((T.Base.Position - obsP).Magnitude, 40)
 	local unBino = S.binoculars()
 	-- (a scrape of the eyecups, a breath)
-	S.sound(SND.Gear, obsP, 0.12, 1.6, false, 50)
+	S.sound("rbxassetid://9116684830", obsP, 0.12, 1.6, false, 50) -- metal scrape (not SND.Gear, which is now the turret motor)
 	while z < crestZ + 4 do S.wait(0.03) end
 	S.wait(1.2)
 
@@ -3890,7 +3969,7 @@ Scenes.Tiger = function(S)
 	S.wait(0.6)          -- (the gunner lays on, fine adjustment)
 	do
 		local mp, dir = T.muzzle()
-		S.gunBlast(mp, dir, 1.9, { Smoke = 0.25, Dust = false })
+		S.gunBlast(mp, dir, 1.9, { Cal = 88, Tank = T, Smoke = 0.25, Dust = false })
 		S.sound(SND.Tiger88, mp, 1.0, 1, false, 600); S.sound(SND.Tiger88b, mp, 0.6, 0.95, false, 600)
 		T.Shake = 1
 		S.wait(0.16)
@@ -3902,7 +3981,7 @@ Scenes.Tiger = function(S)
 	-- the heartbeat starts, and quickens; the world goes quiet under it
 	local function heart(vol, speed, over)
 		local v0, s0, t = hb.Volume, hb.PlaybackSpeed, 0
-		task.spawn(function()
+		SCN.spawn(function()
 			while t < over and hb.Parent do
 				t += RunService.RenderStepped:Wait()
 				local k = math.min(1, t / over)
@@ -3913,7 +3992,7 @@ Scenes.Tiger = function(S)
 	end
 	hb.Volume = 0; hb:Play()
 	heart(0.9, 1.0, 0.8)
-	for _, x in { eng, eng2 } do task.spawn(function() for k = 1, 10 do if x.Parent then x.Volume *= 0.85 end; S.wait(0.06) end end) end
+	for _, x in { eng, eng2 } do SCN.spawn(function() for k = 1, 10 do if x.Parent then x.Volume *= 0.85 end; S.wait(0.06) end end) end
 	S.wait(1.5)
 	heart(1.0, 1.25, 0.6)
 	-- the glasses whip back up to the Tiger
@@ -3943,7 +4022,7 @@ Scenes.Tiger = function(S)
 	S.wait(1.4)
 	-- it fires: the flash - and nothing
 	local mp, dir = T.muzzle()
-	S.gunBlast(mp, dir, 1.9, { Smoke = 0.25, Dust = false })
+	S.gunBlast(mp, dir, 1.9, { Cal = 88, Tank = T, Smoke = 0.25, Dust = false })
 	stopZoom()
 	S.wait(0.06)
 	S.black(0)
@@ -4037,7 +4116,7 @@ local function skipper(S, ctx, onSkip)
 	return function() modeConn:Disconnect(); c1:Disconnect(); c2:Disconnect(); c3:Disconnect(); g:Destroy() end
 end
 
-function CS.Play(id, ctx)
+local function playFilm(id, ctx)
 	local f = Scenes[id]
 	if not f then return end
 	local S = newScene(ctx)
@@ -4070,5 +4149,18 @@ function CS.Play(id, ctx)
 	S.close()
 	if not ok then warn("[LegendaryCutscene] " .. id .. ": " .. tostring(err)) end
 	return skipped
+end
+-- the player's InCutscene attribute is on while a film plays (NightVision, MenuClient and GamepadControls stand
+-- down for it). Inside a crate opening the crate has set it already and clears it itself.
+function CS.Play(id, ctx)
+	local plr = game:GetService("Players").LocalPlayer
+	local setFlag = plr ~= nil and plr:GetAttribute("InCutscene") ~= true
+	if setFlag then plr:SetAttribute("InCutscene", true) end
+	SCN.open()
+	local ok, res = pcall(playFilm, id, ctx)
+	SCN.close()   -- (S.close has done this already; here for a film that failed before its set was built)
+	if setFlag then plr:SetAttribute("InCutscene", nil) end
+	if not ok then error(res, 0) end
+	return res
 end
 return CS

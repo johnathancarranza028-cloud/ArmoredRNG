@@ -78,15 +78,41 @@ local function overlaps(b, list, pad)
 	end
 	return false
 end
+-- a building's wall colour and material, for its plain massing block and its painted skyline shape.
+-- (11 Dec, batch 6: was the single largest-volume part, which on log izbas and wooden churches is the onion
+-- dome or the roof - their walls are dozens of thin logs - so Moscow's churches massed as solid blue blocks.
+-- Now: surface area summed per colour + material, roofs, domes, trim, fences and furniture left out; if a
+-- model is nothing but those, they count after all.)
+local TRIMWORD = { "roof", "onion", "dome", "spire", "cupola", "steeple", "tip", "cross", "trim", "frame", "pane", "glass",
+	"window", "door", "snow", "chimney", "plinth", "foundation", "casing", "bargeboard", "gableboard", "towel", "gutter",
+	"shutter", "sill", "flag", "sign", "awning", "ridge", "fascia", "cornice", "parapet", "drum", "belfry", "lantern",
+	"finial", "band", "course", "floor", "table", "chair", "bed", "barrel", "crate", "stair", "balcon", "rail", "cap",
+	"lintel", "step", "dormer", "dresser", "drawer", "stove", "oven", "shelf", "bench", "rug", "bunk", "cabinet",
+	"wardrobe", "chest", "icon", "furniture", "picket", "fence" }
+local function isTrim(name)
+	name = name:lower()
+	if name:find("eave", 1, true) and not name:find("leave", 1, true) then return true end   -- (eaves, not hedge leaves)
+	for _, w in TRIMWORD do if name:find(w, 1, true) then return true end end
+	return false
+end
 local function dominant(m)
-	local best, bv, mat
+	local walls, trim = {}, {}
 	for _, d in m:GetDescendants() do
-		if d:IsA("BasePart") and d.Transparency < 0.5 then
-			local v = d.Size.X * d.Size.Y * d.Size.Z
-			if not bv or v > bv then best, bv, mat = d.Color, v, d.Material end
+		if d:IsA("BasePart") and d.Transparency < 0.5 and d.Material ~= Enum.Material.Glass and d.Material ~= Enum.Material.Neon
+			and d.Material ~= Enum.Material.ForceField then
+			local s = d.Size
+			local a = s.X * s.Y + s.Y * s.Z + s.X * s.Z
+			local key = d.BrickColor.Number * 4096 + d.Material.Value
+			local t = isTrim(d.Name) and trim or walls
+			local e = t[key]
+			if not e then e = { A = 0, C = d.Color, M = d.Material }; t[key] = e end
+			e.A += a
 		end
 	end
-	return best or Color3.fromRGB(150, 140, 125), mat or Enum.Material.Concrete
+	local best
+	for _, e in walls do if not best or e.A > best.A then best = e end end
+	if not best then for _, e in trim do if not best or e.A > best.A then best = e end end end
+	return best and best.C or Color3.fromRGB(150, 140, 125), best and best.M or Enum.Material.Concrete
 end
 
 -- every front's playing rectangle (x0, x1, z0, z1: the Border walls), for hiding the others' terrain
@@ -118,6 +144,18 @@ O.RECTS = {
 }
 O.CITY = { Leningrad = true }      -- (a besieged city whose blocks aren't separate models)
 O.LAND = { DDay = { Color3.fromRGB(92, 116, 66), Enum.Material.Grass } }
+-- the painted woods, per MAP (a front on a borrowed map shares its value): { conifer share, spire share }.
+-- Spires are spruce and fir; the rest of the conifers are pines (flat crowns high on bare trunks). Not listed: all
+-- broadleaf. Values from the Historian's "Skyline Tree Mix 2026-12-10" note (sources there): Leningrad is about
+-- 0.5 because UK Arnhem (Veluwe pine) uses the same map; Berlin is the Tiergarten's broadleaf; the Japanese fronts
+-- are pine country (black pine, red pine) - they only show if the map's far band draws woods.
+O.CONIFER = {
+	Moscow = { 0.55, 0.45 }, Leningrad = { 0.5, 0.3 }, Bulge = { 0.65, 0.6 }, Bastogne = { 0.5, 0.45 },
+	Berlin = { 0.1, 0.05 }, Kursk = { 0.12, 0.03 }, Vienna = { 0.03, 0.02 }, Paris = { 0.05, 0.02 },
+	Okinawa = { 0.35, 0.1 }, JKyushu = { 0.4, 0 }, JNagasaki = { 0.4, 0 }, JHiroshima = { 0.6, 0 }, JTokyo = { 0.3, 0 },
+}
+-- December fronts: their broadleaf woods are painted leafless
+O.WINTER = { Moscow = true, Bastogne = true, Bulge = true }
 function O.Build(area, into, uid, opts)
 	opts = opts or {}
 	-- (the player's graphics level scales the detail: 0.45 on the lowest settings, 1 on the highest)
@@ -429,30 +467,31 @@ function O.Build(area, into, uid, opts)
 	end
 
 	-- ---------- the hedgehogs across every road leaving the battlefield ----------
+	-- (11 Dec 2026) the game's one real hedgehog (Squads.Hedgehog), and only on the fronts where they stood
+	-- (Hedgehog.ALLOWED, owner call: Moscow, Leningrad, Stalingrad, DDay, a few in Berlin); a belt of staggered
+	-- rows, centres 3.3 apart (Omaha's big ones 4.6). Was: a clone of the front's first Barricades hedgehog, or a
+	-- fallback 2.4x too big, on every front.
+	local Hog = require(script.Parent:WaitForChild("Hedgehog"))
+	local allowHog = Hog.Allowed(area.Name)
 	local function makeHog(cf)
-		if hog then
-			local m = scenery(hog:Clone())
-			m:PivotTo(cf * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0))
-			m.Parent = holder
-			return
-		end
-		-- (a Czech hedgehog: three steel angles crossed at the middle)
-		local steel = Color3.fromRGB(62, 58, 54)
-		local c = cf * CFrame.new(0, 1.9, 0) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
-		part(Vector3.new(0.5, 0.5, 6), c * CFrame.Angles(math.rad(35), 0, 0), steel, Enum.Material.Metal)
-		part(Vector3.new(0.5, 0.5, 6), c * CFrame.Angles(0, math.rad(120), 0) * CFrame.Angles(math.rad(35), 0, 0), steel, Enum.Material.Metal)
-		part(Vector3.new(0.5, 0.5, 6), c * CFrame.Angles(0, math.rad(240), 0) * CFrame.Angles(math.rad(35), 0, 0), steel, Enum.Material.Metal)
+		local m = Hog.Build(cf * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), allowHog.Variant, nil, { Snow = allowHog.Snow, Rust = allowHog.Rust, Collide = false })
+		scenery(m)
+		m.Parent = holder
 	end
-	for name, sd in SIDES do
-		for _, e in exits[name] do
-			local span = e.W / 2 + 14
-			for row = 0, 1 do
-				local d = 7 + row * 6
-				local l = e.L - span + (row * 2.5)
-				while l <= e.L + span do
-					local x, z = at(name, d, l)
-					makeHog(CFrame.new(x, sd.Y, z))
-					l += 5
+	if allowHog then
+		local step = allowHog.Variant == "Omaha" and 4.6 or 3.3
+		local rows = allowHog.Few and 2 or 3
+		for name, sd in SIDES do
+			for _, e in exits[name] do
+				local span = e.W / 2 + 14
+				for row = 0, rows - 1 do
+					local d = 7 + row * 4
+					local l = e.L - span + (row % 2) * step / 2
+					while l <= e.L + span do
+						local x, z = at(name, d, l)
+						makeHog(CFrame.new(x, sd.Y, z))
+						l += step
+					end
 				end
 			end
 		end
@@ -484,7 +523,9 @@ function O.Build(area, into, uid, opts)
 		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, size * 4) })
 		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
 		e.Lifetime = NumberRange.new(10, 16); e.Rate = 1.2; e.Speed = NumberRange.new(5, 8); e.SpreadAngle = Vector2.new(10, 10)
-		e.Acceleration = Vector3.new(1.5, 0.4, 0.8); e.LightInfluence = 1; e.Parent = a
+		e.Acceleration = Vector3.new(1.5, 0.4, 0.8); e.LightInfluence = 1
+		e:SetAttribute("SBDecor", true)      -- (SmokeBudget: town smoke has its own cap, never a battlefield slot)
+		e.Parent = a
 		if smokes <= 8 then
 			local f = Instance.new("PointLight"); f.Color = Color3.fromRGB(255, 140, 60); f.Range = 18; f.Brightness = 1.5; f.Parent = a
 		end
@@ -504,10 +545,10 @@ function O.Build(area, into, uid, opts)
 		local r = math.sqrt(dx * dx + dz * dz)
 		return canPaint and r > Rc + w * 0.5, math.atan2(dz, dx), r
 	end
-	local function farPart(size, cf, col, mat)
+	local function farPart(size, cf, col, mat, kind)
 		local ok, a, r = paintable(cf.X, cf.Z, size.X)
 		if ok then
-			table.insert(painted, { A = a, R = r, W = math.max(size.X, size.Z), H = size.Y + (cf.Y - size.Y / 2 - G), Col = col })
+			table.insert(painted, { A = a, R = r, W = math.max(size.X, size.Z), H = size.Y + (cf.Y - size.Y / 2 - G), Col = col, Kind = kind })
 			return nil
 		end
 		local p = part(size, cf, col, mat)
@@ -539,7 +580,7 @@ function O.Build(area, into, uid, opts)
 			if pOk then
 				-- (beyond the ring: painted - the wall, and the roof a darker band on top)
 				local rh = (not ruin and not flatRoofs) and math.min(math.min(sx, sz) * 0.4, 9) or 0
-				table.insert(painted, { A = pa, R = pr, W = (sx + sz) / 2, H = h, Col = t.Col,
+				table.insert(painted, { A = pa, R = pr, W = (sx + sz) / 2, H = h, Col = t.Col, Kind = "House", Ruin = ruin,
 					RoofH = rh, RoofCol = Color3.new(t.Col.R * 0.55, t.Col.G * 0.5, t.Col.B * 0.48) })
 				return true
 			end
@@ -726,13 +767,13 @@ function O.Build(area, into, uid, opts)
 								local pk = pal[rng:NextInteger(1, #pal)]
 								local w = cell * rng:NextNumber(0.45, 0.85)
 								local h = math.max(6, pk[3] * rng:NextNumber(0.7, 1.4)) * (city and 1 or 0.8)
-								farPart(Vector3.new(w, h, w * rng:NextNumber(0.6, 1)), CFrame.new(cx, G + h / 2, cz), pk[1], pk[2])
+								farPart(Vector3.new(w, h, w * rng:NextNumber(0.6, 1)), CFrame.new(cx, G + h / 2, cz), pk[1], pk[2], "Town")
 								made += 1
 							elseif not city and n < -0.3 and not (sd.Mat == Enum.Material.Sand or sd.Mat == Enum.Material.Sandstone) then
 								-- a wood: a dark treeline, as you see one far off (a low, long band)
 								local s = cell * rng:NextNumber(0.9, 1.4)
 								local th = rng:NextNumber(12, 20)
-								farPart(Vector3.new(s, th, s * rng:NextNumber(0.5, 0.9)), CFrame.new(cx, G + th / 2, cz) * CFrame.Angles(0, rng:NextNumber(-0.3, 0.3), 0), woodCol, Enum.Material.Grass)
+								farPart(Vector3.new(s, th, s * rng:NextNumber(0.5, 0.9)), CFrame.new(cx, G + th / 2, cz) * CFrame.Angles(0, rng:NextNumber(-0.3, 0.3), 0), woodCol, Enum.Material.Grass, "Wood")
 								made += 1
 							end
 						end
@@ -746,21 +787,268 @@ function O.Build(area, into, uid, opts)
 		-- paint the far band onto the ring of cards
 		if #painted > 0 then
 			local AS = game:GetService("AssetService")
-			local N, EYE, HS = 16, 25, 90            -- cards; the eye's height; the cards' height (studs)
+			-- EYE: the eye's height above the land (G), the same as the cards' bottom. It's where a far house's foot
+			-- lands on the card, so it has to be a real eye: the camp's (7.5) and a tank's mid-map (8). (It was 25, a
+			-- camera far above any tank's: every far house was drawn 6-13 studs up, on the sky above the land line.)
+			-- Drawn for the lower one, a house's foot sits on the horizon or just in front of it, never above it.
+			local N, EYE, HS = 16, 7.5, 90           -- cards; the eye's height; the cards' height (studs)
 			local W, H = 512, 96                     -- each card's image (about a stud a pixel at the ring)
 			local step = 2 * math.pi / N
 			local cardW = 2 * Rc * math.tan(math.pi / N)
 			-- (the far half of it fades into the haze)
 			local haze = Color3.fromRGB(176, 184, 194)
+			-- (the front's usual haze from FrontLight, not the live Atmosphere: the cards are painted once, so a live read
+			--  baked in whatever weather or hour was up at build time. The old live read is kept for FidOff_LightPass.)
+			local fc
+			if not workspace:GetAttribute("FidOff_LightPass") then
+				local lp = game:GetService("Players").LocalPlayer
+				local okFL, FL = pcall(require, script.Parent:FindFirstChild("FrontLight"))
+				if okFL and FL then fc = FL.HazeColor(area.Name, opts.Front or (lp and lp:GetAttribute("Campaign"))) end
+			end
 			local atm = game:GetService("Lighting"):FindFirstChildOfClass("Atmosphere")
-			if atm and atm.Density > 0 then haze = atm.Color end
+			if fc then haze = fc elseif atm and atm.Density > 0 then haze = atm.Color end
 			table.sort(painted, function(a, b) return a.R > b.R end)
 			local imgs = {}
-			local ok = pcall(function() for i = 1, N do imgs[i] = AS:CreateEditableImage({ Size = Vector2.new(W, H) }) end end)
+			-- (with the editable budget full CreateEditableImage returns nil rather than erroring: that's a failure too)
+			local ok = pcall(function() for i = 1, N do imgs[i] = AS:CreateEditableImage({ Size = Vector2.new(W, H) }); if not imgs[i] then error("budget", 0) end end end)
 			if ok then
+				-- ---- the painter: every block, house and wood as you'd see it from the camp, about a stud a pixel ----
+				-- (Sky detail, 10 Dec 2026: crowned treelines, pitched roofs and chimneys, window rows, a lit and a shaded
+				--  face, shelled houses broken off. All the jitter is a hash of the object's place in the list, so the
+				--  skyline is the same every session; all of it is drawn once here, nothing runs after the build.)
+				local OW, BL = Enum.ImageCombineType.Overwrite, Enum.ImageCombineType.BlendSourceOver
+				local PXS, PYS = W / cardW, H / HS            -- pixels per stud across and up the card
+				local seedK = (seed * 97) % 4294967296
+				local function hsh(a)
+					local x = (a * 40503 + seedK) % 4294967296
+					x = bit32.bxor(x, bit32.lshift(x, 13)); x = bit32.bxor(x, bit32.rshift(x, 17)); x = bit32.bxor(x, bit32.lshift(x, 5))
+					x = bit32.bxor(x, bit32.lshift(x, 13)); x = bit32.bxor(x, bit32.rshift(x, 17)); x = bit32.bxor(x, bit32.lshift(x, 5))
+					return x / 4294967296
+				end
+				local function mul(c, k) return Color3.new(math.min(c.R * k, 1), math.min(c.G * k, 1), math.min(c.B * k, 1)) end
+				local function rowOf(y) return H - y / HS * H end      -- height on the card (studs) -> image row
+				local function rect(img, x, y, w, h, c, tr)
+					local x1, y1 = math.min(x + w, W), math.min(y + h, H)
+					x, y = math.max(x, 0), math.max(y, 0)
+					if x1 > x and y1 > y then img:DrawRectangle(Vector2.new(x, y), Vector2.new(x1 - x, y1 - y), c, tr or 0, tr and BL or OW) end
+				end
+				-- the sun's side: fixed, early afternoon in the south (-Z here); a live read would bake one hour in
+				local SUN = Vector3.new(-0.35, 0, -0.94).Unit
+				-- the woods' mix (O.CONIFER: keyed by map, so a borrowed map shares its value) and the season
+				local mix = O.CONIFER[area.Name]
+				local conif, spires = mix and mix[1] or 0, mix and mix[2] or 0
+				local winter = O.WINTER[area.Name] == true
+				local snowCol = Color3.fromRGB(214, 220, 228)
+				-- (each image column's angle off its card's middle, worked out once)
+				local phi = {}
+				for px = 0, W - 1 do phi[px] = math.atan(((px + 0.5) / W - 0.5) * cardW / Rc) end
+				-- a wood's crowns along its length (studs from its left end): "S" spruce/fir spires, "P" pines (a flat
+				-- umbrella high on bare trunks), "B" broadleaf domes (bare twigs in a winter wood)
+				local function crownsOf(o, n)
+					local cr, u, k = {}, -3, 0
+					while u < o.W + 3 and k < 160 do
+						k += 1
+						local b = n * 1024 + k * 4
+						local r1, r2, r3, r4 = hsh(b), hsh(b + 1), hsh(b + 2), hsh(b + 3)
+						local kind = r1 < spires and "S" or (r1 < conif and "P" or "B")
+						local rad, rise, gap
+						if kind == "S" then rad, rise, gap = 2 + r2 * 1.5, o.H * (0.24 + r3 * 0.2), 0.8 + r3 * 0.7
+						elseif kind == "P" then rad, rise, gap = 3.5 + r2 * 2, o.H * (0.2 + r3 * 0.1), 1.1 + r3 * 0.6
+						else rad, rise, gap = 4 + r2 * 3.2, o.H * (0.14 + r3 * 0.14), 0.95 + r2 * 0.45 end
+						if r4 > 0.95 then rise *= 1.5 elseif r4 < 0.06 then rise *= 0.3 end   -- (a tall one; a gap)
+						cr[k] = { U = u, R = rad, Rise = rise, Kind = kind, Tone = 0.93 + r4 * 0.14 }
+						u += rad * gap
+					end
+					return cr
+				end
+				-- a wood: column by column, its ends tapering down. In leaf: a darker body under a lighter, hazier
+				-- crowned top. Pines: a dark crown with see-through trunks under it. Winter: leafless broadleaf is a
+				-- lacy grey-brown you can half see through, and the spruce in it reads near-black.
+				local function paintWood(img, o, n, ai, sc, px0, pxEnd, botEx, fog)
+					o.Crowns = o.Crowns or crownsOf(o, n)
+					local cr = o.Crowns
+					local hz = math.min(fog + 0.08, 0.6)
+					local bodyC = mul(o.Col, 0.86):Lerp(haze, fog)
+					local topB = mul(o.Col, 1.06):Lerp(haze, hz)
+					local topK = Color3.new(o.Col.R * 0.86, o.Col.G * 0.95, o.Col.B * 0.98):Lerp(haze, hz)
+					local pineC = Color3.new(o.Col.R * 0.9, o.Col.G * 0.94, o.Col.B * 0.84):Lerp(haze, hz)
+					local trunkC = Color3.fromRGB(74, 62, 54):Lerp(haze, fog)
+					local spruceW = Color3.new(o.Col.R * 0.52, o.Col.G * 0.64, o.Col.B * 0.64):Lerp(haze, fog)
+					local bareC = Color3.fromRGB(110, 99, 92):Lerp(haze, fog)
+					if snowy then topB = topB:Lerp(snowCol, 0.14); topK = topK:Lerp(snowCol, 0.1); pineC = pineC:Lerp(snowCol, 0.08) end
+					local a0 = o.A - (o.W / 2) / o.R
+					local baseH = o.H * 0.74
+					local edge = o.W * 0.12 + 6
+					local splitR = math.ceil(rowOf(EYE + (baseH * 0.8 - EYE) * sc))
+					local pineD = o.H * 0.32                 -- (a pine's crown depth; trunks below it)
+					local j = 1
+					local runX = nil                      -- (the body under the split: one rectangle per unbroken run)
+					for px = px0, pxEnd - 1 do
+						local th = ai + phi[px]
+						local u = ((th - a0 + math.pi) % (2 * math.pi) - math.pi) * o.R
+						local e = math.clamp(math.min(u, o.W - u) / edge, 0, 1)
+						e = e * e * (3 - 2 * e)
+						while cr[j + 1] and cr[j].U + 8 < u do j += 1 end
+						local best, bc, near, nd = 0, nil, nil, math.huge
+						local k = j
+						while cr[k] and cr[k].U - 8 <= u do
+							local c = cr[k]
+							local x = math.abs(u - c.U) / c.R
+							if x < 1 then
+								local p
+								if c.Kind == "S" then p = c.Rise * (1 - x) ^ 1.3
+								elseif c.Kind == "P" then p = c.Rise * math.sqrt(math.min(1, 1.8 * (1 - x * x)))
+								else p = c.Rise * math.sqrt(1 - x * x) end
+								if p > best then best, bc = p, c end
+							end
+							if x < nd then near, nd = c, x end
+							k += 1
+						end
+						local kind = (bc or near) and (bc or near).Kind or "B"
+						-- (in leaf, broadleaf and spire columns share one body rectangle; the rest are drawn on their own)
+						local plain = kind ~= "P" and not winter
+						local top = baseH * (0.45 + 0.55 * e) + best * (0.55 + 0.45 * e)
+						local pT = rowOf(EYE + (top - EYE) * sc)
+						local r0 = math.max(math.ceil(pT), 0)
+						if plain and r0 <= splitR and splitR < botEx then
+							runX = runX or px
+						elseif runX then
+							rect(img, runX, splitR, px - runX, botEx - splitR, bodyC); runX = nil
+						end
+						if r0 < botEx then
+							local cov = r0 - pT
+							if plain then
+								local tc = topB
+								if bc then bc.TC = bc.TC or mul(bc.Kind == "S" and topK or topB, bc.Tone); tc = bc.TC end
+								local sr = math.clamp(splitR, r0, botEx)
+								rect(img, px, r0, 1, sr - r0, tc)
+								if not runX then rect(img, px, sr, 1, botEx - sr, bodyC) end
+								-- (the crown's edge: the part-covered pixel above, blended - a soft top, not a stair)
+								if cov > 0.12 and r0 >= 1 then rect(img, px, r0 - 1, 1, 1, tc, 1 - cov) end
+							elseif kind == "P" then
+								-- a pine: the flat crown, then bare trunks you can see between
+								local tc = pineC
+								if bc then bc.TC = bc.TC or mul(pineC, bc.Tone); tc = bc.TC end
+								local cb = math.clamp(math.ceil(rowOf(EYE + (top - pineD - EYE) * sc)), r0 + 1, botEx)
+								rect(img, px, r0, 1, cb - r0, tc)
+								rect(img, px, cb, 1, botEx - cb, trunkC, 0.45)
+								if cov > 0.12 and r0 >= 1 then rect(img, px, r0 - 1, 1, 1, tc, 1 - cov) end
+							elseif kind == "S" then
+								-- winter spruce: near-black, solid to the ground
+								local tc = spruceW
+								if bc then bc.TC = bc.TC or mul(spruceW, bc.Tone):Lerp(snowCol, 0.05); tc = bc.TC end
+								rect(img, px, r0, 1, botEx - r0, tc)
+								if cov > 0.12 and r0 >= 1 then rect(img, px, r0 - 1, 1, 1, tc, 1 - cov) end
+							else
+								-- winter broadleaf: bare twigs, lacy at the top, denser with the trunks lower down
+								local lace = hsh(7000000 + n * 512 + px % 512)
+								local sr = math.clamp(splitR, r0, botEx)
+								rect(img, px, r0, 1, sr - r0, bareC, 0.45 + lace * 0.3)
+								rect(img, px, sr, 1, botEx - sr, mul(bareC, 0.9), 0.22 + lace * 0.12)
+							end
+						end
+					end
+					if runX then rect(img, runX, splitR, pxEnd - runX, botEx - splitR, bodyC) end
+				end
+				-- a block or house: walls (a lit face and a darker end), window rows, the roof and a chimney
+				local function paintHouse(img, o, n, sc, px0, wpx, py0, botEx, fog)
+					local b = n * 16
+					local h1, h2, h3, h4, h5, h6 = hsh(b), hsh(b + 1), hsh(b + 2), hsh(b + 3), hsh(b + 4), hsh(b + 5)
+					local out = Vector3.new(math.cos(o.A), 0, math.sin(o.A))
+					local right = Vector3.new(-out.Z, 0, out.X)
+					local base = o.Ruin and mul(o.Col, 0.8) or o.Col
+					local wallC = mul(base, 1 + 0.07 * (-out):Dot(SUN)):Lerp(haze, fog)
+					local sideLeft = h1 < 0.5
+					local sideC = mul(base, 0.86 + 0.1 * (sideLeft and -right or right):Dot(SUN)):Lerp(haze, fog)
+					local sw = wpx >= 5 and math.max(1, math.floor(wpx * (0.16 + h2 * 0.2))) or 0
+					local sx = sideLeft and px0 or px0 + wpx - sw
+					local wallPx = botEx - py0
+					local jag = 0
+					if o.Ruin and wallPx >= 3 then
+						-- (shelled: the top broken off unevenly, two pixels at a time)
+						jag = math.max(1, math.floor(wallPx * 0.45))
+						for x = px0, px0 + wpx - 1 do
+							local v = hsh(5000000 + n * 64 + math.floor((x - px0) / 2) % 64)
+							local off = math.floor(v * v * (jag + 1))
+							local inSide = sw > 0 and x >= sx and x < sx + sw
+							rect(img, x, py0 + off, 1, wallPx - off, inSide and sideC or wallC)
+						end
+					else
+						rect(img, px0, py0, wpx, wallPx, wallC)
+						if sw > 0 then rect(img, sx, py0, sw, wallPx, sideC) end
+					end
+					-- the windows: a row of dark panes on each storey, where the wall is big enough to show them
+					local storeys = math.clamp(math.floor(o.H / 10 + 0.5), 1, 7)
+					local sH = o.H / storeys
+					if sH * sc * PYS >= 3 and wpx >= 5 then
+						local winW = math.max(1, math.floor(2.4 * sc * PXS + 0.5))
+						local pitch = math.max(winW + 1, math.floor(6.5 * sc * PXS + 0.5))
+						local nW = math.min(math.floor((wpx - 2 + pitch - winW) / pitch), 16)
+						if nW >= 1 then
+							local x0 = px0 + math.floor((wpx - (nW * pitch - pitch + winW)) / 2)
+							local wc = mul(o.Col, o.Ruin and 0.28 or 0.5):Lerp(haze, fog)
+							local wh = math.max(1, math.floor(sH * 0.3 * sc * PYS + 0.5))
+							for s = 1, storeys do
+								local r = math.floor(rowOf(EYE + ((s - 1) * sH + sH * 0.56 - EYE) * sc) - wh / 2 + 0.5)
+								if r > py0 + jag and r + wh < botEx then
+									for w = 0, nW - 1 do
+										-- (a few blind or shuttered)
+										if hsh(6000000 + n * 128 + s * 16 + w % 16) > 0.12 then rect(img, x0 + w * pitch, r, winW, wh, wc, 0.25) end
+									end
+								end
+							end
+						end
+					end
+					-- the roof
+					local roofH = o.RoofH or 0
+					local flat = flatRoofs
+					if o.Kind == "Town" and not flatRoofs then
+						-- (the far band's blocks: a village is nearly all pitched roofs, a city about half)
+						if h3 < (city and 0.5 or 0.88) then roofH = math.min(o.W * 0.4, 9) * (city and 0.55 or 1) else flat = true end
+					elseif roofH <= 0 then flat = true end
+					local roofC = (o.RoofCol or Color3.new(o.Col.R * 0.55, o.Col.G * 0.5, o.Col.B * 0.48)):Lerp(haze, fog)
+					local chimC = Color3.fromRGB(62, 46, 40):Lerp(haze, fog)
+					if roofH > 0 and not o.Ruin then
+						local rTop = math.floor(H - (EYE + (o.H + roofH - EYE) * sc) / HS * H)
+						local rh = py0 - rTop
+						if rh >= 1 then
+							-- seen end-on (a gable: wall under the roof's two edges), hipped, or broadside
+							local style = h4 < 0.34 and 1 or (h4 < 0.67 and 2 or 3)
+							local rdg = wpx / 2 * (style == 1 and 0.04 or (style == 2 and 0.4 or 0.82))
+							local cx = px0 + wpx / 2
+							local eave = wpx / 2 + (wpx >= 8 and 1 or 0)
+							local gableC = mul(base, 0.9):Lerp(haze, fog)
+							for r = 0, rh - 1 do
+								local hw = rdg + (eave - rdg) * (r + 0.5) / rh
+								local xl = math.floor(cx - hw + 0.5)
+								local xr = math.max(math.floor(cx + hw + 0.5), xl + 1)
+								rect(img, xl, rTop + r, xr - xl, 1, roofC)
+								if style == 1 and xr - xl > 2 and r > 0 then rect(img, xl + 1, rTop + r, xr - xl - 2, 1, gableC) end
+							end
+							-- a chimney through the roof
+							if h5 < 0.6 and wpx >= 5 then
+								local cw = wpx >= 26 and 2 or 1
+								local x = math.floor(cx + (h6 - 0.5) * eave * 1.2)
+								local dx = math.abs(x + cw / 2 - cx)
+								local at = rTop + math.floor((eave > rdg and math.max(0, (dx - rdg) / (eave - rdg)) or 0) * rh)
+								local chH = math.max(1, math.floor(rh * 0.45 + 0.5))
+								rect(img, x, at - chH, cw, chH + 1, chimC)
+							end
+						end
+					elseif flat and not o.Ruin and wpx >= 4 and wallPx >= 4 then
+						-- a flat roof: the parapet a shade darker; here and there a stair-head (desert) or a chimney stack
+						rect(img, px0, py0, wpx, 1, mul(base, 0.8):Lerp(haze, fog))
+						if h5 < 0.45 then
+							local w2 = flatRoofs and math.max(1, math.floor(wpx * 0.22)) or 1
+							local hh = math.max(1, math.floor(wallPx * 0.12 + 0.5))
+							rect(img, px0 + math.floor(h6 * (wpx - w2)), py0 - hh, w2, hh, flatRoofs and mul(base, 0.92):Lerp(haze, fog) or chimC)
+						end
+					end
+				end
+				local tY = os.clock()
 				for n, o in painted do
 					local half = (o.W / 2) / o.R
-					local col = o.Col:Lerp(haze, math.clamp((o.R - Rc) / 2600, 0, 0.5))
+					local fog = math.clamp((o.R - Rc) / 2600, 0, 0.5)
 					for i = 1, N do
 						local ai = (i - 0.5) * step - math.pi
 						local d0 = (o.A - half - ai + math.pi) % (2 * math.pi) - math.pi
@@ -775,21 +1063,17 @@ function O.Build(area, into, uid, opts)
 							local py1 = H - yBot / HS * H
 							local wpx = math.clamp(math.ceil(px1 - px0), 1, W - px0)
 							local hpx = math.clamp(math.ceil(py1 - py0), 1, H - py0)
-							imgs[i]:DrawRectangle(Vector2.new(px0, py0), Vector2.new(wpx, hpx), col, 0, Enum.ImageCombineType.Overwrite)
-							if o.RoofH and o.RoofH > 0 then
-								-- the roof: a darker, narrower band on top (a pitched roof seen end-on, near enough)
-								local rTop = math.floor(H - (EYE + (o.H + o.RoofH - EYE) * sc) / HS * H)
-								local inset = math.floor(wpx * 0.18)
-								local rpx = math.clamp(px0 + inset, 0, W - 1)
-								local ry = math.clamp(rTop, 0, H - 1)
-								local rw = math.clamp(wpx - inset * 2, 1, W - rpx)
-								local rhpx = math.clamp(py0 - ry, 1, H - ry)
-								local rc = o.RoofCol:Lerp(haze, math.clamp((o.R - Rc) / 2600, 0, 0.5))
-								imgs[i]:DrawRectangle(Vector2.new(rpx, ry), Vector2.new(rw, rhpx), rc, 0, Enum.ImageCombineType.Overwrite)
+							-- (the foot stays on the same row as before the detail pass: on the horizon or just below it)
+							local botEx = py0 + hpx
+							if o.Kind == "Wood" then
+								paintWood(imgs[i], o, n, ai, sc, px0, math.min(W, px0 + wpx), botEx, fog)
+							else
+								paintHouse(imgs[i], o, n, sc, px0, wpx, py0, botEx, fog)
 							end
 						end
 					end
-					if n % 300 == 0 then task.wait() end
+					-- (a few milliseconds a frame, so the build never hitches)
+					if os.clock() - tY > 0.004 then task.wait(); tY = os.clock() end
 				end
 				for i = 1, N do
 					local ai = (i - 0.5) * step - math.pi

@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	FERDINAND - Kursk, the northern face, July 1943. Ripe wheat to the horizon under a hot white sky. A line of
 	Ferdinands wades through it abreast, casemates rocking. Two kilometres off, T-34s come over a low ridge.
@@ -235,7 +236,7 @@ return function(S, X)
 		local fb = F3.Base
 		local q0 = CFrame.lookAt((fb * CFrame.new(-6.5, 4.6, -8)).Position, (fb * CFrame.new(0, 2.4, 0)).Position)
 		S.camCF = q0
-		task.spawn(function() S.camMove(q0, CFrame.lookAt((fb * CFrame.new(-7.5, 4.8, -9.5)).Position, (fb * CFrame.new(0, 2.5, 0)).Position), 4, "linear") end)
+		SCN.spawn(function() S.camMove(q0, CFrame.lookAt((fb * CFrame.new(-7.5, 4.8, -9.5)).Position, (fb * CFrame.new(0, 2.5, 0)).Position), 4, "linear") end)
 	end
 	for i, L in LINE do if REDS[i + 1] then lay(L.F, REDS[i + 1].T.Base.Position) end end
 	S.wait(math.max(2.6, l + 0.4))
@@ -247,7 +248,7 @@ return function(S, X)
 		if not (L and tgt) then return end
 		local mp = K.fire(L.F, 88, { K = 1.6, Rock = 0.5, Smoke = 0.7, Dust = Color3.fromRGB(196, 176, 120) })
 		local b = tgt.T.Base.Position + Vector3.new(0, 1.6, 0)
-		task.delay(2.4, function()
+		SCN.delay(2.4, function()
 			tgt.c.want = 0; tgt.c.v = 0
 			K.kill(tgt.T)
 			S.sound(SND.Boom, b, 0.8, 0.9, false, 3000)
@@ -283,8 +284,10 @@ return function(S, X)
 		local R2 = REDS[(k % #REDS) + 1]
 		if R2 and not R2.T.Dead then
 			local rp2 = R2.T.Base.Position + Vector3.new(0, 2.4, 0)
-			S.flash(rp2, 8, Color3.fromRGB(255, 200, 140), 0.12)
-			task.delay(1.4, function()
+			-- (the T-34's 76 firing at the casemate: the battlefield's muzzle blast at its own muzzle)
+			local rmp, rmd = R2.T.muzzle(R2.T.Turret)
+			S.gunBlast(rmp, rmd, 0.85, { Cal = 76, Tank = R2.T, Dust = false, Shake = false, Smoke = 0.6 })
+			SCN.delay(1.4, function()
 				if k % 2 == 1 and Fm then
 					-- (a 76 mm round against 200 mm of armour: it rings off the casemate front and goes spinning away)
 					ai = ai % #aims + 1

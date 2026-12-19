@@ -10,8 +10,9 @@ local WHITE = Color3.fromRGB(250, 250, 248)
 -- red line-art binoculars with three "spotted" rays above (drawn from frames, so no image upload)
 local function make(model)
 	local bb = Instance.new("BillboardGui")
-	-- a small world-sized marker (about 2.4 studs across) that shrinks with distance and hides behind cover
-	bb.Name = "ScoutIcon"; bb.Size = UDim2.fromOffset(44, 38); bb.AlwaysOnTop = false; bb.LightInfluence = 0
+	-- a small world-sized marker that shrinks with distance; seen through cover (owner, 5 Dec 2026: spotting is what
+	-- shows you the enemy, so a spotted gun behind a wall or hedge still gets its binoculars)
+	bb.Name = "ScoutIcon"; bb.Size = UDim2.fromOffset(44, 38); bb.AlwaysOnTop = true; bb.LightInfluence = 0
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 5.4, 0); bb.MaxDistance = 260; bb.ResetOnSpawn = false
 	local function f(size, pos, rot, z)
 		local x = Instance.new("Frame"); x.Size = size; x.Position = pos; x.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -71,6 +72,9 @@ local function scan(folder, now, seen)
 end
 local WORLD_W = 1.4        -- studs across (about a head's width)
 local MAX_S = 0.7          -- never more than ~31 px, even up close
+-- never less than ~13 px either: the icon used to switch off past ~125 studs, which is just where the guns on
+-- a point's flanks sit (Seregelyes, owner 5 Dec 2026). It shows through cover (AlwaysOnTop on).
+local MIN_S = 0.3
 local acc = 0
 RunService.RenderStepped:Connect(function()
 	-- size each icon like a world object: px = studs * viewportH / (2 d tan(fov/2)), never bigger than the old icon
@@ -81,9 +85,9 @@ RunService.RenderStepped:Connect(function()
 		local a = bb.Adornee
 		if a and a.Parent then
 			local d = (a.Position + bb.StudsOffsetWorldSpace - cam.CFrame.Position).Magnitude
-			local s = math.min(MAX_S, WORLD_W * k / math.max(d, 1) / 44)
+			local s = math.clamp(WORLD_W * k / math.max(d, 1) / 44, MIN_S, MAX_S)
 			if bb:GetAttribute("Pulse") then s *= 1 + 0.12 * math.sin(os.clock() * 8) end
-			bb.Enabled = s > 0.2
+			bb.Enabled = true
 			bb.Size = UDim2.fromOffset(44 * s, 38 * s)
 			local us = bb:FindFirstChild("Scale"); if us then us.Scale = s end
 		end

@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	KV-1 (ZiS-5) - Leningrad, winter 1942. The siege. A bombed-out tram depot: roof girders open to the snowing sky,
 	burnt-out trams on their rails, a frozen street beyond. The KV rolls in between the wrecks. A German anti-tank
@@ -407,7 +408,7 @@ return function(S, X)
 	S.camCF = CFrame.lookAt(O + Vector3.new(-3, 1.8, -14), tramAt)
 	S.wait(0.2)
 	gunFired(1)
-	S.gunBlast(pakMuzzle, (tramAt - pakMuzzle).Unit, 0.6, { Smoke = 0.4, Dust = SNOW, Shake = false })
+	S.gunBlast(pakMuzzle, (tramAt - pakMuzzle).Unit, 0.6, { Cal = 50, Smoke = 0.4, Dust = SNOW, Shake = false })
 	S.sound(SND.G50, pakMuzzle, 0.8, 1, false, 300)
 	S.tracer(pakMuzzle, tramAt, Color3.fromRGB(255, 150, 90), 700, 0.25)
 	S.bigBlast(tramAt, 1.2, Color3.fromRGB(110, 100, 96))
@@ -433,14 +434,14 @@ return function(S, X)
 	S.fov(42); S.focus(6, 6)
 	local low = S.every(function() S.camCF = CFrame.lookAt((KV.Base * CFrame.new(-3.6, 0.8, -6.5)).Position, (KV.Base * CFrame.new(0, KV.Size.Y * 0.62, -KV.Size.Z * 0.3)).Position) end)
 	local mgOn = true
-	task.spawn(function()
+	SCN.spawn(function()
 		while mgOn and S.folder.Parent do
 			S.sound(SND.MG, MG, 0.6, 1.2, false, 120)
 			for _ = 1, 9 do
 				if not mgOn then break end
 				local aim = (KV.Base * CFrame.new(rng:NextNumber(-1.5, 1.5), rng:NextNumber(1, KV.Size.Y * 0.9), -KV.Size.Z * rng:NextNumber(0.1, 0.5))).Position
-				task.spawn(S.tracer, MG, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
-				task.delay(0.1, function() if S.mgHit then S.mgHit(KV.Model, MG, aim, SNOW) end end)
+				SCN.spawn(S.tracer, MG, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
+				SCN.delay(0.1, function() if S.mgHit then S.mgHit(KV.Model, MG, aim, SNOW) end end)
 				S.mgFlash(MG, (aim - MG).Unit, 0.5)
 				if mgMan then mgMan.fireT = mgMan.t end
 				task.wait(0.07)
@@ -509,9 +510,9 @@ return function(S, X)
 	for b = 1, 16 do
 		local from = dtAt()
 		local aim = MG + Vector3.new(rng:NextNumber(-1.6, 1.6), rng:NextNumber(-1.4, 0.4), rng:NextNumber(-0.6, 0.6))
-		task.spawn(S.tracer, from, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
+		SCN.spawn(S.tracer, from, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
 		if b % 4 == 1 then S.sound(SND.MG, from, 0.7, 1.0, false, 120) end
-		if S.mgHit then task.delay(0.08, function() S.mgHit(nil, from, aim, SNOW) end) end
+		if S.mgHit then SCN.delay(0.08, function() S.mgHit(nil, from, aim, SNOW) end) end
 		if b == 7 then cutDown(mgMan, from, 1.2) end
 		S.wait(0.07)
 	end
@@ -637,7 +638,7 @@ return function(S, X)
 		end)
 	end
 	for i, g in germans do
-		task.delay(0.05 + i * 0.15 + rng:NextNumber(0, 0.1), function() flee(g, i) end)
+		SCN.delay(0.05 + i * 0.15 + rng:NextNumber(0, 0.1), function() flee(g, i) end)
 	end
 	-- (they come past the camera and away down the shed while the tank keeps coming)
 	S.wait(2.6)

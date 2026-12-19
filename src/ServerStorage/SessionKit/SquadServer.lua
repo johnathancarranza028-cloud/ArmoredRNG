@@ -1,4 +1,5 @@
 local Kit = require(script.Parent.Kit)
+local TextCase = require(game.ReplicatedStorage.Squads:WaitForChild("TextCase"))   -- UTF-8-aware upper (accented place names)
 --[[
 	SquadServer — each player commands a platoon of six small tanks; the tank type follows the nation the
 	player fights for in the active area (AreaDefs: T-34s, M4 Shermans, Panzer IIIs...).
@@ -18,9 +19,22 @@ local RunService = game:GetService("RunService")
 local ZoneMap = require(script.Parent.ZoneMap)
 local Battle = require(script.Parent.Battle)
 local TC = require(script.Parent.TankCombat)
+-- AUTO Tactics (slice 1): short halts to fire (SessionKit.Tactics)
+local TacOK, Tactics = pcall(require, script.Parent.Tactics)
 local Profiles = require(game.ServerStorage.Profiles)
 local TankRig = require(script.Parent.TankRig)
 local Upg = require(game.ReplicatedStorage.Squads.Upgrades)
+-- our gun positions (AA, MG nests, AT guns): routes, parking spots and AI driving keep out of them (support-drive
+-- fix, 6 Dec 2026; owner: the platoon gives them room too). The tank the player drives is never held back.
+local KeepOut = require(script.Parent.KeepOut)
+-- the free off-map mortar smoke call for AUTO's road crossing (First Fight round 5, owner 6 Dec 2026)
+local MortarSmoke = require(script.Parent.MortarSmoke)
+-- where AUTO's tanks park during a hold, and where defenders of a point with hold spots fight from (round 5b)
+local AutoHold = require(script.Parent.AutoHold)
+-- the route check before AUTO leaves a hold (round 5e, owner 6 Dec 2026)
+local AutoRoute = require(script.Parent.AutoRoute)
+-- the late tanks' own route checks after a hold's go (round 5h)
+local AutoLate = require(script.Parent.AutoLate)
 
 local UNIT_COUNT = 6
 -- a party shares the platoon out (Kit.TankCap: solo 6, two players 3 each, three 2 each): each member fields
@@ -40,6 +54,8 @@ local BRAKE = 9             -- studs/s²
 local TURN_RATE = math.rad(70)
 local Steer = require(game.ServerStorage.Combat.Steer)   -- no neutral steering: hulls turn only while rolling
 local TankNav = require(game.ServerStorage.Combat.TankNav)
+local PathFollow = require(game.ServerStorage.Combat.PathFollow)   -- (pathfinding Phase 1: smooth driving, lanes)
+local RouteLine = require(script.Parent.RouteLine)   -- (each tank's route for the player's route line)
 local HullRide = require(game.ServerStorage.Combat.HullRide)   -- the hull on its suspension
 local SPACING = 8.5         -- formation spacing in studs (room to manoeuvre and to shoot past each other)
 local TANK_R, TANK_HALF = 2.25, 2.3   -- hull footprint: two circles along the hull
@@ -77,7 +93,10 @@ local COVERBOX = {}
 -- light field cover the tracks run straight over (sandbags, crates, drums, bales, bushes, fences...): the
 -- route and the wall-check look through it, and whatever a hull rolls onto is flattened (Destruction.Crush)
 local Destruction = require(script.Parent.Destruction)
-local CRUSH = {}
+local WallCheck = require(script.Parent.WallCheck)
+local GroundSys = require(script.Parent.Ground)   -- craters in the ground, road / soft-ground speed (step 3, 11 Dec)
+local CraterUse = require(script.Parent.CraterUse)   -- hull-down in bomb craters, bombed roads (G3, G8)
+local CRUSH, CRSET, BANKS = {}, {}, {}
 local crushOP = OverlapParams.new(); crushOP.FilterType = Enum.RaycastFilterType.Include
 local COVER_FOLDER = { Barricades = true, Props = true, Dressing = true, Nature = true }
 local function bindArea()
@@ -92,19 +111,25 @@ local function bindArea()
 	if L:FindFirstChild("BaseCamp") and L.BaseCamp:FindFirstChild("Ground") then table.insert(ex, L.BaseCamp.Ground) end
 	overlap.FilterDescendantsInstances = ex
 	table.clear(FOOTPRINTS)
-	table.clear(COVERBOX)
+	table.clear(COVERBOX); table.clear(BANKS)
 	local ng = L:FindFirstChild("TankNoGo")
 	if ng then
 		for _, q in ng:GetChildren() do
+			-- (banks, ditches, water: no slot within half a hull of one - nearBank)
+			if q:IsA("BasePart") and not q.Name:match("^[BC]_") then table.insert(BANKS, { CF = q.CFrame, HX = q.Size.X / 2, HZ = q.Size.Z / 2 }) end
 			if q:IsA("BasePart") and q.Name:sub(1, 2) == "C_" then table.insert(COVERBOX, { CF = q.CFrame, HX = q.Size.X / 2, HZ = q.Size.Z / 2, HY = q.Size.Y / 2, Part = q }) end
+			-- (a box marked Footprint - the camp's command-post tent, whose canvas the tanks climbed: no tank's middle
+			--  ever enters it, like a building's. Tester fix 11 Dec 2026)
+			if q:IsA("BasePart") and q:GetAttribute("Footprint") then table.insert(FOOTPRINTS, { CF = CFrame.new(q.Position.X, 0, q.Position.Z) * q.CFrame.Rotation, HX = q.Size.X / 2, HZ = q.Size.Z / 2 }) end
 		end
 	end
+	-- (a solid pole counts as a bank 5 studs round: no slot in the gap it leaves by a bank - a hull parked there shuts
+	--  the lane, Psel Ford 13 Dec)
+	for _, q in (Kit.Map("Dressing") or L):GetChildren() do if q:IsA("BasePart") and q.CanCollide and q.Name:find("Pole") then table.insert(BANKS, { CF = CFrame.new(q.Position), HX = 5.3, HZ = 5.3, Pole = true }) end end
 	if Kit.Map("Buildings") then
 		for _, b in Kit.Map("Buildings"):GetChildren() do
 			if b:IsA("Model") and not b:GetAttribute("Passable") then
-				-- the footprint on the ground: the bounding box's corners projected flat, in the box's own heading.
-				-- (A model whose box is tipped on its side - Stalingrad's Ruin_59 and Factory_21 - used to give a
-				-- "footprint" that ran as a thin strip across the whole map: an invisible wall no tank could cross.)
+				-- the footprint: the box's corners projected flat, in its own heading (a box tipped on its side - Ruin_59 - made a thin wall across the map)
 				local cf, size = b:GetBoundingBox()
 				local best, axis = -1, Vector3.xAxis
 				for _, v in { cf.RightVector, cf.UpVector, cf.LookVector } do
@@ -124,11 +149,11 @@ local function bindArea()
 			end
 		end
 	end
-	table.clear(CRUSH)
+	table.clear(CRUSH); table.clear(CRSET)
 	for _, f in L:GetChildren() do
 		if COVER_FOLDER[(f.Name:match("^(%a+)_%d+$") or f.Name)] then
 			for _, m in f:GetChildren() do
-				if Destruction.Crushable(m) then table.insert(CRUSH, m) end
+				if Destruction.Crushable(m) then table.insert(CRUSH, m); CRSET[m] = true end
 			end
 		end
 	end
@@ -200,16 +225,26 @@ local function inCamp(pos: Vector3): boolean
 	local p = CAMP.CFrame:PointToObjectSpace(pos)
 	return math.abs(p.X) <= CAMP.Size.X / 2 and math.abs(p.Z) <= CAMP.Size.Z / 2
 end
+-- where the platoon waits for a player who walked out of camp: Zones.RallyPoint pulled RALLY_IN studs inside the
+-- safe camp (it sits 6 studs outside it on every map, 13 on Leningrad, and the enemy shot the waiting tanks; 11 Dec).
+-- 20, not 14: with 5 tanks the arrowhead's front slot is one SPACING ahead of the point, and at 14 its nose
+-- stuck out to within half a stud of the camp line (now ~11.5 studs inside on every map, Leningrad included)
+local RALLY_IN = 20
+local function rallyPoint(): Vector3
+	local l = CAMP.CFrame:PointToObjectSpace(RALLY.Position)
+	local hx, hz = math.max(0, CAMP.Size.X / 2 - RALLY_IN), math.max(0, CAMP.Size.Z / 2 - RALLY_IN)
+	local w = CAMP.CFrame:PointToWorldSpace(Vector3.new(math.clamp(l.X, -hx, hx), l.Y, math.clamp(l.Z, -hz, hz)))
+	return Vector3.new(w.X, RALLY.Position.Y - RALLY.Size.Y / 2, w.Z)
+end
 local function flat(v: Vector3) return Vector3.new(v.X, 0, v.Z) end
 
 local function groundAt(x: number, z: number, nearY: number): Vector3?
-	local hit = workspace:Raycast(Vector3.new(x, nearY + 3, z), Vector3.new(0, -12, 0), rayParams)
-	return hit and hit.Position or nil
+	return (GroundSys.Probe(x, z, nearY + 3, 12, rayParams))
 end
 -- probe used while driving: starts just above max step height so overhangs (tent canvas, gantries) are ignored
-local function groundBelow(x: number, z: number, y: number): Vector3?
-	local hit = workspace:Raycast(Vector3.new(x, y + 2.3, z), Vector3.new(0, -8, 0), rayParams)
-	return hit and hit.Position or nil, hit
+-- (crater bowls included: Ground.Probe; the hull's centre height is the bowl averaged over its footprint)
+local function groundBelow(x: number, z: number, y: number, point: boolean?): Vector3?
+	return GroundSys.Probe(x, z, y + 2.3, 8, rayParams, not point)
 end
 -- what the tracks can climb: a log, a kerb, a low heap of rubble (about a metre) - not a tram car or a truck.
 -- Terrain rises as it rises; a solid object taller than this is a wall.
@@ -217,64 +252,188 @@ local STEP_PART = 1.4
 -- the ground the suspension feels: an object taller than a step under one end of the hull (a tram's side the
 -- nose is pushed up against) is not ground to rest on - it propped the nose up into the sky
 local function rideGround(x: number, z: number, y: number): Vector3?
-	local g, h = groundBelow(x, z, y)
+	local g, h = groundBelow(x, z, y, true)
 	if g and h and not h.Instance:IsA("Terrain") and g.Y - y > STEP_PART then return Vector3.new(x, y, z) end
 	return g
 end
+-- below LOW_GROUND is the void / river ice - except ground dug down on purpose: a Sunken_* volume in the map's
+-- RouteCost folder (the Kursk balka, floor y -2). Grown 5 studs sideways so its ~33-degree walls count too:
+-- the path-finder walks them, and a strict box had tanks refusing the walls it routed them down.
+local SUNKEN_SIDE = 5
+local function tooLow(p: Vector3): boolean
+	return p.Y < LOW_GROUND and not TankNav.InSunken(p, SUNKEN_SIDE) and not GroundSys.InCrater(p.X, p.Z)
+end
 -- where a tank can never be at all: the void, inside a building, out on the river ice
 local function noGoDrive(p: Vector3): boolean
-	return p.Y < LOW_GROUND or inBuilding(p) or TankNav.InRiver(p)
+	return tooLow(p) or inBuilding(p) or TankNav.InRiver(p)
 end
 -- a spot a tank can sit on: ground near the expected height and nothing solid in a tank-sized box
 local function noGo(p: Vector3): boolean
 	if noGoDrive(p) then return true end
+	-- (never parked in a ditch the map marks TankNoGo - the Kursk balka; Tester fix 11 Dec 2026)
+	if TankNav.InLabel(p, "TankNoGo", 1) then return true end
 	for _, b in COVERBOX do
 		local l = b.CF:PointToObjectSpace(p)
 		if math.abs(l.X) < b.HX + 1.5 and math.abs(l.Z) < b.HZ + 1.5 then return true end
 	end
 	return false
 end
+-- (low cover the tracks flatten - sandbags, crates - takes no spot: the drive runs over it too)
+local function lowCrush(q: BasePart, y: number): boolean
+	local m = q
+	while m and m ~= L and not CRSET[m] do m = m.Parent end
+	return m ~= nil and m ~= L and q.Position.Y + q.Size.Y / 2 < y + 1.6
+end
 local function isOpen(p: Vector3, yaw: number?): boolean
 	if noGo(p) then return false end
+	-- (not parked in one of our gun pits: a hull's half-length clear of it)
+	if KeepOut.Inside(p, 4.6) then return false end
 	-- a whole tank footprint (plus a little margin) at the heading it will park at
 	local cf = CFrame.new(p + Vector3.new(0, 2.3, 0)) * CFrame.Angles(0, yaw or 0, 0)
 	local parts = workspace:GetPartBoundsInBox(cf, Vector3.new(5.2, 3.2, 10), overlap)
-	for _, q in parts do if q.CanCollide then return false end end
+	-- (down in a crater bowl the box reaches below the old ground: the uncut slab it was dug from isn't in the way, G3)
+	-- (and in a player's dug pit: the slab and terrain it was cut from are only cut on the clients - DigIn, 14 Dec 2026)
+	local bowl = GroundSys.InHollow(p.X, p.Z)
+	for _, q in parts do if q.CanCollide and not GroundSys.UnderBowl(q, bowl) and not lowCrush(q, p.Y) then return false end end
 	return true
 end
 -- straight drive from a to b stays out of buildings and off the ice
 local function segmentClear(a: Vector3, b: Vector3): boolean
+	-- (never straight through one of our gun pits)
+	if KeepOut.SegmentHits(a, b, 2.6) then return false end
 	local d = flat(b - a)
 	local n = math.max(1, math.ceil(d.Magnitude / 1.5))
 	for k = 1, n do
 		local p = a + d * (k / n)
 		local g = groundAt(p.X, p.Z, math.max(a.Y, b.Y))
 		-- (footprints are already grown by 1 stud; +1.6 more keeps a whole hull half-width clear of corners)
-		if not g or g.Y < LOW_GROUND or inBuilding(g, 1.6) then return false end
+		if not g or tooLow(g) or inBuilding(g, 1.6) then return false end
 	end
 	return true
 end
-local function footprintsOverlap(p1: Vector3, y1: number, p2: Vector3, y2: number, margin: number?): boolean
-	local f1 = Vector3.new(-math.sin(y1), 0, -math.cos(y1)) * TANK_HALF
-	local f2 = Vector3.new(-math.sin(y2), 0, -math.cos(y2)) * TANK_HALF
-	local lim = 2 * TANK_R + (margin or 0)
-	for _, a in { p1 + f1, p1 - f1 } do
-		for _, b in { p2 + f2, p2 - f2 } do
+-- (a tank's own hull footprint: its position is the whole model's middle, gun included - Bug Audit C3.
+--  u.FpOff: hull middle behind the position; u.FpHalf: circles' half-spacing. Enemies and wrecks: standard)
+local function fpOf(u) return (u and u.FpOff) or 0, (u and u.FpHalf) or TANK_HALF end
+local function hullFootprint(m: Model, root: BasePart)
+	local rc = root.CFrame
+	local turret = m:FindFirstChild("Turret")
+	local lo, hi = math.huge, -math.huge
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.Transparency < 1 and p.Name ~= "Track" and p ~= root and not (turret and p:IsDescendantOf(turret)) then
+			local R = rc:ToObjectSpace(p.CFrame).Rotation
+			local s = p.Size
+			local ez = math.abs(R.RightVector.Z) * s.X + math.abs(R.UpVector.Z) * s.Y + math.abs(R.LookVector.Z) * s.Z
+			local z = rc:PointToObjectSpace(p.Position).Z
+			lo = math.min(lo, z - ez / 2); hi = math.max(hi, z + ez / 2)
+		end
+	end
+	if hi <= lo then return 0, TANK_HALF end
+	-- (never smaller than the standard one: short tanks space as they always have)
+	return (lo + hi) / 2, math.max(TANK_HALF, (hi - lo) / 2 - TANK_R)
+end
+local function footprintsOverlap(p1: Vector3, y1: number, p2: Vector3, y2: number, margin: number?, u1: any?, u2: any?): boolean
+	local o1, h1 = fpOf(u1)
+	local o2, h2 = fpOf(u2)
+	local l1 = Vector3.new(-math.sin(y1), 0, -math.cos(y1))
+	local l2 = Vector3.new(-math.sin(y2), 0, -math.cos(y2))
+	local c1, c2 = p1 - l1 * o1, p2 - l2 * o2
+	local f1, f2 = l1 * h1, l2 * h2
+	-- (a dead hull, wreck of ours or theirs, by its real width: 0.3 less - past the knocked-out Pz III at Psel Ford, 13 Dec)
+	local lim = 2 * TANK_R + (margin or 0) - (u2 and u2.Destroyed and 0.3 or 0)
+	for _, a in { c1 + f1, c1 - f1 } do
+		for _, b in { c2 + f2, c2 - f2 } do
 			if Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude < lim then return true end
 		end
 	end
 	return false
 end
-local function findOpen(pt: Vector3, used: { Vector3 }, yaw: number?, zone: number?): Vector3
+-- (14 Dec 2026, owner: the tank the player drives turns on the spot when stopped. 15 Dec, owner: per tank, from the
+--  Tank Expert's table - Squads.SteerKinds: "neutral" (both tracks counter-rotate, the hull turns about its middle),
+--  "pivot" (A/D locks the inner track, the hull swings round it), "none" (every US-built tank, wheels, half-tracks:
+--  no turn on the spot - A/D alone crawls forward round its tightest circle, S with A/D backs round it). Rates and
+--  ground multipliers there. The AI's driving is not changed.)
+local SteerKinds = require(game.ReplicatedStorage.Squads:WaitForChild("SteerKinds"))
+local pivotOP = OverlapParams.new(); pivotOP.FilterType = Enum.RaycastFilterType.Exclude; pivotOP.RespectCanCollide = true
+-- the solid parts (no ground, men or tanks - footprints handle tanks) a hull at p / yaw stands in, 0.9 to 3 up
+local function hullIn(u, p, yaw)
+	local hs = u.Model and u.Model:GetAttribute("HullSize")
+	local w = typeof(hs) == "Vector3" and hs.X or 4.2
+	local off, half = fpOf(u)
+	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	pivotOP.FilterDescendantsInstances = rayParams.FilterDescendantsInstances
+	local set = {}
+	for _, q in workspace:GetPartBoundsInBox(CFrame.new(p - look * off + Vector3.new(0, 1.95, 0)) * CFrame.Angles(0, yaw, 0), Vector3.new(w - 0.4, 2.1, (half + TANK_R) * 2 - 0.4), pivotOP) do
+		if not q:IsA("Terrain") then
+			local m = q:FindFirstAncestorOfClass("Model")
+			if not (m and (m:FindFirstChildOfClass("Humanoid") or m:GetAttribute("TankId"))) then set[q] = true end
+		end
+	end
+	return set, w
+end
+-- eight points round the hull at track-guard height: corners and the middle of each side
+local function hullPts(u, p, yaw, w)
+	local off, half = fpOf(u)
+	local l = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	local r = Vector3.new(math.cos(yaw), 0, -math.sin(yaw))
+	local c = p - l * off + Vector3.new(0, 1.5, 0)
+	local hl, hw = half + TANK_R - 0.3, w / 2 - 0.25
+	local out = {}
+	for _, a in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		table.insert(out, c + l * hl * a[1] + r * hw * a[2])
+	end
+	return out
+end
+local function inPart(q, pt)
+	local o = q.CFrame:PointToObjectSpace(pt)
+	local s = q.Size / 2
+	return math.abs(o.X) < s.X and math.abs(o.Y) < s.Y and math.abs(o.Z) < s.Z
+end
+local function inBank(p, e) e = e or 0; for _, b in BANKS do local o = not b.Pole and b.CF:PointToObjectSpace(p); if o and math.abs(o.X) < b.HX + e and math.abs(o.Z) < b.HZ + e then return true end end return false end
+-- a hull here is within half a hull length of a bank, ditch or water box (s4 parked broadside in the Kursk road gap)
+local function nearBank(p: Vector3, yaw: number): boolean
+	local l, e = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw)) * TANK_HALF, TANK_R + 4.6
+	for _, c in { p + l, p - l } do
+		if TankNav.InLabel(c, "TankNoGo", e) then return true end
+		for _, b in BANKS do
+			local o = b.CF:PointToObjectSpace(c)
+			if math.abs(o.X) < b.HX + e and math.abs(o.Z) < b.HZ + e then return true end
+		end
+	end
+	return false
+end
+local blockers = {}      -- allUnits + every other hull on the field (enemy tanks, all wrecks)
+-- (nor on a hull isOpen can't see: enemies and our knocked-out tanks are in the Squads folder it skips; a map wreck
+--  gets 2 studs, room to turn in beside it - Psel Ford's T-34, 13 Dec)
+-- (a straight leg through a dead hull: the path-finder can't see a wreck's parts once they stop colliding - Psel Pz III)
+local function hullCross(a, b)
+	local d = flat(b - a); local m = d.Magnitude
+	if m < 1 then return false end
+	local y = math.atan2(-d.X, -d.Z)
+	for _, o in blockers do
+		if (o.Destroyed or o.StaticHull) and o.Pos and flat(a + d * math.clamp(flat(o.Pos - a):Dot(d) / (m * m), 0, 1) - o.Pos).Magnitude < 8 then
+			for k = 1, math.ceil(m / 1.5) do if footprintsOverlap(a + d * math.min(1, k * 1.5 / m), y, o.Pos, o.Yaw or 0, 0, nil, o) then return o end end
+		end
+	end
+	return false
+end
+-- (a leg's hull clips a TankNoGo box: Bank_East's north end corner)
+local function bankCross(a, b)
+	local d = flat(b - a); local n = math.ceil(d.Magnitude / 1.5)
+	for k = 1, n - 1 do local p = a + d * (k / n); for _, q in BANKS do local o = not q.Pole and q.CF:PointToObjectSpace(p); if o and math.abs(o.X) < q.HX + 1.8 and math.abs(o.Z) < q.HZ + 1.8 then return q end end end
+end
+local function hullOn(p, yaw) for _, o in blockers do if (o.Destroyed or o.Index == math.huge and (o.Speed or 0) < 0.3) and o.Pos and flat(o.Pos - p).Magnitude < 10 and footprintsOverlap(p, yaw or 0, o.Pos, o.Yaw or 0, o.StaticHull and 2 or 0.8) then return true end end return false end
+-- (uy: the used hulls' own headings; bank: keep off banks - zone slots)
+local function findOpen(pt: Vector3, used: { Vector3 }, yaw: number?, zone: number?, uy: { number }?, bank: any?): Vector3
 	for ring = 0, 11 do
 		local count = ring == 0 and 1 or ring * 6
 		for k = 0, count - 1 do
 			local a = k / count * math.pi * 2
 			local r = ring * 2.2
 			local g = groundAt(pt.X + math.cos(a) * r, pt.Z + math.sin(a) * r, pt.Y)
-			if g and math.abs(g.Y - pt.Y) < 2.5 and isOpen(g, yaw) and (not zone or ZoneMap.ZoneAt(g) == zone) then
+			-- (never on a crater's wall: a slot moved there sat nose-down - Tester fix 11 Dec 2026)
+			if g and math.abs(g.Y - pt.Y) < 2.5 and isOpen(g, yaw) and not hullOn(g, yaw) and (not zone or ZoneMap.ZoneAt(g) == zone) and not CraterUse.OnBowlWall(g) and not (bank and nearBank(g, yaw or 0)) then
 				local ok = true
-				for _, u in used do if footprintsOverlap(u, yaw or 0, g, yaw or 0, 0.8) then ok = false break end end
+				for i, u in used do if footprintsOverlap(u, uy and uy[i] or yaw or 0, g, yaw or 0, 0.8) then ok = false break end end
 				if ok then return g end
 			end
 		end
@@ -293,13 +452,15 @@ local FORMATIONS = {
 }
 -- returns slot positions and a heading per slot. Flank tanks fan out (up to 45°) so every hull keeps
 -- its frontal armour toward the threat arc instead of presenting a side.
-local function formationSlots(center: Vector3, facing: Vector3, n: number, zone: number?): ({ Vector3 }, { number })
+local function formationSlots(center: Vector3, facing: Vector3, n: number, zone: number?, mine: any?): ({ Vector3 }, { number })
 	local f = flat(facing)
 	f = f.Magnitude > 0.01 and f.Unit or Vector3.new(0, 0, -1)
 	local right = f:Cross(Vector3.yAxis)
 	local base = math.atan2(-f.X, -f.Z)
 	local slots, yaws = {}, {}
-	for _, o in FORMATIONS[math.clamp(n, 1, 6)] do
+	for k, o in FORMATIONS[math.clamp(n, 1, 6)] do
+		-- (bank margin: zone slots and mates only - a clicked point is kept for its leader unless blocked)
+		local bk = zone or k > 1
 		-- tighten the slot toward the centre until it lies inside the zone being held
 		local scale = 1
 		local p = center + (right * o[1] + f * o[2]) * SPACING * scale
@@ -309,11 +470,25 @@ local function formationSlots(center: Vector3, facing: Vector3, n: number, zone:
 		end
 		local g = groundAt(p.X, p.Z, center.Y) or Vector3.new(p.X, center.Y, p.Z)
 		local yaw = base - math.clamp(o[1] * math.rad(22), -math.rad(45), math.rad(45))
-		local spot = findOpen(g, slots, yaw, zone)
-		if spot == g and (not isOpen(g, yaw) or (zone and ZoneMap.ZoneAt(g) ~= zone)) then
-			spot = findOpen(g, slots, yaw)
+		local spot = findOpen(g, slots, yaw, zone, yaws, bk)
+		local bad = not isOpen(g, yaw) or hullOn(g, yaw) or bk and nearBank(g, yaw)
+		if spot == g and (bad or (zone and ZoneMap.ZoneAt(g) ~= zone)) then
+			spot = findOpen(g, slots, yaw, nil, yaws, bk)
 			-- nowhere open near this slot (inside a building, on the ice...): fall back toward the objective itself
-			if spot == g and not isOpen(g, yaw) then spot = findOpen(center, slots, yaw) end
+			if spot == g and bad then spot = findOpen(center, slots, yaw, nil, yaws, bk) end
+		end
+		-- (G3: a free bomb crater by a zone slot is a hull-down position - the slot drops into the bowl)
+		-- (only a bowl every tank of the group sits hull-down in, gun clear of the lip - CraterUse.SeatOK; none if one
+		--  of them is a casemate, which swings its hull to aim. Tester fix 11 Dec 2026)
+		local hulls = {}
+		for m in mine or {} do local h = CraterUse.HullOf(m); if not h then hulls = nil break end table.insert(hulls, h) end
+		if zone and hulls then
+			for _, hd in CraterUse.HullDown(g, 9, { Zone = zone, Mine = mine, Used = slots, Hulls = hulls }) do
+				local clash = false
+				for k, s in slots do if footprintsOverlap(s, yaws[k], hd.Pos, yaw, 0.8) then clash = true break end end
+				if not isOpen(hd.Pos, yaw) then clash = true end   -- (a house beside the bowl: no room for the hull)
+				if not clash then spot = hd.Pos break end
+			end
 		end
 		table.insert(slots, spot)
 		table.insert(yaws, yaw)
@@ -349,76 +524,214 @@ end
 -- places a tank got wedged (a prop the path-finder thought it could pass, a drop it couldn't take): a
 -- costly patch on the path-finder's map for a while, so the replan goes another way instead of straight
 -- back into the same spot (the reverse / drive in / reverse loop)
+-- (TankNav.MarkStall since 12 Dec 2026, with this session's own label: TankBlocked_<uid>)
 local function markBlocked(u, p: Vector3)
-	local junk = Kit.Junk()
-	local blockMarks = junk:FindFirstChild("TankBlockMarks")
-	if not blockMarks then blockMarks = Instance.new("Folder"); blockMarks.Name = "TankBlockMarks"; blockMarks.Parent = junk end
-	if u.Final and flat(u.Final - p).Magnitude < 7 then return end   -- (never wall off where it's going)
-	for _, q in blockMarks:GetChildren() do if flat(q.Position - p).Magnitude < 2.5 then q:SetAttribute("T", os.clock()) return end end
-	local q = Instance.new("Part"); q.Name = "Blocked"; q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false
-	q.Transparency = 1; q.Size = Vector3.new(5, 6, 5); q.CFrame = CFrame.new(p + Vector3.new(0, 2, 0)); q.CollisionGroup = "NoGoVolume"
-	local pm = Instance.new("PathfindingModifier"); pm.Label = "TankBlocked"; pm.Parent = q
-	q:SetAttribute("T", os.clock())
-	q.Parent = blockMarks
-	task.delay(50, function() if q.Parent and os.clock() - (q:GetAttribute("T") or 0) >= 45 then q:Destroy() end end)
+	TankNav.MarkStall(p, "TankBlocked_" .. Kit.UserId, Kit.Junk(), u.Final)
 end
+-- the route-finder's options for our tanks (a tank's plan() below; AutoRoute's route check drives the same route)
+local function routeOpts()
+	return {
+		-- (Exposed: open ground in the enemy's sights, Areas.<map>.RouteCost - First Fight, 5 Dec 2026)
+		Costs = GroundSys.RouteCosts({ TankNoGo = 40, TankRiver = math.huge, TankBlocked = 400, ["TankBlocked_" .. Kit.UserId] = 400, ["Hull_" .. Kit.UserId] = 60, Exposed = 6, [KeepOut.Label] = 500 }),
+		Avoid = { "Exposed" }, Ses = Kit.UserId,
+		Blocked = CraterUse.SegmentBlocked,
+		Open = function(p) return isOpen(p) end,
+		Ground = function(p) return groundAt(p.X, p.Z, p.Y) end,
+		Clear = function(a, b)
+			local d = b - a
+			-- (a hull's half-width and a little more: legs that shaved past corners had the tanks scraping along walls)
+			-- (2.8: a 0.2 road edge passes, a 0.3 kerb doesn't)
+			return not workspace:Spherecast(a + Vector3.new(0, 2.8, 0), 2.6, Vector3.new(d.X, b.Y - a.Y, d.Z), rayParams) and segmentClear(a, b) and not hullCross(a, b)
+		end,
+	}
+end
+-- ---------- dug tank pits: map hold spots with `face` (Psel Ford's TankPit1, 14 Dec 2026) ----------
+-- In: to the ramp head A (`ramp` studs behind the spot along its facing, 13.5 if the map gives none), then straight
+-- down the ramp's middle, so the hull arrives facing out of the pit. Out: reversing to A, nose kept on the pit's
+-- facing (Steer.SetBack, RevSrc "Pit"), then on as usual. A pit is 6 studs wide: a hull can't turn round in it.
+local pitData, pitKey = {}, nil
+local pitMix, pitMixKey, pitMixVer = {}, nil, -1
+local function pits()
+	local zs = ZoneMap.Data and ZoneMap.Data.Zones
+	if zs ~= pitKey then
+		pitKey, pitData = zs, {}
+		for _, zd in zs or {} do
+			for _, s in (typeof(zd.hold) == "table" and zd.hold or {}) do
+				if typeof(s) == "table" and typeof(s.face) == "table" and typeof(s[1]) == "number" and typeof(s[2]) == "number" then
+					local P = groundAt(s[1], s[2], zd.y or 4) or Vector3.new(s[1], zd.y or 4, s[2])
+					local F = Vector3.new(s.face[1], 0, s.face[2]).Unit
+					local r = typeof(s.ramp) == "number" and s.ramp or 13.5
+					local A = groundAt(P.X - F.X * r, P.Z - F.Z * r, P.Y + 2) or (P - F * r)
+					table.insert(pitData, { P = P, F = F, A = A, R = r, Yaw = math.atan2(-F.X, -F.Z) })
+				end
+			end
+		end
+	end
+	-- (and the pits the player's sappers have finished - SessionKit.DigIn, Kit.DigInPits, 14 Dec 2026)
+	local dyn = Kit.DigInPits
+	if not dyn or #dyn.List == 0 then return pitData end
+	if pitMixKey ~= pitData or pitMixVer ~= dyn.Ver then
+		pitMixKey, pitMixVer, pitMix = pitData, dyn.Ver, table.clone(pitData)
+		for _, k in dyn.List do table.insert(pitMix, k) end
+	end
+	return pitMix
+end
+local function pitAt(p) for _, k in pits() do if flat(p - k.P).Magnitude < 1.5 then return k end end return nil end
+-- the pit whose box p is in: w = 3 the lane between its walls (ramp and floor), 3.6 the walls too; a = along its axis
+local function pitIn(p, w)
+	for _, k in pits() do
+		local d = flat(p - k.P); local a = d:Dot(k.F)
+		if a > -k.R + 2.5 and a < 5.6 and math.abs(d:Dot(Vector3.new(-k.F.Z, 0, k.F.X))) < (w or 3.6) then return k, a end
+	end
+	return nil
+end
+local function pitLane(p) return (pitIn(p, 3)) end
 local plan
+local planBody
 function plan(u)
-	if u.Planning then return end
+	-- (no goal, nothing to plan: planning toward nil once left Planning set for good - Bug Audit C4, Dec 2026)
+	if u.Planning or not u.Final then return end
 	u.Planning = true
 	local goal = u.Final
 	task.spawn(function()
+		-- (whatever happens inside, Planning is always cleared, so one bad plan can't lock the tank for good)
+		local ok, wps, isPartial = pcall(planBody, u, goal)
+		u.Planning = false
+		if not ok then
+			warn("[Squad] plan failed for " .. tostring(u.Model and u.Model.Name) .. ": " .. tostring(wps))
+			u.Path = nil
+			return
+		end
+		-- (a route for where it's going now: it isn't "arrived" any more, even if it finished the old route
+		-- while this one was being worked out - that left tanks parked for good with a route they never drove)
+		if u.Final == goal and u.HDSeat and wps then
+			wps = CraterUse.LeadIn(u.Pos, wps, goal, u.FinalYaw, function(p) return groundAt(p.X, p.Z, p.Y) end, isOpen)
+		end
+		-- (Phase 1: a lead-in so it arrives facing its slot, corner pads and curved corners; RouteLine: the line)
+		if u.Final == goal and wps then
+			local o = routeOpts(); o.Ray, o.Half, o.Open = rayParams, PathFollow.HalfOf(u), isOpen
+			-- (a pit leg: no lead-in loop, and the last two points - mid-ramp and the spot - are left as they are, straight
+			--  down the pit's axis; the way to the ramp head still gets its rounded, slowed corners)
+			if not u.HDSeat and not u.PitLeg then wps = PathFollow.LeadIn(u.Pos, wps, goal, u.FinalYaw, o) end
+			if not u.PitLeg then wps = PathFollow.Prepare(u.Pos, wps, o)
+			elseif #wps > 2 then local g1 = table.remove(wps); local m1 = table.remove(wps); wps = PathFollow.Prepare(u.Pos, wps, o); table.insert(wps, m1); table.insert(wps, g1) end
+			RouteLine.Publish(u, wps)
+		end
+		if u.Final == goal then u.Path = wps; u.PathGoal = goal; u.PathPartial = isPartial == true; if flat(goal - u.Pos).Magnitude > 1.5 then u.Arrived = false end
+		elseif u.Final then plan(u) end
+	end)
+end
+function planBody(u, goal, want)
+		want = want or goal   -- (the goal the tank is planning for: a pit's ramp head is planned for its spot)
 		local from = u.Pos
 		local wps
 		local isPartial = false
-		local force = u.ForcePFS; u.ForcePFS = false
+		-- (dug pits - see pits(): out in reverse to the ramp head first; in from the ramp head, straight)
+		u.PitLeg = nil
+		local pk, out = pitAt(goal), pitLane(from)
+		if out and out ~= pk and flat(from - out.A).Magnitude > 4 then
+			u.PitLeg = true; Steer.SetBack(u, out.Yaw); u.RevSrc = "Pit"
+			return { out.A }, true
+		end
+		if u.RevSrc == "Pit" then Steer.SetBack(u, nil) end
+		if pk then
+			if out == pk then u.PitLeg = true; return { goal }, false end
+			-- (by a lead-in point 6 studs further back, so it reaches the head already lined up: one that came at the
+			--  head side-on swung wide onto the wall and went the long way round, Play 14 Dec)
+			local d = flat(from - pk.A)
+			-- (already at the head and lined up - just reversed out, say: straight in. It used to go round by the lead-in, 20 s)
+			if d.Magnitude < 4 and Vector3.new(-math.sin(u.Yaw), 0, -math.cos(u.Yaw)):Dot(pk.F) > 0.8 then u.PitLeg = true; return { pk.P - pk.F * 6, goal }, false end
+			local L = (d:Dot(pk.F) > -1 or math.abs(d:Dot(Vector3.new(-pk.F.Z, 0, pk.F.X))) > 2.5) and groundAt(pk.A.X - pk.F.X * 6, pk.A.Z - pk.F.Z * 6, pk.A.Y + 2)
+			if L and not (math.abs(L.Y - pk.A.Y) < 1.5 and isOpen(L, pk.Yaw)) then L = nil end
+			local w, part = planBody(u, L or pk.A, goal)
+			u.PitLeg = true
+			if part or not w then return w, true end
+			if L then table.insert(w, pk.A) end
+			table.insert(w, pk.P - pk.F * 6); table.insert(w, goal); return w, false
+		end
+		local force, unf = u.ForcePFS, u.UnFast; u.ForcePFS = false
 		if not force and flat(goal - from).Magnitude < 40 then
 			local d = (goal - from) + Vector3.new(0, 0, 0)
-			local hit = workspace:Spherecast(from + Vector3.new(0, 2.4, 0), 2.5, Vector3.new(d.X, goal.Y - from.Y, d.Z), rayParams)
-			if not hit and segmentClear(from, goal) then wps = { goal } end
+			local hit = workspace:Spherecast(from + Vector3.new(0, 2.8, 0), 2.5, Vector3.new(d.X, goal.Y - from.Y, d.Z), rayParams)
+			-- (not straight across open ground the route pays to keep out of - see TankNav.CrossesLabel)
+			if not hit and segmentClear(from, goal) and not TankNav.CrossesLabel(from, goal, "Exposed") and not TankNav.CrossesLabel(from, goal, "TankNoGo") and not TankNav.CrossesLabel(from, goal, "TankBlocked") and not CraterUse.SegmentBlocked(from, goal) and not hullCross(from, goal) then wps = { goal } end
 		end
 		if not wps then
 			-- (Combat.TankNav: three hull widths, an open spot near a blocked goal / start, a partial route as a
 			--  last resort, string-pulled into long straight legs)
-			local pts, partial = TankNav.Route(from, goal, {
-				Costs = { TankNoGo = 40, TankRiver = math.huge, TankBlocked = 400, ["Hull_" .. Kit.UserId] = 60 },
-				Open = function(p) return isOpen(p) end,
-				Ground = function(p) return groundAt(p.X, p.Z, p.Y) end,
-				Clear = function(a, b)
-					local d = b - a
-					-- (a hull's half-width and a little more: legs that shaved past corners had the tanks scraping along walls)
-					return not workspace:Spherecast(a + Vector3.new(0, 2.4, 0), 2.6, Vector3.new(d.X, b.Y - a.Y, d.Z), rayParams) and segmentClear(a, b)
-				end,
-			})
+			local o = routeOpts(); o.Radii = TankNav.HullRadii(u.Model)   -- (no agent narrower than the hull)
+			-- (the planner queue: player orders first, then re-plans after a block, then AUTO; a zone group shares one route)
+			o.Key, o.Urgent, o.Stale = u, force, function() return u.Final ~= want end
+			o.Prio = force and 2 or (((u.AutoHoldUntil or 0) > os.clock() or not u.Squad.Player:GetAttribute("AutoMode")) and 1 or 3)
+			local pts, partial = PathFollow.Group(u, from, goal, o, TankNav.Route)
+			if u.Final ~= want then return nil, false end
 			-- (a partial route: drive it, then plan again from where it ends)
 			isPartial = pts ~= nil and partial == true
 			if pts then
 				wps = pts
 			else
-				wps = { goal }
+				-- (never this straight line across a TankNoGo ditch: an order onto a wreck drove into the balka)
+				if TankNav.CrossesLabel(from, goal, "TankNoGo") then
+					-- (and no route: hold here and say so. It used to "arrive" on the spot with the goal still set -
+					--  state Moving for good, no watchdog, no message. 13 Dec 2026)
+					wps = { from }; u.Final = from; setState(u, "Holding")
+					local pl = u.Squad and u.Squad.Player
+					if pl then pl:SetAttribute("TargetFeedback", "Tank " .. tostring(u.Index) .. " can't get there - holding where it is.|" .. tostring(os.clock())) end
+				else wps = { goal } end
 				-- no route from where we are (wedged inside a prop): push straight through for a moment
-				if force then u.GhostUntil = os.clock() + 2.5 end
+				-- (no ghost through walls any more - Director, 13 Dec 2026: Unstick frees a wedged tank)
 			end
 		end
-		u.Planning = false
-		-- (a route for where it's going now: it isn't "arrived" any more, even if it finished the old route
-		-- while this one was being worked out - that left tanks parked for good with a route they never drove)
-		if u.Final == goal then u.Path = wps; u.PathGoal = goal; u.PathPartial = isPartial; if flat(goal - u.Pos).Magnitude > 1.5 then u.Arrived = false end
-		elseif u.Final then plan(u) end
-	end)
+		-- (a leg through a dead hull, or across a TankNoGo box's corner, gets a waypoint round it: the Psel Pz III's wreck
+		--  and Bank_East's north end, 14 Dec)
+		local a, ro = from, routeOpts()
+		for i = 1, math.min(#wps, 8) do
+			local o = hullCross(a, wps[i]); local q = not o and bankCross(a, wps[i])
+			if o or q then
+				local vs = {}
+				if o then
+					local f = Vector3.new(-math.sin(o.Yaw or 0), 0, -math.cos(o.Yaw or 0)); local r = Vector3.new(-f.Z, 0, f.X)
+					for _, v in { f * 7.5, -f * 7.5, r * 6.5, -r * 6.5, f * 6 + r * 5.5, f * 6 - r * 5.5, -f * 6 + r * 5.5, -f * 6 - r * 5.5 } do table.insert(vs, o.Pos + v) end
+				else for _, x in { 1, -1 } do for _, z in { 1, -1 } do table.insert(vs, q.CF:PointToWorldSpace(Vector3.new(x * (q.HX + 3.5), 0, z * (q.HZ + 3.5)))) end end end
+				local best, bd, lim = nil, nil, not o and flat(wps[i] - a).Magnitude + 12
+				for _, v in vs do
+					local g = groundAt(v.X, v.Z, a.Y)
+					local d = g and flat(g - a).Magnitude + flat(wps[i] - g).Magnitude
+					if d and (not bd or d < bd) and (not lim or d < lim) and isOpen(g) and not hullOn(g) and not inBank(g) and ro.Clear(a, g) and ro.Clear(g, wps[i]) then best, bd = g, d end
+				end
+				if best then table.insert(wps, i, best) end
+				break
+			end
+			a = wps[i]
+		end
+		return wps, isPartial
 end
 
 local function setFinal(u, p: Vector3, yaw: number)
 	u.FinalYaw = yaw
+	-- (a bomb crater's seat: driven into facing out, stopped within SEAT_ARRIVE of the middle - CraterUse G3 seats)
+	u.HDSeat = CraterUse.SeatAt(p); u.ArriveR = u.HDSeat and 0.6 or nil
 	if not u.Final or flat(u.Final - p).Magnitude > 1.5 then
 		-- drop the old route at once (driving out its last stretch while the new one is planned "arrives")
-		u.Final = p; u.Arrived = false; u.Path = nil
+		u.Final = p; u.Arrived = false; u.Path = nil; Steer.SetBack(u, nil)
 		plan(u)
 	end
 end
+-- (G8: a road just closed by a bomb crater or a rubble heap - every tank of ours whose route runs into it re-plans)
+CraterUse.OnBlock(function(b)
+	for _, sq in squads do
+		for _, u in sq.Units do
+			if not u.Destroyed and u.Path and u.Final and not u.Possessed and CraterUse.PathCrosses(b, u.Pos, u.Path) then
+				u.ForcePFS = true; u.Path = nil; plan(u)
+			end
+		end
+	end
+end)
 
 -- group = { Kind = "Follow"|"Rally"|"Zone"|"Camp", Zone = index?, Units = {} }
 local function groupFacing(sq, g, center: Vector3): Vector3
+	-- (a fixed heading set with the order: AUTO's hold spots in cover)
+	if g.Facing then return g.Facing end
 	if g.Kind == "Zone" then
 		-- face the threat: every enemy-held neighbouring zone pulls the heading toward it (closer = stronger),
 		-- blended with the direction of advance so a group pushing up a road keeps its front toward the push
@@ -447,7 +760,7 @@ local function groupFacing(sq, g, center: Vector3): Vector3
 end
 local function groupCenter(sq, g): Vector3?
 	if g.Kind == "Zone" then return g.Point or ZoneMap.FlagPos(g.Zone)
-	elseif g.Kind == "Rally" then return RALLY.Position - Vector3.new(0, RALLY.Size.Y / 2, 0)
+	elseif g.Kind == "Rally" then return rallyPoint()
 	elseif g.Kind == "Camp" then return ASSEMBLY.Position - Vector3.new(0, ASSEMBLY.Size.Y / 2, 0)
 	end
 	return nil
@@ -529,6 +842,7 @@ local function reform(sq, g, refaceOnly: boolean?)
 			-- the front moved: everyone keeps their spot; hulls only turn if the threat swung a lot
 			if g.Yaw and math.abs(wrapA(yaw - g.Yaw)) < math.rad(35) then return end
 			g.Yaw = yaw; g.Yaws = slotYaws(#g.Slots, yaw)
+			for i, s in g.Slots do local pk = pitAt(s); if pk then g.Yaws[i] = pk.Yaw end end   -- (a pit keeps its facing)
 			for u, si in g.Claim do
 				local o = FORMATIONS[math.clamp(#g.Slots, 1, 6)][si] or { 0, 0 }
 				u.WatchBearing, u.WatchHalf = TC.Sector(#g.Slots, o, yaw)
@@ -546,13 +860,24 @@ local function reform(sq, g, refaceOnly: boolean?)
 		if #line == 0 then line = g.Units; arty = {} end
 		g.Arty = {}
 		-- a right-click order goes to that exact spot (slots aren't pulled back toward the zone's flag)
-		g.Slots, g.Yaws = formationSlots(center3, facing, #line, (not g.Point) and g.Zone or nil)
+		local mine = {}
+		for _, u in line do mine[u] = true end
+		g.Slots, g.Yaws = formationSlots(center3, facing, #line, (not g.Point) and g.Zone or nil, mine)
+		-- (an order onto a tank pit - a map pit or one the sappers dug, SessionKit.DigIn: the nearest slot becomes the
+		--  pit's spot, facing out of it; planBody drives it in from behind. 14 Dec 2026)
+		if g.Point then
+			local pk = pitIn(g.Point, 3.6)
+			if pk then
+				local bi, bd
+				for i, s in g.Slots do local d = flat(s - pk.P).Magnitude; if not bd or d < bd then bi, bd = i, d end end
+				if bi then g.Slots[bi] = pk.P; g.Yaws[bi] = pk.Yaw end
+			end
+		end
 		local f = flat(facing); f = f.Magnitude > 0.01 and f.Unit or Vector3.new(0, 0, -1)
 		local right = f:Cross(Vector3.yAxis)
 		for k, u in arty do
 			g.Arty[u] = true
-			-- as far back as 38 studs, but never inside the base camp (guns are silent there): a point near
-			-- the camp pulls the firing position forward until it is clear of the camp's edge
+			-- up to 38 studs back, never inside the base camp (guns are silent there)
 			local side = right * ((k - (#arty + 1) / 2) * 9)
 			local p
 			for _, back in { 38, 32, 26, 20, 14, 8 } do
@@ -576,6 +901,7 @@ local function reform(sq, g, refaceOnly: boolean?)
 			u.WatchBearing, u.WatchHalf = yaw, math.rad(60); u.MoveTurret = 0
 			setFinal(u, p, yaw)
 		end
+		PathFollow.NewCorridor(g, center3, line, CLAIM_R)   -- (1b: one route for the group, a lane each)
 		for _, u in line do
 			setState(u, "Moving")
 			u.WatchBearing = nil; u.MoveTurret = 0
@@ -620,9 +946,9 @@ local function notDriven(units)
 	for _, u in units do if not u.Possessed then table.insert(out, u) end end
 	return out
 end
-local function moveToPoint(sq, units, zone: number, p: Vector3)
+local function moveToPoint(sq, units, zone: number, p: Vector3, facing: Vector3?)
 	units = notDriven(units)
-	local g = { Kind = "Zone", Zone = zone, Units = {}, Point = p }
+	local g = { Kind = "Zone", Zone = zone, Units = {}, Point = p, Facing = facing }
 	table.insert(sq.Groups, g)
 	for _, u in units do removeFromGroup(sq, u); table.insert(g.Units, u); u.Group = g end
 	if #g.Units == 0 then local gi = table.find(sq.Groups, g); if gi then table.remove(sq.Groups, gi) end return end
@@ -769,12 +1095,8 @@ local function camoBushes(u, level)
 	end
 	folder.Parent = m
 end
--- Camouflage Nets (assault guns, tank destroyers, artillery): a garnished net thrown over the vehicle, as in
--- wartime photos - a fishnet laced with strips of scrim, draped over the hull's high points, sagging between
--- them and hanging down the sides in a ragged fringe. The gun barrel pokes out through it.
--- level 1: the rear half of the vehicle; 2: everything back from the glacis; 3: the whole vehicle, nose to tail.
--- the garnish issued for each front, as the photos show it: desert nets in sand and ochre, winter nets in white
--- and pale grey, jungle and bocage nets in greens and browns (Cord = the net itself)
+-- Camouflage Nets: a garnished net over the vehicle, gun poking out. Level 1 the rear half, 2 back from the glacis,
+-- 3 the whole vehicle. Garnish per front, as in wartime photos (Cord = the net itself).
 local NET_THEME = {
 	Tunisia    = { Cord = rgb(96, 80, 58), Scrim = { rgb(204, 178, 128), rgb(184, 150, 98), rgb(214, 196, 150), rgb(160, 128, 84), rgb(196, 168, 112) } },
 	Pacific    = { Cord = rgb(44, 52, 34), Scrim = { rgb(58, 100, 42), rgb(76, 122, 52), rgb(44, 78, 36), rgb(98, 128, 62), rgb(86, 76, 50) } },
@@ -889,7 +1211,7 @@ function onBarrel(u)
 	end)
 end
 function onRepaired(u, k)
-	Battle.Text(u.Pos + Vector3.new(0, 5, 0), (u.Short or "Tank") .. " #" .. u.Index .. ": " .. k:lower() .. " repaired", Color3.fromRGB(150, 235, 130))
+	Battle.Text(u.Pos + Vector3.new(0, 5, 0), (u.Short or "Tank") .. " #" .. u.Index .. ": " .. ((Battle.Modules.NAMES and Battle.Modules.NAMES[k]) or k):lower() .. " repaired", Color3.fromRGB(150, 235, 130))
 	if k == "Barrel" and u.ReturnTo then
 		local z = u.ReturnTo; u.ReturnTo = nil
 		if ZoneMap.Data.Zones[z] and ZoneMap.CanOrder(z, "Allied") then moveUnits(u.Squad, { u }, "Zone", z) end
@@ -901,6 +1223,7 @@ function newUnit(sq, i: number, p: Vector3, yaw: number)
 	root:SetNetworkOwner(nil)
 	local u = { Short = m:GetAttribute("Short") or FACTION.Short, MaxSpeed = m:GetAttribute("SpeedStat") or MAX_SPEED, Index = i, Model = m, Root = root, AP = ap, AO = ao, Pos = p, Yaw = yaw, Speed = 0, Pitch = 0,
 		Final = nil, FinalYaw = yaw, Path = nil, Arrived = true, State = "Following", Squad = sq, Side = "Allied", Secondaries = secs }
+	u.FpOff, u.FpHalf = hullFootprint(m, root)
 	TC.Init(u)
 	u.OnDestroyed = onDestroyed
 	u.OnBarrel = onBarrel
@@ -943,8 +1266,14 @@ function onDestroyed(u)
 	TC.Remove(u)
 	Battle.Text(u.Pos + Vector3.new(0, 4, 0), (u.Short or "Tank") .. " #" .. u.Index .. " knocked out!", Color3.fromRGB(255, 80, 60))
 	-- burnt-out wreck; an ammo-rack hit blows the turret off
-	if not u.AmmoRacked then u.Model:SetAttribute("TY", math.random(-120, 120)); u.Model:SetAttribute("GP", -4) end
-	pcall(Battle.Modules.Clear, u)   -- (no thrown track / smoking engine left on the wreck)
+	-- (the gun stays exactly where it was laid when she died - owner 11 Dec 2026: no random swing, a StuG's can't)
+	if not u.AmmoRacked then u.Model:SetAttribute("TY", math.deg(u.TurretYaw or 0)); u.Model:SetAttribute("GP", math.deg(u.GunPitch or 0)) end
+	-- (no smoking engine left on the wreck - but a thrown track stays thrown, as on an enemy wreck: it was
+	--  cleared with the rest, and DamageFX rolled it back up round the wheels of a burnt-out tank, 16 Dec 2026.
+	--  The repaired tank is a new model, ReviveNow, so nothing carries over)
+	local thrown = u.Mods and u.Mods.Track
+	if thrown then u.Mods.Track = nil end
+	pcall(Battle.Modules.Clear, u)
 	require(game.ServerStorage.Combat.TankDeath).Wreck(u, Battle, { AmmoRack = u.AmmoRacked, Dir = u.LastHitDir })
 	u.Model:SetAttribute("Destroyed", true)
 	-- every 5th loss on this front brings the lighter enemy tanks back in for more Supplies
@@ -961,12 +1290,22 @@ function onDestroyed(u)
 		local z = (lastOrder and lastOrder.Zone) or (u.Pos and ZoneMap.ZoneAt(u.Pos)) or 0
 		sq.ZoneLoss = sq.ZoneLoss or {}
 		if z and z > 0 then sq.ZoneLoss[z] = sq.ZoneLoss[z] or {}; table.insert(sq.ZoneLoss[z], t) end
-		-- a run of losses: each tank lost in the last 2 minutes adds 8 s to the repair (up to +40 s)
+		-- a run of losses: each tank lost lately adds to the repair. Slice 2a (owner, 5 Dec 2026): +4 s per tank
+		-- lost anywhere in the last 90 s, up to +16 s (it was +8 s per loss in 120 s, up to +40 s: a bad front
+		-- snowballed into minute-long repairs). Workspace CampSliceOff (all of slice 2a) or CampPenaltyOff (this
+		-- part only) = true brings the old penalty back (A/B).
+		local campOld = workspace:GetAttribute("CampSliceOff") == true or workspace:GetAttribute("CampPenaltyOff") == true
 		sq.RecentLoss = sq.RecentLoss or {}
 		local keep = {}
 		for _, lt in sq.RecentLoss do if t - lt < 120 then table.insert(keep, lt) end end
 		sq.RecentLoss = keep
-		delay += math.min(40, 8 * #keep)
+		if campOld then
+			delay += math.min(40, 8 * #keep)
+		else
+			local n = 0
+			for _, lt in keep do if t - lt < 90 then n += 1 end end
+			delay += math.min(16, 4 * n)
+		end
 		table.insert(sq.RecentLoss, t)
 	end
 	-- the Mechanic Crews upgrade (Main): -15% per level
@@ -993,8 +1332,24 @@ function onDestroyed(u)
 		-- back to its last order (if that point can still be ordered); otherwise it waits at camp
 		-- (in Auto mode the platoon logic gathers it up with the others instead)
 		if lastOrder and not sq.Player:GetAttribute("AutoMode") and ZoneMap.Data.Zones[lastOrder.Zone] and ZoneMap.CanOrder(lastOrder.Zone, "Allied") then
-			nu.SlowAdvance = lastOrder.Slow; nu.Model:SetAttribute("Slow", lastOrder.Slow)
-			moveUnits(sq, { nu }, "Zone", lastOrder.Zone)
+			-- (but not alone into a point the enemy still holds: if the rest of the platoon has gone elsewhere, it
+			-- regroups at camp and waits for orders - one fresh tank rolling back into the guns that killed it is the
+			-- same loss again. With no other tank alive, or on the tutorial, it goes back as before)
+			local others, company = 0, false
+			for _, o in sq.Units do
+				if o ~= nu and not o.Destroyed then
+					others += 1
+					if o.Group and o.Group.Kind == "Zone" and o.Group.Zone == lastOrder.Zone then company = true end
+				end
+			end
+			local held = ZoneMap.Owner(lastOrder.Zone) == "Allied"
+			if held or company or others == 0 or (ZoneMap.Def and ZoneMap.Def.Tutorial) then
+				nu.SlowAdvance = lastOrder.Slow; nu.Model:SetAttribute("Slow", lastOrder.Slow)
+				moveUnits(sq, { nu }, "Zone", lastOrder.Zone)
+			else
+				local zd = ZoneMap.Data.Zones[lastOrder.Zone]
+				sq.Player:SetAttribute("TargetFeedback", (nu.Short or "Tank") .. " #" .. u.Index .. " repaired - waiting at camp: " .. TextCase.upper((zd and zd.name) or "that point") .. " is still enemy-held and the platoon has moved on.|" .. tostring(os.clock()))
+			end
 		end
 		Kit.Respawned:Fire(u.Index)
 	end
@@ -1040,9 +1395,12 @@ end
 -- ---------------- driving ----------------
 local function wrap(a: number) return (a + math.pi) % (2 * math.pi) - math.pi end
 local allUnits = {}
-local blockers = {}      -- allUnits + every other hull on the field (enemy tanks, all wrecks)
 local proxyOf = setmetatable({}, { __mode = "k" })
 local EAmod
+local PFC = { Brake = BRAKE, Turn = TURN_RATE, FDeg = math.rad(75), Floor = 0.1, Feel = true, Ray = rayParams, SkipRev = true, Key = "P" }
+-- (the stuck watchdog's escalation - Combat.Unstick, 13 Dec 2026)
+local Unstick = require(game.ServerStorage.Combat.Unstick)
+Unstick.Init({ Blockers = blockers, Overlap = footprintsOverlap, IsOpen = isOpen, Ground = groundAt, NoGo = noGo, SegClear = segmentClear, Ray = rayParams, Bank = function(p) return inBank(p) or pitIn(p) ~= nil end })
 local function drive(u, dt: number)
 	if u.Destroyed then return end
 	local look = Vector3.new(-math.sin(u.Yaw), 0, -math.cos(u.Yaw))
@@ -1055,27 +1413,28 @@ local function drive(u, dt: number)
 		u.Path = nil; u.Final = nil; u.RescueTo = nil; u.ReverseUntil = nil; u.Arrived = true
 		u.WantHullYaw = nil; u.ThreatYaw = nil; u.GhostUntil = nil; u.SqueezeUntil = nil; u.LaneBlocker = nil
 	end
-	-- last-resort watchdog: 12 s without getting any closer to where it's going (every other trick has failed -
-	-- reversing, re-planning, driving through): glide a few studs on toward the next point, onto open ground,
-	-- and plan again from there. Rare, but no tank is ever left grinding against the same corner for good.
+	-- last-resort watchdog: 12 s without getting any closer to where it's going (every other trick has failed):
+	-- glide a few studs on toward the next point, onto open ground, and plan again from there.
 	if u.Final and not u.Arrived and not immobile and not u.RescueTo then
 		local dg = flat(u.Final - u.Pos).Magnitude
 		if u.NavFinal ~= u.Final or not u.NavBest or dg < u.NavBest - 2 then
 			u.NavFinal = u.Final; u.NavBest = dg; u.NavBestT = now
 		elseif now - u.NavBestT > 12 then
-			u.NavBest = dg; u.NavBestT = now
-			local tgt = (u.Path and u.Path[1]) or u.Final
-			local dir = flat(tgt - u.Pos)
-			if dir.Magnitude > 0.5 then
-				local spot = TankNav.NearestOpen(u.Pos + dir.Unit * math.min(8, dir.Magnitude), {
-					Open = function(p) return isOpen(p, u.Yaw) end, Ground = function(p) return groundAt(p.X, p.Z, u.Pos.Y) end }, 8)
-				if spot and not noGo(spot) then u.RescueTo = spot end
+			u.NavBest = dg; u.NavBestT = now   -- (Stuck12s: counted in Unstick.Fire)
+			-- (near its slot: park; not a lone tank's clicked point / crater seat)
+			local g = u.Group
+			if dg < 8 and g and g.Kind == "Zone" and g.Claim and g.Claim[u] and g.Slots and (#g.Slots > 1 or not g.Point) and not u.HDSeat and not u.MakingWay then
+				u.Arrived = true; u.Path = nil; TankNav.Count("NearPark")
+			else
+				-- (Combat.Unstick: glide to open ground, never into a hull, wall or pit)
+				u.RescueTo = Unstick.Fire(u, (u.Path and u.Path[1]) or u.Final, now)
+				if not u.RescueTo and not u.Arrived then u.ForcePFS = true; u.Path = nil; plan(u) end
 			end
-			if not u.RescueTo then u.ForcePFS = true; u.Path = nil; plan(u) end
 		end
 	elseif u.Arrived then
 		u.NavBest = nil
 	end
+	if u.RescueTo and immobile then u.RescueTo = nil end   -- (knocked immobile mid-glide: it stops - EH L3)
 	if u.RescueTo then
 		local d = flat(u.RescueTo - u.Pos)
 		if d.Magnitude < 0.4 then
@@ -1096,6 +1455,9 @@ local function drive(u, dt: number)
 		local past = a and a.Pos and (flat(a.Pos - mw.From):Dot(mw.Dir) > flat(mw.Home - mw.From):Dot(mw.Dir) + 9)
 		local gone = (not a) or a.Destroyed or not a.Pos or a.Arrived or past or now > mw.Until
 		if gone and (u.Arrived or not u.Path) then
+			-- (back to where it was parked: a tank with no goal of its own - the player has just climbed out of it -
+			--  takes its old spot as its goal, so it has somewhere to plan to; one the group has sent on keeps that)
+			if not u.Final then u.Final = mw.Home; u.FinalYaw = mw.HomeYaw end
 			u.MakingWay = nil; u.Arrived = false; u.Path = nil; plan(u)
 		end
 	elseif not u.Possessed and not immobile and u.Arrived and math.abs(u.Speed or 0) < 0.3 and now > (u.NextMakeWay or 0) then
@@ -1109,10 +1471,10 @@ local function drive(u, dt: number)
 					local g = groundAt(p.X, p.Z, u.Pos.Y)
 					if g and math.abs(g.Y - u.Pos.Y) < 2.5 and isOpen(g, u.Yaw) and segmentClear(u.Pos, g) then
 						local free = true
-						for _, o in blockers do if o ~= u and o.Pos and footprintsOverlap(g, u.Yaw, o.Pos, o.Yaw, 0.5) then free = false break end end
+						for _, o in blockers do if o ~= u and o.Pos and footprintsOverlap(g, u.Yaw, o.Pos, o.Yaw, 0.5, u, o) then free = false break end end
 						-- (clear of the lane the other one is coming down)
 						if free and math.abs(flat(g - a.Pos):Dot(aright)) > 5.5 then
-							u.MakingWay = { For = a, Until = now + 12, From = a.Pos, Dir = alook, Home = u.Pos }
+							u.MakingWay = { For = a, Until = now + 12, From = a.Pos, Dir = alook, Home = u.Pos, HomeYaw = u.Yaw }
 							u.Path = { g }; u.Arrived = false
 							u.NextMakeWay = now + 4
 							break
@@ -1130,24 +1492,23 @@ local function drive(u, dt: number)
 	if u.ReverseUntil and now < u.ReverseUntil then
 		vt = -3.5
 	elseif target and not u.Arrived then
-		-- drop reached waypoints
-		while path and #path > 1 and flat(path[1] - u.Pos).Magnitude < 3 do table.remove(path, 1) end
-		target = path[1]
-		local to = flat(target - u.Pos)
-		local remain = to.Magnitude
-		for k = 1, #path - 1 do remain += flat(path[k + 1] - path[k]).Magnitude end
-		-- the spot it's heading for is taken (a wreck burning in it, a tank parked there): pick the nearest
-		-- free spot instead of nosing at it forever
+		-- (Combat.PathFollow, pathfinding Phase 1: points passed are dropped; NavSmoothOff = the old 3-stud drop)
+		local remain = PathFollow.Advance(u, path)
+		-- the spot it's heading for is taken (a wreck in it, a tank parked there): pick the nearest free one
 		if u.Final and remain < 14 and now > (u.SlotCheckT or 0) then
 			u.SlotCheckT = now + 0.8
 			local taken = false
 			for _, o in blockers do
-				if o ~= u and o.Pos and (o.Destroyed or (o.Speed or 0) < 0.3) and footprintsOverlap(u.Final, u.FinalYaw or u.Yaw, o.Pos, o.Yaw or 0, 0.4) then taken = true break end
+				-- (a mate only once it has arrived - one waiting its turn on the way isn't parked there)
+				if o ~= u and o.Pos and (o.Destroyed or (o.Speed or 0) < 0.3 and (o.Arrived or o.Index == math.huge)) and footprintsOverlap(u.Final, u.FinalYaw or u.Yaw, o.Pos, o.Yaw or 0, 0.4, u, o) then taken = true break end
 			end
 			if taken then
-				local used = {}
-				for _, o in blockers do if o ~= u and o.Pos and flat(o.Pos - u.Final).Magnitude < 30 then table.insert(used, o.Pos) end end
-				local spot = findOpen(u.Final, used, u.FinalYaw, u.Group and u.Group.Kind == "Zone" and u.Group.Zone or nil)
+				local used, uy = {}, {}
+				for _, o in blockers do if o ~= u and o.Pos and flat(o.Pos - u.Final).Magnitude < 30 then table.insert(used, o.Pos); table.insert(uy, o.Yaw or 0) end end
+				for k, s in u.Group and u.Group.Slots or {} do if flat(s - u.Final).Magnitude > 0.5 then table.insert(used, s); table.insert(uy, (u.Group.Yaws or {})[k] or 0) end end   -- (and mates' slots)
+				local z = u.Group and u.Group.Kind == "Zone" and u.Group.Zone or nil
+				local spot = findOpen(u.Final, used, u.FinalYaw, z, uy, z)
+				if spot == u.Final then spot = findOpen(u.Final, used, u.FinalYaw, z, uy) end   -- (no room off the banks)
 				if flat(spot - u.Final).Magnitude > 1.5 then
 					local g = u.Group
 					local si = g and g.Claim and g.Claim[u]
@@ -1160,27 +1521,21 @@ local function drive(u, dt: number)
 		if u.PathPartial and remain < 3 and u.Final and flat(u.Final - u.Pos).Magnitude > 6 and not u.Planning and now > (u.NextPartialPlan or 0) then
 			-- the end of a partial route, short of the goal: plan the rest from here (at most every 3 s)
 			u.PathPartial = false; u.ForcePFS = true; u.NextPartialPlan = now + 3; plan(u)
-		elseif remain < 1.0 and u.Speed < 1.5 then
+		elseif remain < (u.HDSeat and CraterUse.SEAT_ARRIVE or 1.0) and u.Speed < 1.5 then
 			u.Arrived = true; u.Path = nil
 		else
-			local desired = yawOf(to)
-			-- feel for walls beside the front half of the hull and steer away from them
-			if remain > 5 then
-				local right = look:Cross(Vector3.yAxis)
-				local push = 0
-				for _, side in { -1, 1 } do
-					local r = workspace:Raycast(u.Pos + Vector3.new(0, 1.4, 0) + look * 2.5, right * side * 3.4, rayParams)
-					if r and math.abs(r.Normal.Y) < 0.5 then push += side * (1 - r.Distance / 3.4) end
-				end
-				desired += push * math.rad(40)
-			end
-			local err = wrap(desired - u.Yaw)
-			Steer.Track(u, dt, err)
-			local steer = Steer.Approach(u, wrap(yawOf(to) - u.Yaw), to.Magnitude, #path == 1, remain)
-			u.Yaw += Steer.Turn(err, u.Speed, TURN_RATE, dt)
+			-- (PathFollow.Step: look-ahead steering, wall feelers, reverse legs, the speed with every corner ahead)
+			local top = ((u.SlowAdvance and u.State ~= "Returning") and math.min(SLOW_SPEED, u.MaxSpeed or MAX_SPEED) or (u.MaxSpeed or MAX_SPEED)) * Battle.Modules.SpeedMul(u) * GroundSys.Mul(u)
+		-- (into a dug pit at a crawl from 30 studs out: at full speed it overran the lead-in, swung wide onto the wall)
+		if u.PitLeg and u.Final and flat(u.Final - u.Pos).Magnitude < 30 then top = math.min(top, 6) end
+			local desired, err, steer
+			local gh0 = u.GhostUntil
+			desired, err, steer, vt = PathFollow.Step(u, dt, path, remain, top, PFC)
+			-- (3rd wedge: no wall ghosting now: re-plan)
+			if u.GhostUntil ~= gh0 and not u.Planning then u.ForcePFS = true; u.Path = nil; TankNav.Count("WedgeReplan"); plan(u) end
 			-- stuck: wants to drive, roughly facing the way, but not getting anywhere
 			if u.StuckAt and flat(u.Pos - u.StuckAt).Magnitude > 10 then u.StuckCount = 0; u.StuckAt = nil end
-			if math.abs(err) < math.rad(35) and u.Speed < 0.6 and not u.SteerRev and not u.Yielding and not u.LaneBlocker and not (u.GhostUntil and now < u.GhostUntil) then
+			if math.abs(err) < math.rad(35) and u.Speed < 0.6 and not u.SteerRev and steer ~= "back" and (not (u.Yielding or u.LaneBlocker) or now < (u.UnForceUntil or 0)) and not (u.HaltUntil and now < u.HaltUntil) then
 				u.StuckT = (u.StuckT or 0) + dt
 				if u.StuckT > 1.0 and remain < 4 then
 					-- pinned a stud or two short of the slot by a prop: that's close enough
@@ -1190,25 +1545,13 @@ local function drive(u, dt: number)
 					u.StuckT = 0; u.ReverseUntil = now + 0.9; u.ForcePFS = true; u.Path = nil
 					u.StuckCount = (u.StuckCount or 0) + 1
 					u.StuckAt = u.StuckAt or u.Pos
-					-- still wedged after two tries: drive through whatever is pinning it (tanks have no collision anyway)
-					if u.StuckCount >= 2 then u.GhostUntil = now + 2.5; u.StuckCount = 0; u.ReverseUntil = nil end
+					-- (wedged twice: Unstick's watchdog frees it, never through a wall - 13 Dec)
+					if u.StuckCount >= 2 then u.StuckCount = 0; u.ReverseUntil = nil; TankNav.Count("PlatoonStuck2") end
 					plan(u)
 				end
 			else
 				u.StuckT = 0
 			end
-			local factor = math.clamp(1 - math.abs(err) / math.rad(75), 0.1, 1)
-			local top = ((u.SlowAdvance and u.State ~= "Returning") and math.min(SLOW_SPEED, u.MaxSpeed or MAX_SPEED) or (u.MaxSpeed or MAX_SPEED)) * Battle.Modules.SpeedMul(u)
-			vt = math.min(top * factor, math.sqrt(2 * BRAKE * math.max(remain - 0.4, 0)))
-			-- no pivoting: keep rolling through a sharp turn, or back round if the point is inside the turning circle
-			-- an in-between waypoint that's ended up inside the turning circle (beside the hull) isn't worth a
-			-- reversing swing: skip on to the next one instead of shunting back and forth for it
-			if steer == "rev" and #path > 1 and to.Magnitude < 7 then
-				table.remove(path, 1); u.SteerRev = nil; steer = "fwd"
-			end
-			if steer == "rev" then vt = -Steer.CREEP * 1.2
-			elseif steer == "arrive" then vt = 0; u.Arrived = true; u.Path = nil
-			elseif math.abs(err) > math.rad(8) then vt = math.max(vt, math.min(Steer.CREEP, top)) end
 			-- road courtesy: brake for any tank in the lane ahead, match a leader's speed, and give way
 			-- (while swinging through a sharp turn, the lane that matters is the one we're turning into)
 			local lk = math.abs(err) > math.rad(35) and Vector3.new(-math.sin(desired), 0, -math.cos(desired)) or look
@@ -1225,15 +1568,22 @@ local function drive(u, dt: number)
 					-- a parked tank well beyond where we stop doesn't matter
 					local beyond = o.Speed < 0.3 and remain < fwd - 6.5
 					if fwd > 0 and fwd < 18 and lat < lane and not beyond then
-						local gap = fwd - 7.4                              -- nose-to-tail distance
+						-- nose-to-tail distance (a long hull reaches further forward / back than the standard one)
+						local uo, uh = fpOf(u)
+						local oo, oh = fpOf(o)
 						local same = o.Speed > 0.3 and olook:Dot(lk) > 0.5
+						-- (1b: a mate ahead in the same lane is followed at PathFollow.FILE_GAP, 12 studs nose to nose; also one
+						--  stopped on its way - a wedged leader needs room to back out, P1 13 Dec)
+						local gap = fwd - ((o.Side == u.Side and PathFollow.On() and (same or o.Path and not o.Arrived)) and PathFollow.FILE_GAP - 1.2 or 7.4) - math.max(0, (uh - uo) - TANK_HALF) - math.max(0, (oh + oo) - TANK_HALF)
 						local allow = math.sqrt(2 * BRAKE * 0.6 * math.max(gap - 1.2, 0)) + (same and o.Speed * 0.9 or 0)
 						vt = math.min(vt, allow)
 						-- a parked (or waiting) tank sits in our lane short of where we're going: plan to go round it
-						if o.Speed < 0.3 and allow < 1 and remain > fwd + 3 then u.LaneBlocker = o end
+						-- (a mate stopped for a short halt to fire is about to move on: wait, don't plan round it)
+						if o.Speed < 0.3 and allow < 1 and remain > fwd + 3 and not (o.HaltUntil and now < o.HaltUntil) then u.LaneBlocker = o end
 					end
-					-- give way: two moving tanks about to meet - the higher number waits for the lower
-					if o.Speed > 0.8 and not o.Destroyed and o.Index < u.Index and fwd > -3 and d.Magnitude < 16 and now > (u.NoYieldUntil or 0) then
+					-- give way: two moving tanks about to meet - the higher number waits for the lower (and for a mate
+					-- setting off close by: one at a time turns round, P2 13 Dec)
+					if (o.Speed > 0.8 or o.Side == u.Side and o.Path and not o.Arrived and d.Magnitude < 12) and not o.Destroyed and o.Index < u.Index and fwd > -3 and d.Magnitude < 16 and now > (u.NoYieldUntil or 0) then
 						local best = math.huge
 						for t = 0, 2, 0.25 do
 							local p1 = u.Pos + look * math.max(u.Speed, 2) * t
@@ -1252,62 +1602,134 @@ local function drive(u, dt: number)
 		end
 	else
 		-- parked: no turning on the spot. A casemate gun that needs the hull swung round shunts back and forth to turn it.
-		local want = u.WantHullYaw or (u.AngleHull and u.ThreatYaw)
+		-- (not out of a crater seat: shunting rocked the hull up the wall, nose down - Tester fix 11 Dec 2026)
+		local want = u.WantHullYaw or (u.AngleHull and not (u.HDSeat and u.Final and flat(u.Pos - u.Final).Magnitude < 1) and u.ThreatYaw)
 		local sv = want and not immobile and not u.ReverseUntil and Steer.Shuffle(u, want, now)
 		if sv then vt = sv; u.Yaw += Steer.Turn(wrap(want - u.Yaw), u.Speed, TURN_RATE * 0.7, dt) else u.Shuffling = nil end
 	end
+	-- short halt to fire (AUTO Tactics): a tank on the move with a target its gun can hurt stops for a couple of
+	-- seconds, fires from the halt, then drives on. (The no-progress watchdog doesn't count the halt.)
+	if TacOK and Tactics.Halting(u, now, dt) then
+		vt = 0
+		-- (a casemate gun - SU-76M, StuG - brings the gun round by swinging the hull, as it does when parked)
+		local want = u.Casemate and u.WantHullYaw
+		local sv = want and not immobile and Steer.Shuffle(u, want, now)
+		if sv then vt = sv; u.Yaw += Steer.Turn(wrap(want - u.Yaw), u.Speed, TURN_RATE * 0.7, dt) else u.Shuffling = nil end
+		if u.NavBestT then u.NavBestT += dt end
+	end
+	u.PivotD, u.PivotYaw0 = nil, nil
 	if u.Possessed then
-		-- W/S throttle, A/D steering. No neutral steer (these hulls had clutch-and-brake or geared steering):
-		-- standing still, A/D swings the hull round one braked track at a creep; rolling, the turn is an arc
-		-- that widens with speed. Reverse gear is slow, as it was.
+		-- W/S throttle, A/D steering. Rolling, the turn is an arc that widens with speed. Stopped, A/D is a pivot
+		-- turn on the locked inner track (a neutral turn where the real tank had one). Reverse gear is slow, as it was.
+		-- (It used to creep forward to turn, so a hull with its nose on a fence or wall could not turn at all.)
 		local thr, st = u.PThrottle or 0, u.PSteer or 0
 		if now - (u.PInputT or 0) > 0.6 then thr, st = 0, 0 end      -- lost the input stream: stop
-		local top = (u.MaxSpeed or MAX_SPEED) * Battle.Modules.SpeedMul(u)
+		local top = (u.MaxSpeed or MAX_SPEED) * Battle.Modules.SpeedMul(u) * GroundSys.Mul(u)
 		if thr > 0 then vt = thr * top elseif thr < 0 then vt = thr * top * 0.32 else vt = 0 end
-		if st ~= 0 and math.abs(thr) < 0.05 then vt = Steer.CREEP * 0.75 end
-		if not immobile and st ~= 0 then
+		local tid = u.Model:GetAttribute("TankId") or ""
+		local sk = SteerKinds.Of(tid)
+		local gmul, kind = 1, sk.Kind
+		if st ~= 0 then gmul, kind = SteerKinds.Ground(tid, sk.Kind, GroundSys.SteerGround(u)) end
+		local base = math.min(1, GroundSys.Mul(u) + 0.25)
+		local pivot = st ~= 0 and math.abs(thr) < 0.05
+		if pivot then vt = 0 end
+		-- (no turn on the spot: A/D alone creeps forward round the tightest circle)
+		if pivot and kind == "none" then vt = SteerKinds.CRAWL * Battle.Modules.SpeedMul(u) * base * gmul; pivot = false end
+		if pivot and not immobile and math.abs(u.Speed) < 0.8 then
+			local neutral = kind == "neutral"
+			local rate = math.rad(sk.Deg) * Battle.Modules.SpeedMul(u) * base * gmul
+			local yaw0 = u.Yaw
+			local yaw1 = wrap(yaw0 - st * rate * dt)
+			local p1 = u.Pos
+			local old, w = hullIn(u, u.Pos, yaw0)
+			if not neutral then
+				-- the inner track locked: the hull swings round that track's middle (D turns right - the right track)
+				local off = fpOf(u)
+				local l0 = Vector3.new(-math.sin(yaw0), 0, -math.cos(yaw0))
+				local r0 = Vector3.new(math.cos(yaw0), 0, -math.sin(yaw0))
+				local l1 = Vector3.new(-math.sin(yaw1), 0, -math.cos(yaw1))
+				local r1 = Vector3.new(math.cos(yaw1), 0, -math.sin(yaw1))
+				local hw = (w / 2 - 0.35) * (st > 0 and 1 or -1)
+				local c = u.Pos - l0 * off + r0 * hw
+				p1 = c - r1 * hw + l1 * off
+				p1 = Vector3.new(p1.X, u.Pos.Y, p1.Z)
+			end
+			-- (never swing into something solid it isn't already touching: a hull nosed into a fence can still turn
+			--  away from the post it is on)
+			-- (nor grind deeper into one it is touching: no point of the hull that was clear of a part may swing into
+			--  it - Play 15 Dec, a hull pivoting off the camp crates swung its tail into them)
+			local ok = true
+			local pts0, pts1 = hullPts(u, u.Pos, yaw0, w), hullPts(u, p1, yaw1, w)
+			for q in hullIn(u, p1, yaw1) do
+				if not old[q] then ok = false break end
+				for i, pt in pts1 do if inPart(q, pt) and not inPart(q, pts0[i]) then ok = false break end end
+				if not ok then break end
+			end
+			if not ok then Unstick.Why(u, "pivot") end
+			if ok then u.PivotYaw0 = yaw0; u.Yaw = yaw1; u.PivotD = p1 - u.Pos end
+		elseif not immobile and st ~= 0 then
+			-- (rolling, the arc: a controlled differential's never tighter than its fixed radius - forward or back)
 			local spd = math.abs(u.Speed)
-			local rate = math.min(TURN_RATE * 0.6, spd / math.max(Steer.R_MIN, spd * 0.55))
+			local rmin = kind == "none" and (sk.R or SteerKinds.DEFAULT_R) or Steer.R_MIN
+			local rate = math.min(TURN_RATE * 0.6, spd / math.max(rmin, spd * 0.55))
 			u.Yaw = wrap(u.Yaw - st * rate * dt)
 		end
 	end
 	local forced = Steer.Forced(u)
 	if forced and u.Path and not u.Arrived then vt = forced * Steer.CREEP * 1.2 end
-	u.SteerLastVt = vt
+	-- (an immobile hull - track off, no driver - asks for nothing: Steer.Track used to read its wish as a wedge and shunt it)
 	if immobile then vt = 0 end
+	u.SteerLastVt = vt
 	if u.Speed < vt then u.Speed = math.min(vt, u.Speed + ACCEL * dt) else u.Speed = math.max(vt, u.Speed - BRAKE * dt) end
 	look = Vector3.new(-math.sin(u.Yaw), 0, -math.cos(u.Yaw))
-	local ghost = u.GhostUntil and os.clock() < u.GhostUntil
+	local ghost = false   -- (no wall-ghost, whoever sets GhostUntil - Steer's WedgeGhost too: walls always stop a tank)
 	-- walls / solid props in the direction of travel stop the tank
 	if math.abs(u.Speed) > 0.05 and not ghost then
 		local dir = u.Speed >= 0 and look or -look
 		local yawCF = CFrame.new(u.Pos + Vector3.new(0, 2.1, 0)) * CFrame.Angles(0, u.Yaw, 0)
 		-- (tall enough to meet a wreck's gun barrel or a beam at turret height, not just the hull's lower half)
-		local r = workspace:Blockcast(yawCF, Vector3.new(3.6, 3, 0.4), dir * (4.6 + math.abs(u.Speed) * dt), rayParams)
+		-- (WallCheck looks through plants, tree crowns and high overhangs that don't collide; TankNoGo still stops it)
+		local r = WallCheck.Cast(yawCF, Vector3.new(3.6, 3, 0.4), dir * (4.6 + math.abs(u.Speed) * dt), rayParams, u.Pos.Y + 2.8)
 		-- (the ground itself is never a wall: a box swept over dunes and dips touches the terrain with odd
 		--  sideways normals, which stopped tanks at the lip of every dip; too-steep ground is caught by the
 		--  step / drop check below)
 		-- (something low enough to climb - a kerb, a log, a heap of sandbags - is not a wall: the tracks go over it)
-		local low = r and r.Instance:IsA("BasePart") and (r.Instance.Position.Y + r.Instance.Size.Y / 2 - u.Pos.Y) < STEP_PART and r.Instance.Size.Y < 2.5
-		if r and not low and math.abs(r.Normal.Y) < 0.5 and not r.Instance:IsA("Terrain") then u.Speed = 0 end
+		-- (low against the field, not the hull: a tank backing up a dug pit's ramp is 1.5 under it, and a 0.6 heap
+		--  at the ramp's head stopped it - Play 14 Dec)
+		-- (and down in a crater's bowl the same: the field, not the hull, or every lump of rubble at the lip was a
+		--  wall to a hull a stud below it - Tester v2503, a T26E4 in a shell hole by the Hedgerow Lane rubble)
+		local pk = r and (GroundSys.InPit(u.Pos.X, u.Pos.Z) or GroundSys.InCrater(u.Pos.X, u.Pos.Z))
+		local refY = pk and math.max(u.Pos.Y, pk.Y) or u.Pos.Y
+		local low = r and r.Instance:IsA("BasePart") and (r.Instance.Position.Y + r.Instance.Size.Y / 2 - refY) < STEP_PART and r.Instance.Size.Y < 2.5
+		if r and not low and math.abs(r.Normal.Y) < 0.5 and not r.Instance:IsA("Terrain") then u.Speed = 0; Unstick.Why(u, "wall") end
 	end
-	local np = u.Pos + look * u.Speed * dt
+	local np = u.Pos + look * u.Speed * dt + (u.PivotD or Vector3.zero)
 	-- other tanks and wrecks are solid: refuse moves that push into them, ease apart if already overlapping
 	local squeeze = u.SqueezeUntil and os.clock() < u.SqueezeUntil
 	local blocked = nil
 	for _, o in blockers do
 		if o ~= u and o.Pos then
-			if footprintsOverlap(np, u.Yaw, o.Pos, o.Yaw) then
+			if footprintsOverlap(np, u.Yaw, o.Pos, o.Yaw, o.Grow, u, o) then
 				-- moving deeper into it? stop
 				local before = flat(u.Pos - o.Pos).Magnitude
 				local after = flat(np - o.Pos).Magnitude
-				-- (squeezing past lets a tank brush another tank, never drive through a wreck)
-				if after <= before + 0.001 and (not squeeze or o.StaticHull) then np = u.Pos; u.Speed = 0; blocked = o end
+				-- (squeezing past lets a tank brush our own tanks, never a map wreck, a support vehicle or an enemy
+				--  (Index math.huge, live or knocked out) - Exploit Hunter M2, 13 Dec 2026)
+				if after <= before + 0.001 and (not squeeze or o.StaticHull or o.Hard or o.Index == math.huge) then np = u.Pos; u.Speed = 0; blocked = o; Unstick.Why(u, Unstick.Kind(o)) end
 			end
 		end
 	end
+	-- (a pivot turn into another hull: no swing either)
+	if blocked and u.PivotYaw0 then u.Yaw = u.PivotYaw0; u.PivotYaw0 = nil end
+	-- our gun positions: an AI-driven tank doesn't push into the pit (it detours round it like a parked hull).
+	-- Never the tank the player drives. (Even while the stuck watchdog has it ghosting free of a wall: only a
+	-- move deeper in is refused, so a tank can always drive out of a pit, never get trapped by one.)
+	if not blocked and not u.Possessed then
+		local e = KeepOut.Blocks(np, u.Pos, u.Yaw, TANK_HALF, TANK_R)
+		if e then np = u.Pos; u.Speed = 0; blocked = e.Hull; Unstick.Why(u, "pit") end
+	end
 	for _, o in blockers do
-		if (not squeeze or o.StaticHull) and o ~= u and o.Pos and footprintsOverlap(np, u.Yaw, o.Pos, o.Yaw, -0.2) then
+		if (not squeeze or o.StaticHull or o.Hard or o.Index == math.huge) and o ~= u and o.Pos and footprintsOverlap(np, u.Yaw, o.Pos, o.Yaw, (o.Grow or 0) - 0.2, u, o) then
 			local away = flat(np - o.Pos)
 			if away.Magnitude < 0.01 then away = Vector3.new(1, 0, 0) end
 			np += away.Unit * 2.5 * dt
@@ -1338,7 +1760,7 @@ local function drive(u, dt: number)
 					local g2 = groundAt(d.X, d.Z, u.Pos.Y)
 					local clear = g2 and isOpen(g2, u.Yaw) and segmentClear(u.Pos, g2)
 					if clear then
-						for _, o in blockers do if o ~= u and o.Pos and footprintsOverlap(g2, u.Yaw, o.Pos, o.Yaw, 0.3) then clear = false break end end
+						for _, o in blockers do if o ~= u and o.Pos and footprintsOverlap(g2, u.Yaw, o.Pos, o.Yaw, 0.3, u, o) then clear = false break end end
 					end
 					if clear then table.insert(u.Path, 1, g2); u.Detour = g2; done = true; break end
 				end
@@ -1359,17 +1781,44 @@ local function drive(u, dt: number)
 	--  rolls straight over it. The sandbag boxes still keep tanks from being PARKED in them.)
 	local wasBad = noGoDrive(u.Pos)
 	local legal = g ~= nil and (wasBad or (g.Y - u.Pos.Y > -MAX_DROP and not noGoDrive(g)))
+	-- (a crack narrower than a hull is no ledge: where a ground slab's edge meets the terrain there can be a seam a
+	--  fraction of a stud wide and studs deep - Tunisia's camp edge at z 104, the terrain 3.6 under the slab's edge for
+	--  0.4 studs - and the one probe under the hull's middle fell into it, so the tank stopped dead there, forward and
+	--  turning ("ground"), and only reverse worked. A hull spans it: with good ground 0.8-1.6 studs on both sides of
+	--  the probe, along the hull or across it, the hull rides over at their mean height. A real ledge, a river bank or
+	--  a hole has no good ground beyond it. Tester v2520)
+	if not legal then
+		local by = GroundSys.Bridge(np, u.Yaw, function(p)
+			local q = groundBelow(p.X, p.Z, u.Pos.Y)
+			if q and q.Y - u.Pos.Y > -MAX_DROP and q.Y - u.Pos.Y < 2.2 and not noGoDrive(q) then return q end
+		end)
+		if by then g = Vector3.new(np.X, by, np.Z); gh = nil; legal = true; Unstick.Why(u, "gap") end
+	end
+	-- (nor into a TankNoGo box from outside: a cast misses a box the hull's middle is in - RoadBank_K3, 14 Dec)
+	if legal and not u.Possessed and inBank(np) and not inBank(u.Pos) then legal = false end
+	-- (nor down into a dug pit over its walls: only in at the ramp's head - the walls are under MAX_DROP, 14 Dec)
+	if legal and not u.Possessed and not pitIn(u.Pos) then local k, a = pitIn(np); if k and a > -k.R + 3.5 then legal = false end end
 	local stepMax = (gh and not gh.Instance:IsA("Terrain")) and STEP_PART or 2.2
-	if legal and ghost and g.Y - u.Pos.Y >= stepMax then
+	-- (a step it is already under is no step: rubble that rose round the hull or lies over the crater it sank into
+	--  met the probe over its own middle, so every move - forward, back, a turn on the spot - was 'a step too high'
+	--  and it sat there for good. Measured where it stands the same thing is as high: drive on at the height it's at
+	--  until it is out from under it. Tester v2503, T26E4 by the Hedgerow Lane rubble)
+	local under = false
+	if legal and not ghost and g.Y - u.Pos.Y >= stepMax and gh and not gh.Instance:IsA("Terrain") then
+		local g0 = groundBelow(u.Pos.X, u.Pos.Z, u.Pos.Y)
+		under = g0 ~= nil and g0.Y - u.Pos.Y >= stepMax
+	end
+	if legal and (ghost or under) and g.Y - u.Pos.Y >= stepMax then
 		u.Pos = Vector3.new(np.X, u.Pos.Y, np.Z)
 	elseif legal and g.Y - u.Pos.Y < stepMax then
 		u.Pos = Vector3.new(np.X, u.Pos.Y + (g.Y - u.Pos.Y) * math.min(1, dt * 12), np.Z)
 	else
-		u.Speed = 0
+		u.Speed = 0; Unstick.Why(u, legal and "step" or "ground")
+		if u.PivotYaw0 then u.Yaw = u.PivotYaw0; u.PivotYaw0 = nil end
 		if not legal and u.Path and not u.Arrived and os.clock() > (u.NextEdgeReplan or 0) then
 			-- the route led over an edge: replan with the path-finder, which knows the no-go areas (and now
 			-- this edge too)
-			markBlocked(u, np + look * (u.Speed >= 0 and 2.5 or -2.5))
+			markBlocked(u, np + look * (vt >= 0 and 2.5 or -2.5))   -- (vt: u.Speed is already 0 here)
 			u.NextEdgeReplan = os.clock() + 2; u.ForcePFS = true; u.Path = nil; plan(u)
 		end
 	end
@@ -1441,18 +1890,45 @@ local function updateSquad(sq)
 			if sq.FollowDirty or not sq.LastFollow or flat(key - sq.LastFollow).Magnitude > 3 or pl:Dot(sq.LastLook) < 0.9 then
 				sq.LastFollow = key; sq.LastLook = pl.Unit; sq.FollowDirty = false
 				local center = hrp.Position - pl.Unit * 13
+				-- (he is driving a tank: the others park off to one side of it, not 13 studs straight behind - they sat
+				--  in its reverse lane and a hull nosed into the camp fence could neither back out nor turn, 14 Dec)
+				local d = sq.Driven
+				local dr = pl.Unit:Cross(Vector3.yAxis)
+				if d then
+					for _, sgn in { 1, -1 } do
+						local c = d.Pos - pl.Unit * 6 + dr * 15 * sgn
+						local gc = groundAt(c.X, c.Z, d.Pos.Y)
+						if gc and inCamp(gc) then center = c break end
+					end
+				end
 				local g = groundAt(center.X, center.Z, hrp.Position.Y - 2)
 				if g and inCamp(g) then
 					local slots, yaws = formationSlots(g, pl, #follow.Units)
 					for k = #slots, 1, -1 do if not inCamp(slots[k]) then slots[k] = g end end
+					-- (and no slot in the lane behind it: 24 studs back, 7.5 either side of its middle - pushed out sideways)
+					if d then
+						for k, s in slots do
+							local rel = flat(s - d.Pos)
+							local back, lat = -rel:Dot(pl.Unit), rel:Dot(dr)
+							if back > -4 and back < 24 and math.abs(lat) < 7.5 then
+								local sgn = lat >= 0 and 1 or -1
+								for _, sg in { sgn, -sgn } do
+									local q = d.Pos - pl.Unit * back + dr * (8.5 + math.abs(lat) * 0.3) * sg
+									local gq = groundAt(q.X, q.Z, d.Pos.Y)
+									if gq and inCamp(gq) and isOpen(gq, yaws[k] or 0) then slots[k] = gq break end
+								end
+							end
+						end
+					end
 					sendGroup(follow, slots, pl, yaws)
 				end
 			end
 		end
-	elseif hrp and not pIn and #follow.Units > 0 then
-		-- you left camp: the tanks stop at the boundary rally point and wait
+	elseif hrp and not pIn then
+		-- you left camp: the tanks stop at the boundary rally point and wait (those sent to a point inside the camp too)
 		local units = table.clone(follow.Units)
-		moveUnits(sq, units, "Rally")
+		for _, g in sq.Groups do if g.HomePoint then for _, u in g.Units do table.insert(units, u) end end end
+		if #units > 0 then moveUnits(sq, units, "Rally") end
 	end
 	-- a friendly is in the line of fire: sidestep to open a lane past it
 	for _, u in sq.Units do
@@ -1465,7 +1941,7 @@ local function updateSquad(sq)
 				local g = groundAt(want.X, want.Z, u.Pos.Y)
 				local clear = g and isOpen(g, u.Yaw) and not (u.Group and u.Group.Kind == "Zone" and ZoneMap.ZoneAt(g) ~= u.Group.Zone)
 				if clear then
-					for _, o in blockers do if o ~= u and o.Pos and footprintsOverlap(g, u.FinalYaw or u.Yaw, o.Pos, o.Yaw, 0.6) then clear = false break end end
+					for _, o in blockers do if o ~= u and o.Pos and footprintsOverlap(g, u.FinalYaw or u.Yaw, o.Pos, o.Yaw, 0.6, u, o) then clear = false break end end
 				end
 				if clear then
 					local keep = u.FinalYaw
@@ -1682,7 +2158,12 @@ possessTank = function(sq, u)
 	m:SetAttribute("GunPen", u.BaseGun and u.BaseGun.Pen or 0)
 	m:SetAttribute("ReloadBase", u.Reload or 8)
 	m:SetAttribute("MaxSpeedStat", u.MaxSpeed or MAX_SPEED)
-	if u.Casemate then m:SetAttribute("CasemateDeg", math.deg(u.Casemate + (u.CasemateBonus or 0))) end
+	if u.Casemate then
+		m:SetAttribute("CasemateDeg", math.deg(u.Casemate + (u.CasemateBonus or 0)))
+		-- (each way, for an arc that isn't symmetric: the HUD reads "arc 5° L / 11° R" - GunLimits, 16 Dec 2026)
+		local l, r = TC.ArcLR(u)
+		m:SetAttribute("CasemateLDeg", math.deg(l)); m:SetAttribute("CasemateRDeg", math.deg(r))
+	end
 	-- a gun that can fire indirect (howitzers, rocket launchers, the dual-role SPGs): the player's artillery
 	-- mode (TankDriver, Q) - its range band and fall-of-shot scatter
 	local I = u.BaseGun and u.BaseGun.Indirect
@@ -1712,14 +2193,36 @@ Kit.Bind(TankInput.OnServerEvent, function(player: Player, thr, st, aim, coax, a
 	u.PArty = (arty == true and u.BaseGun and u.BaseGun.Indirect) and true or nil
 	u.PInputT = os.clock()
 end)
+-- AUTO mode and its holds (the first point, the ford, the bound, the route check, capture from cover, autoStep,
+-- the Studio hooks HoldTest / FlankTest): SessionKit.SquadAuto (moved out unchanged on 14 Dec 2026, script size)
+local SquadAuto = require(script.Parent.SquadAuto)
+local endBound, clearHold = SquadAuto.endBound, SquadAuto.clearHold
+
 Kit.Bind(Command.OnServerEvent, function(player: Player, action, a, b, c, d)
 	if not Kit.IsMember(player) then return end
 	local sq = squads[player]
 	if not sq or typeof(action) ~= "string" then return end
+	-- (orders re-plan and repaint routes: at most 5 a second per player, burst 8, the rest dropped - Exploit Hunter 12 Dec;
+	--  Scrap and Drive too: one Scrap can run up to 18 path-finder sums - EH M1 / L3, 13 Dec)
+	if action == "Order" or action == "MoveTo" or action == "Return" or action == "Scrap" or action == "Drive" then
+		local now = os.clock()
+		sq.OrdB = math.min(8, (sq.OrdB or 8) + (now - (sq.OrdT or now)) * 5); sq.OrdT = now
+		if sq.OrdB < 1 then return end
+		sq.OrdB -= 1
+	end
 	-- AUTO mode: on / off (only if unlocked); a manual order pauses it for a little while
 	if action == "Auto" then
 		if a == true and not player:GetAttribute("AutoAllowed") then return end
+		-- (not before the tutorial's ambush is over: in the playtests AUTO pressed early captured the island by
+		--  itself and carried the player off to Leningrad with the tutorial on step 2)
+		if a == true and ZoneMap.Def and ZoneMap.Def.Tutorial and not player:GetAttribute("Tut_Ambush") and not player:GetAttribute("Tut_Done") then
+			player:SetAttribute("TargetFeedback", "AUTO unlocks after the ambush - give your first orders yourself.|" .. tostring(os.clock()))
+			return
+		end
+		-- (AUTO off ends its first-point hold; a capture made while it's off doesn't start one later)
+		if a ~= true then clearHold(sq, nil, nil, "AUTO off"); endBound(sq, "AUTO off"); sq.HoldWatch = nil; sq.TargetLeft = nil; AutoLate.Stop(sq, "AUTO off") end
 		player:SetAttribute("AutoMode", a == true)
+		if a ~= true then player:SetAttribute("AutoStatus", nil) end
 		sq.AutoPauseUntil = 0
 		return
 	end
@@ -1759,7 +2262,31 @@ Kit.Bind(Command.OnServerEvent, function(player: Player, action, a, b, c, d)
 		end
 		return
 	end
-	if action == "Order" or action == "MoveTo" or action == "Return" then sq.AutoPauseUntil = os.clock() + 25 end
+	-- a manual order holds just the tanks it went to out of AUTO for a little while, so the order sticks; the rest of
+	-- the platoon carries on under AUTO, and AUTO itself stays on (it only changes from its own button: one button,
+	-- one action, 5 Dec 2026). (It used to pause AUTO for the whole platoon for 25 s with the button still reading ON.)
+	-- an order to a zone that can't be ordered yet (not held, and no held zone next to it) is refused out loud, and
+	-- before it touches AUTO's hold (11 Dec: it was dropped silently, after already pausing AUTO for those tanks).
+	-- SquadClient refuses it first with the same words; this covers a zone lost between the click and the server.
+	if (action == "Order" or action == "MoveTo") and typeof(a) == "number" and ZoneMap.Data.Zones[a]
+		and not ZoneMap.Data.Zones[a].home and not ZoneMap.CanOrder(a, "Allied") then
+		local zn = ZoneMap.Data.Zones[a].name
+		player:SetAttribute("TargetFeedback", "Can't reach " .. TextCase.upper((zn and zn ~= "") and zn or "that zone") .. ": take a neighbouring zone first.|" .. tostring(os.clock()))
+		return
+	end
+	if action == "Order" or action == "MoveTo" or action == "Return" then
+		local ids = action == "Return" and a or b
+		local held = os.clock() + 25
+		for _, u in pickUnits(sq, ids) do u.AutoHoldUntil = held end
+		-- (a manual order always wins: it ends AUTO's first-point hold at once)
+		clearHold(sq, true, nil, "manual order")
+		-- (after the hold: the ordered tanks leave the bound, the rest still go)
+		local b = sq.Bound
+		if b then
+			for _, u in pickUnits(sq, ids) do local k = table.find(b.Units, u); if k then table.remove(b.Units, k) end end
+			if #b.Units == 0 then endBound(sq, "all ordered") end
+		end
+	end
 	if action == "Order" then
 		local zone = a
 		if typeof(zone) ~= "number" then return end
@@ -1778,8 +2305,12 @@ Kit.Bind(Command.OnServerEvent, function(player: Player, action, a, b, c, d)
 		if ZoneMap.ZoneAt(p) ~= zone then return end
 		local units = pickUnits(sq, b)
 		if ZoneMap.Data.Zones[zone] and ZoneMap.Data.Zones[zone].home then
+			-- (owner, 14 Dec: a point clicked inside the camp is where they go - it used to turn into RETURN, which sent
+			--  them to their parking spots and looked like the order was ignored. RETURN still parks them.)
 			setSlow(units, false)
-			moveUnits(sq, units, "Camp")
+			moveToPoint(sq, units, zone, p)
+			local g = sq.Groups[#sq.Groups]
+			if g and g.Point == p then g.HomePoint = true end
 			return
 		end
 		if not ZoneMap.CanOrder(zone, "Allied") then return end
@@ -1830,252 +2361,28 @@ Kit.Bind(Command.OnServerEvent, function(player: Player, action, a, b, c, d)
 			or (took == 1 and "Engaging target." or string.format("%d tanks engaging target.", took))
 		player:SetAttribute("TargetFeedback", msg .. "|" .. tostring(os.clock()))
 	elseif action == "Scrap" then
-		-- strip a knocked-out enemy vehicle for Supplies: one of the selected tanks must be pulled up next to it
-		if typeof(b) ~= "Instance" then return end
-		if EAmod == nil then local ok, m = pcall(require, script.Parent.EnemyArmor); EAmod = ok and m or false end
-		if not EAmod then return end
-		local w
-		for _, o in EAmod.Units do
-			if o.Destroyed and not o.Scrapped and o.Model and o.Model.Parent and (b == o.Model or b:IsDescendantOf(o.Model)) and o.Model:GetAttribute("ScrapValue") then w = o break end
-		end
-		if not w then return end
-		-- the recovery vehicle does it now (Recovery.lua): queue the wreck and send the ARV out
-		if Kit.Recover then Kit.RecoverBy = player; Kit.Recover(w); Kit.RecoverBy = nil return end
-		w.Scrapped = true
-		local val = w.Model:GetAttribute("ScrapValue") or 15
-		local name = w.Model:GetAttribute("ScrapName") or "wreck"
-		local okP, Profiles = pcall(require, game.ServerStorage.Profiles)
-		if okP then Profiles.Award(player, val, "Scrapped " .. name) end
-		Battle.Text(w.Pos + Vector3.new(0, 5, 0), "Scrapped " .. name .. "  +" .. val, Color3.fromRGB(240, 200, 90))
-		player:SetAttribute("TargetFeedback", "Scrapped " .. name .. " for " .. val .. " Supplies.|" .. tostring(os.clock()))
-		local m = w.Model
-		m:SetAttribute("ScrapValue", nil); m:SetAttribute("Scrapped", true)
-		task.spawn(function()
-			local parts = {}
-			for _, q in m:GetDescendants() do if q:IsA("BasePart") then q.CanCollide = false; q.CanQuery = false; table.insert(parts, q) end end
-			for k = 1, 15 do
-				task.wait(0.08)
-				for _, q in parts do if q.Parent then q.Transparency = math.max(q.Transparency, k / 15) end end
-			end
-			m:Destroy()
-		end)
+		-- a knocked-out enemy or one of the map's own wrecks: Recovery checks it's this battle's and sends the ARV
+		if typeof(b) == "Instance" and Kit.RecoverOrder then Kit.RecoverOrder(player, b) end
 	end
 end)
 
--- ================= AUTO mode: the platoon commands itself =================
--- Every few seconds: tanks badly hurt go back to camp to repair; if a point we hold is contested or being
--- lost, the nearest third of the platoon (at least one tank) goes to hold it; everyone else takes the best
--- next point (one we can order onto: nearest to the platoon, fewest enemies seen there, already part-taken).
--- Orders stick until the point changes hands, so tanks aren't jerked about.
-do
-	local AC = require(game.ReplicatedStorage.Squads.AutoConfig)
-	local uid = tostring(Kit.UserId)
-	local function zoneModel(i)
-		local Z = L and L:FindFirstChild("Zones")
-		if not Z then return nil end
-		for _, m in Z:GetChildren() do if m:IsA("Model") and m:GetAttribute("Id") == i then return m end end
-		return nil
-	end
-	local function zinfo(i)
-		local m = zoneModel(i)
-		if not m then return 0, false, 0 end
-		return m:GetAttribute("Enemies_" .. uid) or 0, m:GetAttribute("Contested_" .. uid) == true, m:GetAttribute("Capture_" .. uid) or 0
-	end
-	-- who may use it: in the group, or owns the pass (both unset = everyone) - each party member for himself
-	local function checkAuto(p)
-		local ok = (AC.GroupId or 0) == 0 and (AC.GamePassId or 0) == 0
-		if not ok and (AC.GroupId or 0) > 0 then local s, r = pcall(function() return p:IsInGroup(AC.GroupId) end); ok = s and r end
-		if not ok and (AC.GamePassId or 0) > 0 then
-			local s, r = pcall(function() return game:GetService("MarketplaceService"):UserOwnsGamePassAsync(p.UserId, AC.GamePassId) end)
-			ok = s and r
-		end
-		p:SetAttribute("AutoAllowed", ok == true)
-	end
-	task.spawn(checkAuto, Kit.Player)
-	Kit.Bind(Kit.MembersChanged.Event, function(p, joined) if joined then checkAuto(p) end end)
-	-- a pass bought in-game unlocks it at once
-	Kit.Bind(game:GetService("MarketplaceService").PromptGamePassPurchaseFinished, function(p, passId, bought)
-		if Kit.IsMember(p) and bought and passId == AC.GamePassId then p:SetAttribute("AutoAllowed", true) end
-	end)
-	-- tanks lost attacking / holding zone i in the last `win` seconds
-	local function lossesAt(sq, i, win)
-		local list = sq.ZoneLoss and sq.ZoneLoss[i]
-		if not list then return 0 end
-		local t, n = os.clock(), 0
-		for _, lt in list do if t - lt < (win or 150) then n += 1 end end
-		return n
-	end
-	local OVERWATCH = { TD = true, SPG = true, Artillery = true }
-	local function inZoneGroup(u, z) return u.Group and u.Group.Kind == "Zone" and u.Group.Zone == z end
-	--[[ The platoon fights as a platoon:
-	  • badly hurt tanks (< 30%) go back to repair; repaired / replacement tanks don't drive out alone
-	  • a point we hold is defended only when enemies are actually on it (not just because its bar isn't full)
-	  • the attack: the platoon gathers at a STAGING point (the point we hold nearest the target), and only
-	    goes in once most of it is there - no more feeding tanks in one at a time. Reinforcements join a
-	    running attack in pairs, or alone only if the attack is already strong
-	  • targets are scored on distance, enemies seen there, progress already made - and the tanks we've lost
-	    there lately: after two losses at a point it looks for another way in, after three it won't go back
-	    for a while unless there's nothing else
-	  • a mauled platoon (under half its tanks fit to fight) holds its ground and regroups before attacking
-	  • tank destroyers and SPGs advance slowly behind the others, firing as they come (overwatch) ]]
-	local function autoStep(sq)
-		local p = sq.Player
-		if not p:GetAttribute("AutoMode") or not p:GetAttribute("AutoAllowed") then return end
-		if os.clock() < (sq.AutoPauseUntil or 0) then return end
-		if ZoneMap.Cleared and ZoneMap.Cleared() then return end
-		local alive, fielded = {}, 0
-		for _, u in sq.Units do
-			if not u.Destroyed then fielded += 1 end
-			if not u.Destroyed and u.Pos then
-				local hp = (u.Health or 1) / math.max(1, u.MaxHealth or 1)
-				if hp < 0.3 and not (u.Group and u.Group.Kind == "Camp") then
-					setSlow({ u }, false); moveUnits(sq, { u }, "Camp")
-				elseif hp >= 0.3 and not (u.Group and u.Group.Kind == "Camp" and hp < 0.85) then
-					table.insert(alive, u)
-				end
-			end
-		end
-		-- (wrecks waiting on repair count toward the platoon we're waiting for)
-		for _, u in sq.Units do if u.Destroyed then fielded += 1 end end
-		local platoon = math.max(1, fielded, #alive)
-		if #alive == 0 then return end
-		local c = Vector3.zero
-		for _, u in alive do c += u.Pos end
-		c /= #alive
-		-- our points under real threat (enemies on it, or contested)
-		local threat, ts
-		for i = 1, ZoneMap.Count do
-			local zd = ZoneMap.Data.Zones[i]
-			if not zd.home and ZoneMap.Owner(i) == "Allied" then
-				local en, con = zinfo(i)
-				if con or en > 0 then
-					local s2 = en * 2 + (con and 3 or 0) - (ZoneMap.FlagPos(i) - c).Magnitude / 120
-					if not ts or s2 > ts then threat, ts = i, s2 end
-				end
-			end
-		end
-		-- the next point to take
-		local target, bs
-		for i = 1, ZoneMap.Count do
-			local zd = ZoneMap.Data.Zones[i]
-			if not zd.home and ZoneMap.Owner(i) ~= "Allied" and ZoneMap.CanOrder(i, "Allied") then
-				local en, _, cap = zinfo(i)
-				local lost = lossesAt(sq, i, 150)
-				local s2 = -(ZoneMap.FlagPos(i) - c).Magnitude / 60 - en * 0.6 + cap * 2
-				-- a meat grinder: try another way in
-				s2 -= lost * 2.5 + (lost >= 3 and 6 or 0)
-				if sq.AutoTarget == i and lost < 2 then s2 += 1.5 end
-				if not bs or s2 > bs then target, bs = i, s2 end
-			end
-		end
-		-- staging: the point we hold nearest the target (or camp)
-		local stage
-		if target then
-			local tp, bd = ZoneMap.FlagPos(target), nil
-			for i = 1, ZoneMap.Count do
-				if ZoneMap.Owner(i) == "Allied" and not (threat == i) then
-					local d = (ZoneMap.FlagPos(i) - tp).Magnitude
-					if not bd or d < bd then stage, bd = i, d end
-				end
-			end
-		end
-		-- mauled: hold and regroup (defend if needed, otherwise gather at staging)
-		local mauled = #alive < math.ceil(platoon * 0.5) and platoon > 1
-		if target and lossesAt(sq, target, 150) >= 3 and #alive < platoon then mauled = true end
-		if sq.AutoTarget ~= target then sq.AttackOn = false end
-		sq.AutoTarget = target
-		-- defenders
-		local defenders = {}
-		if threat then
-			local want = #alive == 1 and ((ts or 0) > 3 and 1 or 0) or math.max(1, math.floor(#alive / 3 + 0.5))
-			if not target then want = #alive end
-			local fp = ZoneMap.FlagPos(threat)
-			local byDist = table.clone(alive)
-			table.sort(byDist, function(x, y) return (x.Pos - fp).Magnitude < (y.Pos - fp).Magnitude end)
-			for k = 1, want do if byDist[k] then defenders[byDist[k]] = true end end
-		end
-		local toDefend, engaged, reserve = {}, {}, {}
-		for _, u in alive do
-			if defenders[u] then
-				if not inZoneGroup(u, threat) then table.insert(toDefend, u) end
-			elseif target then
-				if inZoneGroup(u, target) then table.insert(engaged, u) else table.insert(reserve, u) end
-			end
-		end
-		if #toDefend > 0 then setSlow(toDefend, false); moveUnits(sq, toDefend, "Zone", threat) end
-		-- the attack
-		local status
-		if target then
-			local attackers = #alive - #toDefend
-			local need = math.max(1, math.ceil(attackers * 0.75))
-			local sp = stage and ZoneMap.FlagPos(stage)
-			local stageHome = stage and ZoneMap.Data.Zones[stage] and ZoneMap.Data.Zones[stage].home
-			-- who's mustered at the staging point (or already near the target)
-			local ready, gathering = {}, {}
-			local tp = ZoneMap.FlagPos(target)
-			for _, u in reserve do
-				local nearStage = sp and ((u.Pos - sp).Magnitude < 70 or (stageHome and (inCamp(u.Pos) or (u.Group and u.Group.Kind == "Camp") or u.State == "InCamp")))
-				local nearTarget = (u.Pos - tp).Magnitude < 90
-				if nearStage or nearTarget or not sp then table.insert(ready, u) else table.insert(gathering, u) end
-			end
-			local go = {}
-			if mauled then
-				-- hold: nobody new goes in; those already in pull back to the staging point if it's going badly
-				if lossesAt(sq, target, 90) >= 2 and #engaged > 0 and stage then
-					for _, u in engaged do table.insert(gathering, u) end
-					engaged = {}
-				end
-				sq.AttackOn = false
-				status = "regrouping"
-			elseif #engaged > 0 then
-				-- a running attack: reinforce in pairs, or alone if the attack is already strong
-				if #ready >= 2 or (#ready >= 1 and #engaged >= 2) then go = ready end
-				status = "taking " .. (ZoneMap.Data.Zones[target].name or "a point")
-			elseif sq.AttackOn or #ready >= need then
-				-- the platoon's mustered: everyone ready goes in together
-				go = ready; sq.AttackOn = true
-				status = "taking " .. (ZoneMap.Data.Zones[target].name or "a point")
-			else
-				-- still gathering: everyone (ready ones too) waits at the staging point
-				for _, u in ready do table.insert(gathering, u) end
-				status = string.format("massing for %s (%d/%d)", ZoneMap.Data.Zones[target].name or "a point", #ready, need)
-			end
-			if #go > 0 then
-				local slow, fast = {}, {}
-				for _, u in go do if u.Spec and OVERWATCH[u.Spec.Type or ""] then table.insert(slow, u) else table.insert(fast, u) end end
-				if #fast > 0 then setSlow(fast, false) end
-				if #slow > 0 then setSlow(slow, true) end
-				moveUnits(sq, go, "Zone", target)
-			end
-			-- the gathering ones head for staging (unless already there)
-			local toStage = {}
-			for _, u in gathering do
-				if stage and not (stageHome and u.Group and u.Group.Kind == "Camp") and not inZoneGroup(u, stage) then table.insert(toStage, u) end
-			end
-			if #toStage > 0 then
-				setSlow(toStage, false)
-				-- (the home point is the camp: they wait there)
-				if stageHome then moveUnits(sq, toStage, "Camp") else moveUnits(sq, toStage, "Zone", stage) end
-			end
-		end
-		p:SetAttribute("AutoStatus", (status or "holding") .. (threat and (" · defending " .. (ZoneMap.Data.Zones[threat].name or "a point")) or ""))
-	end
-	task.spawn(function()
-		while Kit.Alive() do
-			task.wait(4)
-			-- (every party member's platoon runs its own Auto)
-			for _, sq in table.clone(squads) do
-				local ok, err = pcall(autoStep, sq)
-				if not ok then warn("[Auto] " .. tostring(err)) end
-			end
-		end
-	end)
+-- ================= AUTO mode: the platoon commands itself (SessionKit.SquadAuto) =================
+-- (an objective's zone model in the current area, by its Index: for AUTO and AutoHold)
+local function zoneModel(i)
+	local Z = L and L:FindFirstChild("Zones")
+	if not Z then return nil end
+	for _, m in Z:GetChildren() do if m:IsA("Model") and m:GetAttribute("Index") == i then return m end end
+	return nil
 end
+SquadAuto.Init({ squads = squads, setSlow = setSlow, moveUnits = moveUnits, moveToPoint = moveToPoint, flat = flat,
+	groundAt = groundAt, inCamp = inCamp, isOpen = isOpen, routeOpts = routeOpts, zoneModel = zoneModel })
 
 -- Studio debugging: ServerStorage.Sessions.S_<id>.Probe:Invoke() -> what this session's tanks know
 if game:GetService("RunService"):IsStudio() then
 	local probe = Instance.new("BindableFunction"); probe.Name = "Probe"; probe.Parent = Kit.Folder
-	probe.OnInvoke = function()
+	probe.OnInvoke = function(x, z, y)
+		-- (Probe(x, z, y): why a spot is or isn't open)
+		if x then local p = Vector3.new(x, y, z) return string.format("noGo %s drive %s keep %s open %s %s", tostring(noGo(p)), tostring(noGoDrive(p)), tostring(KeepOut.Inside(p, 4.6)), tostring(isOpen(p, 0)), tostring(isOpen(p, math.pi / 2))) end
 		local out = {}
 		local nt, ns = 0, 0
 		for o in Battle.Tanks do nt += 1 end
@@ -2132,6 +2439,10 @@ end)
 
 -- ---------------- the campaign moves to a new area ----------------
 ZoneMap.Changed:Connect(function()
+	-- (a new battle: AUTO's first-point hold is armed again)
+	SquadAuto.Rearm()
+	for _, sq in squads do clearHold(sq, nil, nil, "new battle"); endBound(sq, "new battle") end
+	SquadAuto.Rearm(true)
 	-- (anyone still driving is already at the new camp: out of the old tank first, right where he is)
 	for _, sq in squads do if sq.Driven then pcall(releaseTank, sq, true) end end
 	bindArea()
@@ -2222,6 +2533,8 @@ task.spawn(onPlayer, Kit.Player)
 local function dropSquad(player)
 	local sq = squads[player]
 	if not sq then return end
+	clearHold(sq, nil, nil, "squad gone")
+	endBound(sq, "squad gone")
 	if sq.Driven then pcall(releaseTank, sq, true) end
 	for _, u in sq.Units do if not u.Destroyed then pcall(removeFromGroup, sq, u); TC.Remove(u); u.Destroyed = true end end
 	sq.Folder:Destroy(); squads[player] = nil
@@ -2250,24 +2563,63 @@ end)
 -- labelled with this player's id: your own routes cost them (Costs["Hull_<id>"]), everyone else's ignore them.
 -- (Your own hulls are still kept apart by the driving code itself.)
 local HULL_LABEL = "Hull_" .. Kit.UserId
+local passed, gaps = setmetatable({}, { __mode = "k" }), {}
+-- (PerfLoad, 17 Dec 2026: this sweep walks every part of the battle's vehicles and men - about 35,000
+--  instances on a full front - and on an arrival adds thousands of modifiers at once. It now waits a frame after
+--  every ~3 ms of work, and remembers the parts it has seen instead of looking for the modifier again each
+--  time. Same modifiers on the same parts. Studio switch: workspace PerfLoadOff = true, the old one-pass sweep)
+local hullSeen = setmetatable({}, { __mode = "k" })
 task.spawn(function()
 	while Kit.Alive() do
+		local spread = not workspace:GetAttribute("PerfLoadOff")
+		local st = os.clock()
+		local function step() if spread and os.clock() - st > 0.003 then task.wait(); st = os.clock() end end
 		local roots = {}
 		local sq = workspace:FindFirstChild("Squads")
 		if sq then
-			for _, n in { "_Axis_" .. Kit.UserId, "_Recovery_" .. Kit.UserId, "_SupportAA_" .. Kit.UserId } do
+			for _, n in { "_Axis_" .. Kit.UserId, "_Recovery_" .. Kit.UserId, "_SupportAA_" .. Kit.UserId, "_Support_" .. Kit.UserId } do
 				local f = sq:FindFirstChild(n); if f then table.insert(roots, f) end
 			end
 			for _, f in Kit.SquadFolders() do table.insert(roots, f) end
 		end
 		for _, n in { "Enemies_" .. Kit.UserId, "Support_" .. Kit.UserId } do local f = workspace:FindFirstChild(n); if f then table.insert(roots, f) end end
 		for _, r in roots do
-			for _, p in r:GetDescendants() do
-				if p:IsA("BasePart") and p.CanCollide and not p:FindFirstChild("HullPass") then
-					local pm = Instance.new("PathfindingModifier"); pm.Name = "HullPass"; pm.Label = HULL_LABEL; pm.PassThrough = true; pm.Parent = p
+			-- (a knocked-out enemy too: its parts never collide, so the path-finder drove routes through the wreck - Psel, 14 Dec)
+			for _, m in r:GetChildren() do if m:IsA("Model") and m:GetAttribute("Destroyed") and not passed[m] and m.Parent then passed[m] = true
+				for _, p in m:GetDescendants() do if p:IsA("BasePart") and not p.CanCollide and p.CanQuery and p.Parent then local pm = Instance.new("PathfindingModifier"); pm.Name = "HullPass"; pm.Label = HULL_LABEL; pm.PassThrough = true; pm.Parent = p; hullSeen[p] = true end end
+				step()
+			end end
+			if r.Parent then
+				for i, p in r:GetDescendants() do
+					if not hullSeen[p] and p:IsA("BasePart") and p.CanCollide then
+						if p:FindFirstChild("HullPass") then hullSeen[p] = true
+						elseif p.Parent then
+							local pm = Instance.new("PathfindingModifier"); pm.Name = "HullPass"; pm.Label = HULL_LABEL; pm.PassThrough = true; pm.Parent = p
+							hullSeen[p] = true
+						end
+					end
+					if i % 200 == 0 then step() end
 				end
 			end
 		end
+		-- (a wreck's side gap too narrow for a hull + 2 studs is closed to routes (TankBlocked): the Pz III / Bank_East gap at Psel, 14 Dec)
+		for m, g in gaps do if not m.Parent or flat(m:GetPivot().Position - g.P).Magnitude > 2 then for _, q in g.Q do q:Destroy() end; gaps[m] = nil end end
+		for m in passed do if not gaps[m] and m.Parent then
+			local mp = m:GetPivot().Position
+			for _, o in blockers do if o.Destroyed and o.Pos and not gaps[m] and flat(o.Pos - mp).Magnitude < 1.5 then
+				local g = { P = mp, Q = {} }; gaps[m] = g
+				local y = o.Yaw or 0; local f = Vector3.new(-math.sin(y), 0, -math.cos(y)); local rv = Vector3.new(-f.Z, 0, f.X)
+				for _, sd in { rv, -rv } do
+					local c = o.Pos + sd * 5
+					if not isOpen(c, y) or inBank(c, 3.7) or inBank(c + f * 2.3, 3.7) or inBank(c - f * 2.3, 3.7) then
+						local q = Instance.new("Part"); q.Name = "Blocked"; q.Anchored = true; q.CanCollide = false; q.CanQuery = true; q.CanTouch = false; q.Transparency = 1
+						q.Size = Vector3.new(4, 6, 9); q.CFrame = CFrame.new(c + Vector3.new(0, 2, 0)) * CFrame.Angles(0, y, 0); q.CollisionGroup = "NoGoVolume"
+						local pm = Instance.new("PathfindingModifier"); pm.Label = "TankBlocked_" .. Kit.UserId; pm.Parent = q
+						q.Parent = Kit.Junk(); table.insert(g.Q, q)
+					end
+				end
+			end end
+		end end
 		task.wait(2)
 	end
 end)
@@ -2287,6 +2639,13 @@ Kit.Bind(RunService.Heartbeat, function(dt)
 				if not p then p = { Index = math.huge, Proxy = o }; proxyOf[o] = p end
 				p.Pos = o.Pos; p.Yaw = o.Yaw or 0; p.Destroyed = o.Destroyed
 				p.Speed = o.Destroyed and 0 or math.abs(o.Speed or 0)
+				-- (our support vehicles - EnemyArmor u.Convoy - are hulls of their own size: they pull aside (Convoy.MakeWay)
+				--  for a platoon tank waiting on them, which never squeezes past them)
+				if o.Convoy and not o.Destroyed then
+					p.Side = o.Side; p.Arrived = o.Arrived and not o.Path; p.MakingWay = ((o.MakeWayUntil or 0) > os.clock()) or nil
+					p.Hard = true
+					p.Grow = o.ConvoyR and (math.max(0, o.ConvoyR - TANK_R) + math.max(0, (o.ConvoyHalf or 0) - TANK_HALF)) or nil
+				else p.Side = nil; p.Arrived = nil; p.MakingWay = nil; p.Hard = nil; p.Grow = nil end
 				table.insert(blockers, p)
 			end
 		end
@@ -2318,7 +2677,8 @@ Kit.Bind(RunService.Heartbeat, function(dt)
 				u.RepairBoost = boost
 			end
 			-- experience III: hit from the flank while holding -> back off a few metres into cover
-			if u.BackOff and u.LastHit and u.LastHit ~= u.SeenHit then
+			-- (LastHitDir: a blast or splinter hit gave none before 16 Dec - 'unm on nil' here)
+			if u.BackOff and u.LastHit and u.LastHitDir and u.LastHit ~= u.SeenHit then
 				u.SeenHit = u.LastHit
 				local rel = math.abs(wrap(yawOf(-u.LastHitDir) - u.Yaw))
 				if rel > math.rad(60) and u.Arrived and not (u.ReverseUntil and now < u.ReverseUntil) then u.ReverseUntil = now + 1.4 end

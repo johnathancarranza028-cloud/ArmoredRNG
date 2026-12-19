@@ -1,7 +1,8 @@
 --[[
 	TutorialServer (session) — the scripted targets of THIS player's Pacific tutorial (AreaDefs: Tutorial = true):
 	  1. a Type 94 troop truck parked behind the Seawall flag (first kill: 300 Supplies = the first crate)
-	  2. once the crate tank is in slot #1: AMBUSH — a Chi-Ha rolls onto Seawall and knocks out every tank it
+	  2. a few seconds after the truck is killed (4 Dec: it used to wait for the shop steps - slot #2 and a crate -
+	     which held the first real fight back by a minute or two): AMBUSH — a Chi-Ha rolls onto Seawall and knocks out every tank it
 	     sees with a single shot. The player learns what a loss costs: a tank spends 8 s under repair (tutorial only) at
 	     the beachhead. When the tank comes back out it drives straight back to Seawall; by then the Chi-Ha's
 	     gun has jammed and one hit finishes it.
@@ -125,8 +126,8 @@ while Kit.Alive() do
 		if not alive(spawned.Truck) and not has("Tut_Truck") and (not truckDiedAt or os.clock() - truckDiedAt > 20) and os.clock() - started > 6 then
 			spawnTruck()
 		end
-		-- 2. the ambush, once the crate tank sits in the newly bought slot #2
-		if has("Tut_Slot2") and not has("Tut_Ambush") then
+		-- 2. the ambush, 5 s after the truck went up (at once if the profile already had the truck)
+		if has("Tut_Truck") and not has("Tut_Ambush") and (not truckDiedAt or os.clock() - truckDiedAt > 5) then
 			if not ambush.Phase and not alive(spawned.Ambush) then spawnAmbush() end
 			if ambush.Phase == "Hunting" then
 				-- every tank the player fields knocked out (or the tank was lost some other way): the lesson starts
@@ -145,6 +146,8 @@ while Kit.Alive() do
 				end
 			end
 		end
+		-- the island taken: the tutorial is done (the daily-reward pop-up waits for this, and AUTO is free from here)
+		if not has("Tut_Done") and ZoneMap.Cleared() then setFlag("Tut_Done") end
 		-- 3. the Ha-Go, once the ambush is dealt with
 		if not spawned.HaGo and has("Tut_Ambush") then
 			spawned.HaGo = spawnTank("HaGo", zoneIndex("CoconutGrove"), "Japanese Ha-Go tank at Coconut Grove!") or true

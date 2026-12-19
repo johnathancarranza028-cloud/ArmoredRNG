@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneChiRi - "The prototype". Late afternoon, summer 1945, the proving ground behind the Sagami arsenal,
 	just after a downpour: the concrete black with wet, puddles full of sky, the storm grumbling away over the
@@ -244,7 +245,8 @@ return function(S, X)
 	S.every(function()
 		if not hg.Pivot or not anchor then return end
 		local pv = anchor.CFrame * hg.Pivot * CFrame.Angles(0, hgYaw, 0)
-		for _, e in hg do e.Part.CFrame = pv * e.Rel end
+		-- (ipairs: hg also holds hg.Pivot, a CFrame, which a plain loop would treat as a part)
+		for _, e in ipairs(hg) do e.Part.CFrame = pv * e.Rel end
 	end)
 
 	-- the drive: out of the hangar, along the apron, a firm stop in front of the table; it rocks on its springs
@@ -277,7 +279,7 @@ return function(S, X)
 		local acc = (clockT > T0 and clockT < T0 + tA) and 1 or 0
 		T.place(base(XS + s) * CFrame.Angles(p + math.rad(0.6) * acc, 0, 0))
 	end)
-	task.delay(T0 * 0 + 0.6, function()
+	SCN.delay(T0 * 0 + 0.6, function()
 		if T then K.engine(T, K.engineId(T), drv, 0.6) end
 	end)
 	local trk = S.sound(K.ENG.Tracks, at(XS, 1, 0), 0, 0.82, true, 35)
@@ -299,7 +301,7 @@ return function(S, X)
 			e.EmissionDirection = Enum.NormalId.Top; e.Acceleration = Vector3.new(0, 0.6, 0); e.Drag = 0.8; e.RotSpeed = NumberRange.new(-30, 30); e.Rate = 0; e.Parent = p
 			table.insert(exh, { P = p, E = e, X = sx })
 		end
-		task.delay(0.6, function() for _, x in exh do x.E:Emit(16) end end)
+		SCN.delay(0.6, function() for _, x in exh do x.E:Emit(16) end end)
 	end
 	S.every(function()
 		if not T then return end
@@ -335,7 +337,7 @@ return function(S, X)
 	local function ripple(pt)
 		local r = P("Ripple", Vector3.new(0.01, 0.3, 0.3), CFrame.new(pt + Vector3.new(0, 0.01, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(200, 210, 216), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		r.Transparency = 0.4; r.CastShadow = false
-		task.spawn(function()
+		SCN.spawn(function()
 			local t = 0
 			while t < 1.2 and r.Parent do
 				t += RunService.RenderStepped:Wait() * S.speed()
@@ -539,7 +541,7 @@ return function(S, X)
 	S.focus(10, 6)
 	local c3 = at(26, 1.7, -3.4)
 	local tg3 = at(14.5, 1.7, -0.4)
-	task.spawn(function()
+	SCN.spawn(function()
 		while clockT < tStop do RunService.RenderStepped:Wait() end
 		clicked = true
 		S.sound(SND.Clang, at(19.6, 1.6, -6.3), 0.06 * VOL, 2.4, false, 8)

@@ -103,7 +103,8 @@ local function layout()
 	local g = pg:FindFirstChild("Garage")
 	if g then
 		for _, c in g:GetChildren() do
-			if c:IsA("Frame") and c.Size.Y.Offset >= 150 and c.Size.X.Offset <= 90 then
+			-- (the HQ button and panel lay themselves out for a phone: HQPanel, 5 Dec 2026)
+			if c:IsA("Frame") and c.Size.Y.Offset >= 150 and c.Size.X.Offset <= 90 and c.Name ~= "HQPanelHolder" and c.Name ~= "HQButton" then
 				manage(c)
 				if small then
 					local room = H - 2 * 54                      -- clear of the top-right panel and the bar
@@ -141,6 +142,18 @@ local function layout()
 					set(c, "Position", UDim2.new(1, -(8 + 250 * s), 0, math.floor(32 * s + (y0 - 32) * s)))
 				else restore(c) end
 			end
+		end
+		-- MANPOWER: left of the Supplies panel at full size, it landed in the top middle of a phone, right on the
+		-- hit-arc labels for guns ahead (mobile check, 5 Dec 2026). Now in the column's second row, left of STORE,
+		-- a little larger than the column (at least 0.7) so the number stays readable.
+		local mp = g:FindFirstChild("ManpowerHUD")
+		if mp then
+			manage(mp)
+			if small then
+				scaleOf(mp).Scale = math.max(s, 0.7)
+				set(mp, "AnchorPoint", Vector2.new(1, 0))
+				set(mp, "Position", UDim2.new(1, -(8 + 250 * s) - 6, 0, math.floor(104 * s)))
+			else restore(mp) end
 		end
 	end
 	-- ---- ADMIN: up from under the thumbstick to the top-left corner, small, clear of the open windows ----
@@ -187,6 +200,9 @@ local function layout()
 	-- ---- while the main window fills a phone screen, the bits of HUD that would sit on top of it step aside ----
 	local winOpen = false
 	if g then for _, c in g:GetChildren() do if c:IsA("Frame") and c:GetAttribute("Phone") and c.Visible then winOpen = true end end end
+	-- (MANPOWER's number is ZIndex 3 and showed through the window's header: it goes under while the window is up)
+	local mpH = g and g:FindFirstChild("ManpowerHUD")
+	if mpH then for _, c in mpH:GetChildren() do if c:IsA("TextLabel") then c.ZIndex = (small and winOpen) and 1 or 3 end end end
 	for _, gn in { "AdminPanel", "ClockHUD", "FPSCounter" } do
 		local sg = pg:FindFirstChild(gn)
 		if sg then

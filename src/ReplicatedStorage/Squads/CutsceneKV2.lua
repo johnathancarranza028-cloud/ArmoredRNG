@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	KV-2 - Raseiniai, Lithuania, June 1941. A single KV-2 sits square across the road, the German supply column it
 	caught burning behind it. A dug-in gun in a log-and-concrete bunker hammers it - the shells ring off and spin
@@ -159,9 +160,9 @@ return function(S, X)
 	-- the bunker gun fires: a flash in the slit, a tracer, the round strikes the KV and goes spinning away
 	local function bunkerShot(aimLocal)
 		local aim = (KV.Base * CFrame.new(aimLocal)).Position
-		S.gunBlast(slit, (aim - slit).Unit, 0.6, { Smoke = 0.5, Dust = Color3.fromRGB(120, 110, 86) })
+		S.gunBlast(slit, (aim - slit).Unit, 0.6, { Cal = 50, Smoke = 0.5, Dust = Color3.fromRGB(120, 110, 86) })
 		S.sound(SND.G50, slit, 0.9, 1, false, 300)
-		task.spawn(function()
+		SCN.spawn(function()
 			local h = S.strike(KV.Model, slit, aim)
 			local hit = h and h.Position or aim
 			S.tracer(slit, hit, Color3.fromRGB(255, 150, 90), 520, 0.25)
@@ -185,7 +186,7 @@ return function(S, X)
 	S.camCF = c0
 	S.unblack(1.2)
 	K.card({ "RASEINIAI, LITHUANIA", "24 June 1941" }, 4.5)
-	task.spawn(function() S.camMove(c0, c1, 6, "out") end)
+	SCN.spawn(function() S.camMove(c0, c1, 6, "out") end)
 	S.wait(1.4)
 	local l = say("hold")
 	S.wait(math.max(4.2, l + 0.4))
@@ -195,7 +196,7 @@ return function(S, X)
 	S.focus(14, 10)
 	local b0 = CFrame.lookAt((B * CFrame.new(-14, 2.2, -16)).Position, (B * CFrame.new(0, 2.4, -6)).Position)
 	S.camCF = b0
-	task.spawn(function() S.camMove(b0, CFrame.lookAt((B * CFrame.new(-12, 2.0, -17.5)).Position, (B * CFrame.new(0, 2.4, -6)).Position), 2.4, "linear") end)
+	SCN.spawn(function() S.camMove(b0, CFrame.lookAt((B * CFrame.new(-12, 2.0, -17.5)).Position, (B * CFrame.new(0, 2.4, -6)).Position), 2.4, "linear") end)
 	S.wait(0.8)
 	bunkerShot(Vector3.new(0.6, KV.Size.Y * 0.78, -KV.Size.Z * 0.2))
 	S.wait(1.4)
@@ -204,7 +205,7 @@ return function(S, X)
 	S.focus(9, 6)
 	local k0 = CFrame.lookAt(O + Vector3.new(-7, 2.0, -9), O + Vector3.new(0, KV.Size.Y * 0.62, -1))
 	S.camCF = k0
-	task.spawn(function() S.camMove(k0, CFrame.lookAt(O + Vector3.new(-6, 2.2, -8), O + Vector3.new(0, KV.Size.Y * 0.62, -1)), 3, "linear") end)
+	SCN.spawn(function() S.camMove(k0, CFrame.lookAt(O + Vector3.new(-6, 2.2, -8), O + Vector3.new(0, KV.Size.Y * 0.62, -1)), 3, "linear") end)
 	S.wait(0.5)
 	bunkerShot(Vector3.new(1.2, KV.Size.Y * 0.72, -KV.Size.Z * 0.12))
 	S.wait(0.5)
@@ -305,7 +306,7 @@ return function(S, X)
 	local e0 = CFrame.lookAt(O - toB * 13 + side * 4 + Vector3.new(0, 2.2, 0), B.Position + Vector3.new(0, 4, 0))
 	S.camCF = e0
 	S.focus(14, 9)
-	task.spawn(function() S.camMove(e0, CFrame.lookAt(O - toB * 16 + side * 6 + Vector3.new(0, 3.2, 0), B.Position + Vector3.new(0, 5, 0)), 4, "linear") end)
+	SCN.spawn(function() S.camMove(e0, CFrame.lookAt(O - toB * 16 + side * 6 + Vector3.new(0, 3.2, 0), B.Position + Vector3.new(0, 5, 0)), 4, "linear") end)
 	local wisp = S.smoke(mpos, 0, 0.4, Color3.fromRGB(180, 174, 164), 1.4, 4, (mdir + Vector3.new(0, 0.8, 0)).Unit, 25); wisp.Rate = 6; wisp.Enabled = true
 	S.wait(0.6)
 	l = say("gone")

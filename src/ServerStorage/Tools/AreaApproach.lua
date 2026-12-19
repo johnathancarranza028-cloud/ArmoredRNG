@@ -153,6 +153,54 @@ LAND.JPeleliu = {
 }
 AP.LAND = LAND
 
+-- tree and shrub models by name: Squads.CutsceneProps first, then every sub-folder of ServerStorage.TreeLibrary
+-- (Palm1 lives only in TreeLibrary.Palm: looking in CutsceneProps alone missed it, and every miss used to fall
+-- back to a ball-crowned B.Tree - the source of JSaipan's 113 ball trees, fixed 11 Dec 2026).
+-- A name that resolves nowhere warns once and builds FALLBACK_TREE (a mesh oak), never a ball.
+local SHRUBS = { "Shrub2", "Shrub4", "Shrub5", "Shrub7", "Fern1", "Fern3", "Grass2", "Plant1" }
+local FALLBACK_TREE = "Oak3"
+AP.SHRUBS = SHRUBS
+local function findProp(name)
+	local cp = game.ReplicatedStorage.Squads:FindFirstChild("CutsceneProps")
+	local m = cp and cp:FindFirstChild(name)
+	if m then return m, "CutsceneProps" end
+	local lib = game.ServerStorage:FindFirstChild("TreeLibrary")
+	if lib then
+		for _, f in lib:GetChildren() do
+			local q = f:FindFirstChild(name)
+			if q then return q, "TreeLibrary." .. f.Name end
+		end
+	end
+	return nil
+end
+AP.FindProp = findProp
+local warned = {}
+local function propOrFallback(name, fallback)
+	local m = findProp(name)
+	if m then return m end
+	if not warned[name] then
+		warned[name] = true
+		warn("[AreaApproach] no model named '" .. tostring(name) .. "' in CutsceneProps or TreeLibrary" .. (fallback and ("; using " .. fallback) or "; skipped"))
+	end
+	return fallback and findProp(fallback) or nil
+end
+-- dry run: does every tree and shrub name a front asks for resolve? AP.CheckNames(id) -> report, missing count
+function AP.CheckNames(id)
+	local land = LAND[id]; if not land then return id .. ": no approach design", -1 end
+	local lines, miss, seen = {}, 0, {}
+	for _, list in { land.trees, SHRUBS } do
+		for _, n in list do
+			if not seen[n] then
+				seen[n] = true
+				local m, where = findProp(n)
+				if not m then miss += 1 end
+				table.insert(lines, n .. " -> " .. (m and where or "MISSING"))
+			end
+		end
+	end
+	return id .. ": " .. table.concat(lines, ", "), miss
+end
+
 local function smooth(t) t = math.clamp(t, 0, 1); return t * t * (3 - 2 * t) end
 local function segD(px, pz, ax, az, bx, bz)
 	local dx, dz = bx - ax, bz - az
@@ -380,8 +428,8 @@ function AP.Build(id, D)
 	local function tree(x, z, kind, sc)
 		local p = Vector2.new(x, z)
 		if not inBand(p, 0) or nearRoad(p, 3) or nearZone(p, 4) or inLot(p, 3) then return end
-		local src = game.ReplicatedStorage.Squads.CutsceneProps:FindFirstChild(kind)
-		if not src then local m = B.Tree(ctx, x, z, "Broadleaf", sc); at("Props", m, x, z, -0.3); trees += 1 return end
+		local src = propOrFallback(kind, FALLBACK_TREE)
+		if not src then return end
 		-- a real tree model at tank scale (11-17 studs), no collision but an invisible trunk the hull can't pass
 		local m = src:Clone(); m.Name = "Tree"
 		local _, size = m:GetBoundingBox()
@@ -392,7 +440,9 @@ function AP.Build(id, D)
 		m:PivotTo(m:GetPivot() + (O + Vector3.new(x, gy + size2.Y / 2 - 0.4, z) - cf2.Position))
 		for _, q in m:GetDescendants() do if q:IsA("BasePart") then q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false end end
 		local tr = Instance.new("Part"); tr.Name = "Trunk"; tr.Shape = Enum.PartType.Cylinder; tr.Anchored = true; tr.Transparency = 1
-		tr.Size = Vector3.new(6, 1.4, 1.4); tr.CFrame = CFrame.new(O + Vector3.new(x, gy + 3, z)) * CFrame.Angles(0, 0, math.rad(90)); tr.CanTouch = false; tr.Parent = m
+		tr.Size = Vector3.new(6, 1.4, 1.4); tr.CFrame = CFrame.new(O + Vector3.new(x, gy + 3, z)) * CFrame.Angles(0, 0, math.rad(90)); tr.CanTouch = false
+		tr.CanCollide = false; tr.CanQuery = true   -- (every map tree's trunk: takes shells and sight lines, never blocks; TreeFell)
+		tr.Parent = m
 		m.Parent = ctx.Props
 		trees += 1
 	end
@@ -414,11 +464,9 @@ function AP.Build(id, D)
 		for _ = 1, r:NextInteger(5, 10) do tree(c.X + r:NextNumber(-12, 12), c.Y + r:NextNumber(-12, 12), land.trees[r:NextInteger(1, #land.trees)], 0.9 + r:NextNumber() * 0.4) end
 	end
 	-- shrubs, ferns and tufts scattered over the open ground (no collision)
-	local SH = { "Shrub2", "Shrub4", "Shrub5", "Shrub7", "Fern1", "Fern3", "Grass2", "Plant1" }
-	local PR = game.ReplicatedStorage.Squads.CutsceneProps
 	for _ = 1, 260 do
 		local p = Vector2.new(r:NextNumber(-XN + 12, XN - 12), r:NextNumber(Z1 + 10, Z2 - 10))
-		local src = PR:FindFirstChild(SH[r:NextInteger(1, #SH)])
+		local src = propOrFallback(SHRUBS[r:NextInteger(1, #SHRUBS)], nil)
 		if src and not nearRoad(p, 3) and not nearZone(p, 4) and not inLot(p, 2) then
 			local m = src:Clone(); m.Name = "Shrub"
 			local _, size = m:GetBoundingBox()
@@ -465,7 +513,9 @@ function AP.Build(id, D)
 	local edge = Color3.fromRGB(96, 104, 66)
 	for _, s in { -1, 1 } do
 		local w = B.Part(ctx, "Boundary", "Berm", Vector3.new(6, 30, D + 12), B.CF(ctx, s * (XN + 6), GY + 7, (Z1 + Z2) / 2), edge, M.Ground)
-		w.Transparency = 1
+		-- (an invisible tank wall: the TankWall group collides with Units only, so it stops vehicles but never a
+		--  shell, a bullet or a line of sight - raycasts in the map's R<k> group pass through it)
+		w.Transparency = 1; w.CollisionGroup = "TankWall"; w.CanTouch = false; w.CastShadow = false
 	end
 
 	-- 6. the zones

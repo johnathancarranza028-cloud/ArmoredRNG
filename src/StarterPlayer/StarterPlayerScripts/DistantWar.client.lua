@@ -162,6 +162,8 @@ local function columns()
 		-- (the wind leans the column over)
 		e.Acceleration = Vector3.new(2.5, 0.6, 1.2); e.Drag = 0.2; e.LightInfluence = 1
 		e.Rotation = NumberRange.new(0, 360); e.RotSpeed = NumberRange.new(-6, 6)
+		-- (SmokeBudget: horizon scenery - always drawn, and never takes a battlefield smoke slot)
+		e:SetAttribute("SBDecor", "Horizon")
 		e.Parent = a
 		-- (and at its foot, the fire's glow)
 		local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(255, 140, 60); gl.Range = 40; gl.Brightness = 2; gl.Parent = a

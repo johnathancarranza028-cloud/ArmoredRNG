@@ -8,6 +8,11 @@
 ]]
 local Defs = require(game.ReplicatedStorage.Squads.AreaDefs)
 local D = {}
+-- the winter fronts (bare trees): Outskirts' own list, so the two never disagree
+local WINTER = (function()
+	local ok, O = pcall(require, game.ReplicatedStorage.Squads.Outskirts)
+	return (ok and type(O) == "table" and O.WINTER) or { Moscow = true, Bastogne = true, Bulge = true }
+end)()
 local Y0 = 4
 local BAD = { "Road", "Street", "Avenue", "Walk", "Deck", "Embankment", "Ice", "River", "Rail", "Pier", "Parapet", "Girder", "Camp" }
 
@@ -22,9 +27,19 @@ end
 local function blocker(parent, size, cf)
 	local b = part(parent, "Blocker", size, cf, Color3.new(), nil, nil, true)
 	b.Transparency = 1; b.CastShadow = false
+	-- (Collider: it only keeps tanks off - shells and sight lines look past it, SessionKit Battle.Colliders)
+	b:SetAttribute("Collider", true)
 	return b
 end
 local function shade(c, k) return c:Lerp(Color3.new(0, 0, 0), k) end
+local function inWreck(p)
+	local a = p.Parent
+	while a and a ~= workspace do
+		if a.Name:sub(1, 6) == "Wreck_" or a.Name == "ZeroWreck" or a.Name == "BettyWreck" then return true end
+		a = a.Parent
+	end
+	return false
+end
 
 -- ---------- placement ----------
 local Ctx = {}
@@ -158,13 +173,120 @@ function P.Pine(F, cf, R, snow)
 		local mesh = Instance.new("SpecialMesh"); mesh.MeshType = Enum.MeshType.FileMesh; mesh.MeshId = "rbxassetid://1033714"; mesh.Scale = Vector3.new(s * 0.9, h * 0.28, s * 0.9); mesh.Parent = p
 	end
 end
-function P.Birch(F, cf, R)
-	local m = Instance.new("Model"); m.Name = "Birch"; m.Parent = F
+-- a birch: a real birch model (ReplicatedStorage.Squads.CutsceneProps.Birch1-6) on an invisible trunk.
+--   bare = true (the winter fronts, Outskirts' O.WINTER): the leaf mesh is taken off (its SurfaceAppearance is
+--   the one with AlphaMode Transparency), as the Builder did by hand on Moscow on 11 Dec 2026.
+--   Height: (the old ball tree's top, h + 1.75) x 1.5-1.75, standing on the ground at the trunk.
+--   Built in two steps so a front's dressing lands exactly where the old ball-crown code put it:
+--   P.Birch places the trunk and an invisible stand-in the size of the old crown (the placement checks of every
+--   later prop see the same solids as before), and only ONE draw (h) comes from the recipe's random stream;
+--   P.FinishBirches (D.Dress calls it after the recipe) swaps the stand-in for the mesh and turns the Trunk into
+--   the invisible, non-colliding, CanQuery collider every map tree has (shells and sight lines hit it, TreeFell
+--   finds the tree by it; trees never block anyone). The model, its size and lean come from a stream seeded by
+--   the spot. Anyone calling P.Birch outside D.Dress must call P.FinishBirches(folder) afterwards.
+local BIRCH_LEAN = 0.04
+local BIRCH_SPACE = "_BirchCrownSpace"
+function P.Birch(F, cf, R, bare)
+	local m = Instance.new("Model"); m.Name = "Birch"
 	local h = R:NextNumber(8, 12)
 	part(m, "Trunk", Vector3.new(0.45, h, 0.45), cf * CFrame.new(0, h / 2, 0), Color3.fromRGB(226, 222, 212), Enum.Material.Wood, nil, true)
-	part(m, "Crown", Vector3.new(3.5, 4.5, 3.5), cf * CFrame.new(0, h - 0.5, 0), Color3.fromRGB(176, 150, 96), Enum.Material.Grass, Enum.PartType.Ball)
+	local sp = part(m, BIRCH_SPACE, Vector3.new(3.5, 4.5, 3.5), cf * CFrame.new(0, h - 0.5, 0), Color3.new(), nil, Enum.PartType.Ball)
+	sp.Transparency = 1; sp.CastShadow = false
+	m:SetAttribute("BirchBare", bare == true)
+	m.Parent = F
+	return m
 end
+local function birchMesh(m, bare)
+	local trunk = m:FindFirstChild("Trunk")
+	if not trunk then return end
+	local h = trunk.Size.Y
+	local cf = trunk.CFrame * CFrame.new(0, -h / 2, 0)
+	local props = game.ReplicatedStorage.Squads:FindFirstChild("CutsceneProps")
+	local r2 = Random.new(math.floor(cf.X * 31 + cf.Z * 17 + 0.5))
+	local src = props and props:FindFirstChild("Birch" .. r2:NextInteger(1, 6))
+	if not src then return end
+	local t = src:Clone()
+	for _, q in t:GetDescendants() do
+		if q:IsA("JointInstance") or q:IsA("WeldConstraint") then q:Destroy()
+		elseif bare and q:IsA("MeshPart") then
+			local sa = q:FindFirstChildOfClass("SurfaceAppearance")
+			if sa and sa.AlphaMode == Enum.AlphaMode.Transparency then q:Destroy() end
+		end
+	end
+	-- world-space extent of what's left (each part's oriented box)
+	local function extent()
+		local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+		for _, q in t:GetDescendants() do
+			if q:IsA("BasePart") then
+				local c, s = q.CFrame, q.Size / 2
+				local e = Vector3.new(
+					math.abs(c.RightVector.X) * s.X + math.abs(c.UpVector.X) * s.Y + math.abs(c.LookVector.X) * s.Z,
+					math.abs(c.RightVector.Y) * s.X + math.abs(c.UpVector.Y) * s.Y + math.abs(c.LookVector.Y) * s.Z,
+					math.abs(c.RightVector.Z) * s.X + math.abs(c.UpVector.Z) * s.Y + math.abs(c.LookVector.Z) * s.Z)
+				lo = lo:Min(c.Position - e); hi = hi:Max(c.Position + e)
+			end
+		end
+		return lo, hi
+	end
+	local lo, hi = extent()
+	local want = (h + 1.75) * r2:NextNumber(1.5, 1.75)
+	if hi.Y > lo.Y then t:ScaleTo(t:GetScale() * want / (hi.Y - lo.Y)) end
+	-- upright as stored, turned to the spot's heading, a slight natural lean, its foot on the ground at the trunk
+	local pv = t:GetPivot()
+	t:PivotTo(CFrame.new(pv.Position) * (cf - cf.Position) * CFrame.Angles(r2:NextNumber(-BIRCH_LEAN, BIRCH_LEAN), 0, r2:NextNumber(-BIRCH_LEAN, BIRCH_LEAN)) * (pv - pv.Position))
+	lo, hi = extent()
+	t:PivotTo(t:GetPivot() + Vector3.new(cf.X - (lo.X + hi.X) / 2, cf.Y - lo.Y, cf.Z - (lo.Z + hi.Z) / 2))
+	for _, q in t:GetDescendants() do
+		if q:IsA("BasePart") then q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false; q.CastShadow = true end
+	end
+	t.Name = "Mesh"; t:SetAttribute("H", src:GetAttribute("H"))
+	t.Parent = m
+	trunk.Transparency = 1; trunk.CastShadow = false; trunk.CanCollide = false; trunk.CanQuery = true
+	m:SetAttribute("Meshed", true)
+end
+function P.FinishBirches(F)
+	local n = 0
+	for _, m in F:GetDescendants() do
+		if m:IsA("Model") and m.Name == "Birch" and m:GetAttribute("BirchBare") ~= nil then
+			local sp = m:FindFirstChild(BIRCH_SPACE); if sp then sp:Destroy() end
+			birchMesh(m, m:GetAttribute("BirchBare"))
+			m:SetAttribute("BirchBare", nil)
+			n += 1
+		end
+	end
+	return n
+end
+-- every tree's trunk ends up as the map-wide kind: CanQuery (shells, sight lines, TreeFell) but never CanCollide.
+-- P.Palm / P.Pine / P.Birch build theirs solid so the recipe's later placement checks (Ctx:free) keep props off
+-- them exactly as before; D.Dress calls this once the recipe is done (11 Dec: Palm and Pine trunks stayed solid,
+-- so tanks stopped dead at them on some fronts and drove through birches on others)
+local TREE_MODEL = { Palm = true, PalmStump = true, Pine = true, Birch = true, Tree = true, BareTree = true, LeafTree = true }
+function P.FinishTrunks(F)
+	local n = 0
+	for _, q in F:GetDescendants() do
+		if q.Name == "Trunk" and q:IsA("BasePart") and q.Parent and TREE_MODEL[q.Parent.Name] then
+			q.CanCollide = false; q.CanQuery = true; q.CanTouch = false
+			n += 1
+		end
+	end
+	return n
+end
+-- (11 Dec 2026) real shrub models (Squads.Bocage.Plant), not Ball parts; the same random draws as before, so the
+-- rest of each recipe lands where it always did
+local BUSHES = { "Shrub7", "Plant2", "Shrub1", "Shrub7" }
 function P.Bush(F, cf, R, col)
+	local Bocage = require(game.ReplicatedStorage.Squads.Bocage)
+	for k = 1, R:NextInteger(1, 3) do
+		local s = R:NextNumber(1.2, 2.4)
+		local dx, dz = R:NextNumber(-1, 1), R:NextNumber(-1, 1)
+		local pick = R:NextNumber()
+		local m = Instance.new("Model"); m.Name = "Shrub"
+		local r2 = Random.new(math.floor(s * 1000 + pick * 777))
+		Bocage.Plant(m, BUSHES[1 + math.floor(pick * 3.999)], (cf * CFrame.new(dx, -0.1, dz)).Position, s * 1.4, r2:NextNumber(0, 6.28), 8, r2)
+		m.Parent = F
+	end
+end
+function P.BallBush_old(F, cf, R, col)
 	for k = 1, R:NextInteger(1, 3) do
 		local s = R:NextNumber(1.2, 2.4)
 		part(F, "Bush", Vector3.new(s * 1.3, s, s * 1.3), cf * CFrame.new(R:NextNumber(-1, 1), s * 0.35, R:NextNumber(-1, 1)), (col or Color3.fromRGB(70, 96, 50)):Lerp(Color3.fromRGB(96, 110, 60), R:NextNumber() * 0.5), Enum.Material.Grass, Enum.PartType.Ball)
@@ -228,12 +350,13 @@ function P.Pole(F, cf, R)
 	part(F, "TelegraphPole", Vector3.new(0.3, 8, 0.3), cf * CFrame.new(0, 4, 0) * CFrame.Angles(math.rad(R:NextNumber(-6, 6)), 0, 0), Color3.fromRGB(84, 64, 44), Enum.Material.Wood, nil, true)
 	part(F, "Crossarm", Vector3.new(2.2, 0.18, 0.18), cf * CFrame.new(0, 7.4, 0), Color3.fromRGB(84, 64, 44), Enum.Material.Wood)
 end
+-- (11 Dec 2026) hedgehogs are never scattered about a field in little groups any more: they stand in belts across
+-- the approaches (AreaBuilder.B.HedgehogBelt / Squads.Hedgehog.Belt), and only on the fronts where they stood.
+-- This used to build 2-4 loose "Beam" parts per group, two of each three on the same axis (an X, not a hedgehog).
+-- It still draws the same random numbers, so every later prop in a recipe lands where it always did.
 function P.Hedgehogs(F, cf, R)
 	for k = 1, R:NextInteger(2, 4) do
-		local c = cf * CFrame.new((k - 2.5) * 2.6, 1.1, R:NextNumber(-0.8, 0.8)) * CFrame.Angles(0, R:NextNumber(0, 6), 0)
-		for _, a in { { 45, 0, 0 }, { 0, 0, 45 }, { 0, 90, 45 } } do
-			part(F, "Beam", Vector3.new(0.3, 3, 0.3), c * CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3])), Color3.fromRGB(92, 70, 54), Enum.Material.CorrodedMetal, nil, true)
-		end
+		R:NextNumber(-0.8, 0.8); R:NextNumber(0, 6)
 	end
 end
 function P.BelgianGate(F, cf, R)
@@ -308,7 +431,9 @@ function P.RuinWall(F, cf, R, col)
 	end
 	for k = 1, 4 do part(m, "Brick", Vector3.new(0.9, 0.5, 0.6), cf * CFrame.new(R:NextNumber(-len / 2, len / 2), 0.25, R:NextNumber(0.8, 2)) * CFrame.Angles(0, R:NextNumber(0, 6), R:NextNumber(-0.4, 0.4)), shade(col, 0.2), Enum.Material.Brick) end
 end
--- burnt-out vehicle from a real template (era-appropriate), turret knocked askew
+-- burnt-out vehicle from a real template (era-appropriate), turret left a little off the hull's line (at most
+-- 30 deg); a casemate gun (StuG, ISU-152, SU-76M, the Lee's sponson) stays straight: it can't traverse
+-- that far (owner 11 Dec 2026)
 function P.Wreck(F, cf, R, templateName, smoke)
 	local tpl = game.ServerStorage.TankTemplates:FindFirstChild(templateName) or game.ServerStorage.VehicleTemplates:FindFirstChild(templateName)
 	if not tpl then return end
@@ -317,16 +442,17 @@ function P.Wreck(F, cf, R, templateName, smoke)
 	w.Parent = F
 	w:PivotTo(cf * CFrame.Angles(math.rad(R:NextNumber(-3, 3)), 0, math.rad(R:NextNumber(-4, 4))))
 	local tur = w:FindFirstChild("Turret")
-	if tur and tur:FindFirstChild("TurretBase") then
+	if tur and tur:FindFirstChild("TurretBase") and not tpl:GetAttribute("Casemate") then
 		local tb = tur.TurretBase
 		local piv = CFrame.new(tb.Position)
-		local rot = piv * CFrame.Angles(0, R:NextNumber(-2.5, 2.5), 0) * piv:Inverse()
+		local rot = piv * CFrame.Angles(0, R:NextNumber(-0.52, 0.52), 0) * piv:Inverse()
 		for _, q in tur:GetDescendants() do if q:IsA("BasePart") then q.CFrame = rot * q.CFrame end end
 	end
 	for _, q in w:GetDescendants() do
 		if q:IsA("BasePart") then
 			q.Anchored = true; q.CanCollide = false; q.CanTouch = false
-			if q.Name == "Root" or q.Name == "Track" or q.Name == "Mantlet" then q.Transparency = 1 end
+			-- (the rig's invisible joints and armour zones: nothing for a shell to hit on a wreck)
+			if q.Name == "Root" or q.Name == "Track" or q.Name == "Mantlet" or q.Transparency >= 0.99 then q.Transparency = 1; q.CanQuery = false end
 			-- burnt out: soot black with rust patches, whatever the paint was
 			q.Color = Color3.fromRGB(30, 28, 26):Lerp(Color3.fromRGB(74, 50, 36), R:NextNumber() * 0.35)
 			q.Material = Enum.Material.Metal
@@ -407,7 +533,7 @@ local RECIPES = {
 		c:scatter(1, 4, function(cf, R) P.Wreck(c.F, cf, R, "PzIIIE_Small", true) end)
 		c:scatter(1, 4, function(cf, R) P.Wreck(c.F, cf, R, "T26_Small", false) end)
 		c:scatter(16, 2, function(cf, R) P.Pine(c.F, cf, R, true) end)
-		c:scatter(8, 2, function(cf, R) P.Birch(c.F, cf, R) end)
+		c:scatter(8, 2, function(cf, R) P.Birch(c.F, cf, R, WINTER[c.Id] == true) end)
 		c:scatter(14, 3, function(cf, R) P.SnowDrift(c.F, cf, R) end)
 		c:scatter(6, 4, function(cf, R) P.Hedgehogs(c.F, cf, R) end)
 		c:scatter(4, 6, function(cf, R) P.Trench(c.F, cf, R) end)
@@ -664,7 +790,9 @@ function D.Optimize(A)
 			if p.Name == "Pane" and p.Material == Enum.Material.Glass then
 				p.Material = Enum.Material.SmoothPlastic; p.Reflectance = 0
 			end
-			if p:IsA("MeshPart") and not p.CanCollide and p.CollisionFidelity ~= Enum.CollisionFidelity.Box then
+			-- (not a wreck's meshes: a shell has to meet its real shape, not its box - owner 11 Dec 2026)
+			if p:IsA("MeshPart") and not p.CanCollide and p.CollisionFidelity ~= Enum.CollisionFidelity.Box
+				and not inWreck(p) then
 				pcall(function() p.CollisionFidelity = Enum.CollisionFidelity.Box end)
 			end
 			if (p.Name == "TrackMark" or p.Name == "Scorch" or p.Name == "Debris") then p.CanQuery = false end
@@ -688,7 +816,7 @@ function D.Dress(id)
 	local xb = A:GetAttribute("FieldXN") and (A:GetAttribute("FieldXN") - 4) or 96
 	local zb = A:GetAttribute("FieldZN") and (A:GetAttribute("FieldZN") + 6) or -104
 	local mul = math.clamp((xb * 2 * (100 - zb)) / (192 * 204), 1, 2.4)
-	local c = setmetatable({ A = A, F = F, O = def.Origin, Rp = rp, Op = op, Flags = flags, Used = {}, Rng = Random.new(#id * 1013 + 7), Count = 0, XB = xb, ZB = zb, Mul = mul }, Ctx)
+	local c = setmetatable({ Id = id, A = A, F = F, O = def.Origin, Rp = rp, Op = op, Flags = flags, Used = {}, Rng = Random.new(#id * 1013 + 7), Count = 0, XB = xb, ZB = zb, Mul = mul }, Ctx)
 	-- the map's old box-shaped barricade wrecks: keep their collision, hide the boxes, show a real burnt-out tank instead
 	local swaps = BOX_WRECKS[id] or { "PzIV_Small" }
 	local bar = A:FindFirstChild("Barricades")
@@ -697,7 +825,7 @@ function D.Dress(id)
 		for _, w in bar:GetChildren() do
 			if w:IsA("Model") and w.Name == "Wreck" then
 				k += 1
-				for _, q in w:GetDescendants() do if q:IsA("BasePart") then q.Transparency = 1; q.CastShadow = false end end
+				for _, q in w:GetDescendants() do if q:IsA("BasePart") then q.Transparency = 1; q.CastShadow = false; q:SetAttribute("Collider", true) end end
 				local pv = w:GetPivot()
 				local _, yaw = pv:ToEulerAnglesYXZ()
 				P.Wreck(F, CFrame.new(pv.X, Y0, pv.Z) * CFrame.Angles(0, yaw, 0), c.Rng, swaps[(k - 1) % #swaps + 1], k == 1)
@@ -705,6 +833,8 @@ function D.Dress(id)
 		end
 	end
 	RECIPES[id](c)
+	P.FinishBirches(F)
+	P.FinishTrunks(F)
 	D.Optimize(A)
 	return c.Count
 end

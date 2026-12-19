@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneTigerII — "Through the sight". Normandy, August 1944, at dawn. You are the gunner of a Sherman in a
 	hedgerow gap, eye pressed to the M70 telescope. A King Tiger noses out of a forest track across the field, hull
@@ -265,7 +266,8 @@ return function(S, X)
 		else pos = Vector3.new(0, 0, 4 - (s - L1 - LA)); head = Vector3.new(0, 0, -1) end
 		return CFrame.lookAt(O + pos, O + pos + head)
 	end
-	local ds, dv, braking, driving, tigerGo, bobT = 0, 5, false, true, false, 0
+	-- (starts 9 studs down the lane: a second and a half less of hedge before the turn - the 30 s cap)
+	local ds, dv, braking, driving, tigerGo, bobT = 9, 5, false, true, false, 0
 	local H = hullAt(0)
 	-- the gunner's eye: the sight sits in the turret front, a little right of the gun (turret locked forward)
 	local eye = (H * CFrame.new(0.45, 2.75, 0)).Position
@@ -422,7 +424,7 @@ return function(S, X)
 			t.Parent = S.folder
 			wire(t, hp)
 			tts[key] = t
-			task.spawn(function() pcall(function() t:LoadAsync() end) end)
+			SCN.spawn(function() pcall(function() t:LoadAsync() end) end)
 		end
 	end) end
 	local subGen = 0
@@ -439,13 +441,13 @@ return function(S, X)
 			local g = subGen
 			subtitle.Text = string.format('<font color="#B9A97A">%s:</font>  %s', L[1], L[2])
 			subtitle.TextTransparency = 0
-			task.delay(len + 0.6, function() if subGen == g and subtitle.Parent then subtitle.TextTransparency = 1 end end)
+			SCN.delay(len + 0.6, function() if subGen == g and subtitle.Parent then subtitle.TextTransparency = 1 end end)
 		end
 		return len
 	end
 
 	local function boom75(mp, dir)
-		S.gunBlast(mp, dir, 0.7, { Smoke = 0.18, Dust = Color3.fromRGB(150, 132, 100) })
+		S.gunBlast(mp, dir, 0.7, { Cal = 75, Smoke = 0.18, Dust = Color3.fromRGB(150, 132, 100) })
 		S.sound(SND.G75, eye, 0.9, 0.97 + rng:NextNumber(-0.03, 0.03), false, 80)
 		S.sound(SND.HeavyHit, eye, 0.35, 1.4, false, 60)
 		kickV = 260
@@ -454,7 +456,7 @@ return function(S, X)
 		local tgt = (T.Base * CFrame.new(aimLocal)).Position
 		local dir = (tgt - muzzle).Unit
 		boom75(muzzle, dir)
-		task.spawn(function()
+		SCN.spawn(function()
 			S.wait(0.05)
 			local h = workspace:Raycast(muzzle, dir * 400, hitRP)
 			local hitP = h and h.Position or tgt
@@ -886,7 +888,7 @@ return function(S, X)
 		end)
 		S.sound(SND.Clang, IC * Vector3.new(0, 1.9, 0.4), 0.4, 1.4, false, 20)
 		-- "Loading!"
-		task.delay(0.1, function()
+		SCN.delay(0.1, function()
 			S.sound("rbxassetid://127055524955779", IC * Vector3.new(1.4, 2.6, 0.5), 1.3, 1.0, false, 30)
 			say("loading")
 		end)
@@ -933,7 +935,7 @@ return function(S, X)
 		inside = false
 	end
 	local function breech()
-		task.spawn(interior)
+		SCN.spawn(interior)
 	end
 
 	-- 1. fade up in the sight: rolling along the sunken lane, the hedges sliding past
@@ -941,16 +943,16 @@ return function(S, X)
 	local myEng = S.sound("rbxassetid://87926551813528", eye, 0.5, 1.0, true, 60)
 	local clank = S.sound("rbxassetid://108098948095554", eye, 0.4, 1.0, true, 60)
 	local eng = S.sound(SND.Maybach, O + Vector3.new(-2, 2, tzStart), 0.0, 0.9, true, 700)
-	local whine = S.sound(SND.Gear, eye, 0, 0.7, true, 30)
+	local whine = { Volume = 0 } -- the gunner's handwheel: laid by hand, no motor
 	S.every(function()
 		if myEng.Parent then myEng.PlaybackSpeed = 0.85 + dv * 0.05; myEng.Volume = (0.3 + dv * 0.05) * S.vol end
 		if clank.Parent then clank.Volume = math.min(1, dv / 5) * 0.45 * S.vol; clank.PlaybackSpeed = 0.8 + dv * 0.06 end
 	end)
-	S.wait(0.8)
+	S.wait(0.4)
 	say("turn")
 	-- the Tiger's engine coughs into life in the wood as you reach the turn
 	while ds < L1 - 4 do S.wait(0.05) end
-	task.spawn(function() for k = 1, 40 do if eng.Parent then eng.Volume = (0.05 + k * 0.016) * S.vol end; S.wait(0.08) end end)
+	SCN.spawn(function() for k = 1, 40 do if eng.Parent then eng.Volume = (0.05 + k * 0.016) * S.vol end; S.wait(0.08) end end)
 	-- swinging right through the gap... lined up on the road - and there he is, nosing out of the wood
 	while ds < L1 + LA + 0.5 do S.wait(0.03) end
 	braking = true
@@ -958,37 +960,37 @@ return function(S, X)
 	do -- a short squeal of the brakes, not a long skid: cut it as the hull stops
 		local br = S.sound("rbxassetid://117138491481209", eye, 0.6, 0.8, false, 60)
 		if typeof(br) == "Instance" and br:IsA("Sound") then
-			task.delay(0.55, function() if br.Parent then game:GetService("TweenService"):Create(br, TweenInfo.new(0.35), { Volume = 0 }):Play() end end)
-			task.delay(0.95, function() if br.Parent then br:Stop() end end)
+			SCN.delay(0.55, function() if br.Parent then game:GetService("TweenService"):Create(br, TweenInfo.new(0.35), { Volume = 0 }):Play() end end)
+			SCN.delay(0.95, function() if br.Parent then br:Stop() end end)
 		end
 	end
 	S.sound(SND.Clang, eye, 0.35, 0.7, false, 30)
 	local l = say("stop")
 	while driving do S.wait(0.03) end
-	S.wait(math.max(0.5, l - 0.5))
+	S.wait(math.max(0.4, l - 0.7))
 	-- the traverse wheel spins: the sight comes onto the mouth of the track
 	follow = 1.5
 	whine.Volume = 0.22 * S.vol
 	aimTarget = function() return T.Base.Position + Vector3.new(0, 3.2, 0) end
 	l = say("tank")
-	S.wait(1.2)
+	S.wait(1.0)
 	whine.Volume = 0.08 * S.vol
 	follow = 2.6
 	S.wait(math.max(0.3, l - 1.2 + 0.2))
 	l = say("up1")
-	S.wait(math.max(1.0, l))
+	S.wait(math.max(0.8, l - 0.2))
 	-- 2. laying on: the mark settles on the front plate as it rolls out and halts
 	aimTarget = function() return (T.Base * CFrame.new(0, 2.1, -T.Size.Z * 0.42)).Position end
 	follow = 3.5
 	while moving do S.wait(0.05) end
 	whine.Volume = 0
-	S.wait(0.3)
+	S.wait(0.2)
 	S.wait(say("ident") + 0.15)
 	S.wait(say("fire") + 0.05)
 	S.wait(say("otw") * 0.75)
 	-- FIRE - the shot rings off the glacis and goes skyward
 	shot(Vector3.new(0.3, 1.9, -T.Size.Z * 0.48))
-	S.wait(0.9)
+	S.wait(0.7)
 	-- 3. it has seen you: the long turret starts to come round; the crew shout for the reload
 	breech()
 	tigerAim = eye
@@ -996,7 +998,7 @@ return function(S, X)
 	hb.Volume = 0; hb:Play()
 	local function heart(vol, speed, over)
 		local v0, s0, t = hb.Volume, hb.PlaybackSpeed, 0
-		task.spawn(function()
+		SCN.spawn(function()
 			while t < over and hb.Parent do
 				t += RunService.RenderStepped:Wait()
 				local k = math.min(1, t / over)
@@ -1012,9 +1014,9 @@ return function(S, X)
 	aimTarget = function() return (T.Base * CFrame.new(0, 3.6, -0.6)).Position end
 	follow = 2.2
 	l = say("bounce")
-	S.wait(math.max(1.6, l + 0.05))
+	S.wait(math.max(1.3, l + 0.05))
 	l = say("up2")
-	S.wait(l + 0.1)
+	S.wait(l)
 	heart(1.0, 1.4, 0.8)
 	S.wait(say("turret") + 0.05)
 	S.wait(say("otw2") * 0.75)
@@ -1022,7 +1024,7 @@ return function(S, X)
 	if T.Turret then
 		shot(T.Base:PointToObjectSpace(T.Base.Position + Vector3.new(0, 3.5, 0)) + Vector3.new(0.4, 0, -1.2))
 	end
-	S.wait(0.5)
+	S.wait(0.4)
 	breech()
 	heart(1.0, 1.8, 1.6)
 	l = say("back")
@@ -1042,11 +1044,11 @@ return function(S, X)
 	local stopZoom = S.every(function(dt) zt += dt; S.fov(math.max(5.5, 8 - zt * 1.0)) end)
 	heart(1.0, 2.2, 0.8)
 	say("come")
-	S.wait(1.5)
+	S.wait(0.9)
 	S.wait(say("up3") * 0.6)
 	-- the 88 answers
 	local mp, dir = T.muzzle()
-	S.gunBlast(mp, dir, 1.9, { Smoke = 0.25 })
+	S.gunBlast(mp, dir, 1.9, { Cal = 88, Tank = T, Smoke = 0.25 })
 	S.sound(SND.Tiger88, mp, 1.0, 0.95, false, 700)
 	stopZoom()
 	S.wait(0.07)
@@ -1057,6 +1059,6 @@ return function(S, X)
 	if gui then gui:Destroy() end
 	-- (in the black: only the ringing in your ears, fading)
 	local ring = S.sound("rbxassetid://105803704355846", S.camCF.Position, 0.22, 1.0, false, 50)
-	game:GetService("TweenService"):Create(ring, TweenInfo.new(2.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Volume = 0 }):Play()
-	S.wait(2.4)
+	game:GetService("TweenService"):Create(ring, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Volume = 0 }):Play()
+	S.wait(1.4)
 end

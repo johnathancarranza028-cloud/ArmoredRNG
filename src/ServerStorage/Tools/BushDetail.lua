@@ -29,7 +29,12 @@ PALETTE.JKyushu = { rgb(70, 98, 48), rgb(92, 112, 56), rgb(60, 84, 42), rgb(126,
 PALETTE.JIwoJima = { rgb(84, 86, 58), rgb(98, 96, 66), rgb(70, 74, 50), rgb(110, 104, 74) }
 PALETTE.JLeyte = PALETTE.NewGuinea
 PALETTE.JPeleliu = { rgb(96, 108, 62), rgb(118, 120, 72), rgb(80, 94, 52), rgb(132, 128, 82) }
-local WINTER = { rgb(44, 64, 46), rgb(56, 76, 52), rgb(36, 54, 40), rgb(70, 86, 60) }
+local WINTER = { rgb(44, 64, 46), rgb(56, 76, 52), rgb(36, 54, 40), rgb(70, 86, 60) }   -- (unused since 11 Dec: winter bushes are leafless)
+-- leafless fronts (Historian spec 11 Dec 2026): Moscow Dec 1941, the Ardennes Dec 1944, Lake Velence Mar 1945.
+-- Only spruce and pine are green there; a bush is a tangle of bare stems.
+local LEAFLESS = { Moscow = true, Bastogne = true, Bulge = true, Vienna = true }
+local Bocage = require(game.ReplicatedStorage.Squads.Bocage)
+local SUMMER = { "Shrub7", "Shrub1", "Shrub7", "Plant2" }
 local DEFAULT = { rgb(56, 96, 44), rgb(74, 112, 50), rgb(46, 82, 40), rgb(90, 120, 56) }
 local rng = Random.new(1945)
 
@@ -42,6 +47,22 @@ end
 local function shrub(parent, area, pos, size, pal, snow)
 	local m = Instance.new("Model"); m.Name = "Shrub"; m:SetAttribute("Detailed", true)
 	local gy = groundY(area, pos)
+	-- (11 Dec 2026) real plant models, never balls: a real shrub in summer, bare stems on the leafless fronts.
+	-- The ball-leaf version below is kept only as the fallback if the props library is missing.
+	if game.ReplicatedStorage.Squads:FindFirstChild("CutsceneProps") then
+		local p = Vector3.new(pos.X, gy - 0.1, pos.Z)
+		if LEAFLESS[area.Name] or snow then
+			if rng:NextNumber() < 0.6 then
+				Bocage.Plant(m, "DeadTree", p, size * rng:NextNumber(1.1, 1.6), rng:NextNumber(0, 6.28), 8, rng)
+			else
+				Bocage.Twigs(m, p, size * rng:NextNumber(0.9, 1.3), rng)
+			end
+		else
+			Bocage.Plant(m, SUMMER[rng:NextInteger(1, #SUMMER)], p, size * rng:NextNumber(0.9, 1.3), rng:NextNumber(0, 6.28), 8, rng)
+		end
+		m.Parent = parent
+		return m
+	end
 	local n = rng:NextInteger(4, 6)
 	for k = 1, n do
 		local a = rng:NextNumber(0, 6.28)

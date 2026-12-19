@@ -464,6 +464,7 @@ local function palm(F, x, z, rng, h)
 	local base = at(x, z, rng:NextNumber(0, math.pi * 2), 0.3)
 	local trunk = part(m, "Trunk", Vector3.new(0.9, h, 0.9), base * CFrame.new(0, h / 2, 0), Color3.fromRGB(120, 98, 70), M.Wood, nil, true)
 	trunk.Transparency = 1; trunk.CastShadow = false
+	trunk.CanCollide = false; trunk.CanQuery = true   -- (every map tree's trunk: takes shells and sight lines, never blocks; TreeFell)
 	local src = PALM
 	if src then
 		local t = src:Clone()
@@ -481,6 +482,13 @@ local function shrub(F, x, z, rng, s)
 	s = s or rng:NextNumber(1.2, 2.2)
 	local m = Instance.new("Model"); m.Name = "Shrub"
 	local base = at(x, z, 0, 0.2)
+	-- (11 Dec 2026) a real low desert shrub model (Shrub7), never a cluster of balls
+	do
+		local Bocage = require(game.ReplicatedStorage.Squads.Bocage)
+		Bocage.Plant(m, "Shrub7", (base * CFrame.new(0, -0.2, 0)).Position, s * rng:NextNumber(0.9, 1.3), rng:NextNumber(0, 6.28), 6, rng)
+		m.Parent = F
+		return
+	end
 	local col = Color3.fromRGB(104, 106, 64):Lerp(Color3.fromRGB(136, 128, 80), rng:NextNumber())
 	for k = 1, rng:NextInteger(3, 5) do
 		local q = s * rng:NextNumber(0.55, 0.95)
@@ -492,7 +500,13 @@ local function cactus(F, x, z, rng)
 	local m = Instance.new("Model"); m.Name = "PricklyPear"
 	local base = at(x, z, rng:NextNumber(0, 6), 0.1)
 	local col = Color3.fromRGB(84, 116, 66)
-	local function pad(cf, s) return part(m, "Pad", Vector3.new(0.22, 1.5 * s, 1.15 * s), cf, shade(col, rng:NextNumber(0, 0.18)), M.Grass, Enum.PartType.Ball) end
+	-- (11 Dec 2026) a flat oval pad: a block with a sphere mesh. A Ball part this size drew a 0.22-stud dot. The real
+	-- answer is a Blender prickly-pear mesh (listed as needed).
+	local function pad(cf, s)
+		local p = part(m, "Pad", Vector3.new(0.22, 1.5 * s, 1.15 * s), cf, shade(col, rng:NextNumber(0, 0.18)), M.SmoothPlastic)
+		local sm = Instance.new("SpecialMesh"); sm.MeshType = Enum.MeshType.Sphere; sm.Parent = p
+		return p
+	end
 	for k = 1, rng:NextInteger(3, 5) do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local c = base * CFrame.new(math.cos(a) * 0.5, 0.65, math.sin(a) * 0.5) * CFrame.Angles(0, a, rng:NextNumber(-0.3, 0.3))
@@ -543,7 +557,8 @@ local function clear(A)
 		if f then for k, c in f:GetChildren() do c:Destroy(); if k % 200 == 0 then task.wait() end end end
 	end
 	for _, g in A.Ground:GetChildren() do
-		if g.Name == "Road" or g.Name == "RoadLink" or g.Name == "Patch" or g.Name == "Crater" then g:Destroy()
+		-- (and the RoadLinks folder of road joints, which the old road came with - Fix15, 15 Dec 2026)
+		if g.Name == "Road" or g.Name == "RoadLink" or g.Name == "RoadLinks" or g.Name == "Patch" or g.Name == "Crater" then g:Destroy()
 		elseif g:IsA("BasePart") and g.Name ~= "CampGround" and g.Name ~= "CampRoad" then
 			g.Transparency = 1; g.CastShadow = false; g.CanCollide = false; g.CanQuery = false   -- the terrain is the ground now (wadi and craters dip below the old slab)
 		end

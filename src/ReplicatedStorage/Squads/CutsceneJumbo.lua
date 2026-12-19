@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	M4A3E2 JUMBO - the Bastogne relief, Assenois, 26 December 1944. Snow on a shattered village street. An engine
 	roars behind a brick garden wall... the Jumbo comes through it in a burst of bricks and snow, swings down the
@@ -210,17 +211,17 @@ return function(S, X)
 	S.focus(16, 10)
 	local c0 = CFrame.lookAt(O + Vector3.new(3, 2.4, -17), O + Vector3.new(0, 3.2, 0))
 	S.camCF = c0
-	task.spawn(function() S.camMove(c0, CFrame.lookAt(O + Vector3.new(4, 2.0, -14), O + Vector3.new(0, 3.6, 0)), 4.4, "linear") end)
+	SCN.spawn(function() S.camMove(c0, CFrame.lookAt(O + Vector3.new(4, 2.0, -14), O + Vector3.new(0, 3.6, 0)), 4.4, "linear") end)
 	S.unblack(1.2)
-	K.card({ "ASSENOIS, near BASTOGNE", "26 December 1944" }, 4.5)
+	K.card({ "ASSENOIS, near BASTOGNE", "26 December 1944" }, 3.8)
 	eng.Volume = 0.3 * S.vol
-	S.wait(1.4)
+	S.wait(1.0)
 	local l = say("go")
 	drv.want = 5; drv.acc = 2
-	S.wait(math.max(2.4, l + 0.2))
+	S.wait(math.max(2.0, l + 0.1))
 	-- 2. THROUGH: the bricks burst out toward us
 	while not wallDown do S.wait(0.03) end
-	S.wait(1.6)
+	S.wait(1.0)
 
 	-- 3. down the street, the Jumbo coming on; the Germans open fire
 	S.fov(46)
@@ -256,14 +257,14 @@ return function(S, X)
 	-- an MG42 in an upstairs window rips at the hull: tracer streams, sparks dancing off the plates
 	local mgPos = O + Vector3.new(7.4, 8.2, -70)
 	local mgOn = true
-	task.spawn(function()
+	SCN.spawn(function()
 		while mgOn and S.folder.Parent do
 			S.sound(SND.MG, mgPos, 0.6, 1.25, false, 120)
 			for _ = 1, 10 do
 				if not mgOn then break end
 				local aim = (J.Base * CFrame.new(rng:NextNumber(-1.4, 1.4), rng:NextNumber(1, J.Size.Y * 0.9), -J.Size.Z * rng:NextNumber(0.2, 0.5))).Position
-				task.spawn(S.tracer, mgPos, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
-				task.delay(0.1, function() if S.mgHit then S.mgHit(J.Model, mgPos, aim, SNOW) end end)
+				SCN.spawn(S.tracer, mgPos, aim, Color3.fromRGB(255, 120, 80), 700, 0.12)
+				SCN.delay(0.1, function() if S.mgHit then S.mgHit(J.Model, mgPos, aim, SNOW) end end)
 				S.mgFlash(mgPos, (aim - mgPos).Unit, 0.5)
 				task.wait(0.06)
 			end
@@ -275,7 +276,7 @@ return function(S, X)
 	K.bounce(J, pakMuzzle, Vector3.new(0.6, J.Size.Y * 0.42, -J.Size.Z * 0.5), { Cal = 75, K = 0.7 })
 	S.wait(0.6)
 	say("hit1")
-	S.wait(1.0)
+	S.wait(0.7)
 	K.bounce(J, sgM, Vector3.new(-0.5, J.Size.Y * 0.8, -J.Size.Z * 0.2), { Cal = 75, K = 0.8 })
 	S.wait(0.5)
 	l = say("ok")
@@ -290,15 +291,13 @@ return function(S, X)
 	S.fov(38)
 	S.focus(20, 8)
 	local fstop = S.every(function() S.camCF = CFrame.lookAt(f0.Position, J.Base.Position + Vector3.new(0, 2.4, 0)) end)
-	S.wait(0.4)
+	S.wait(0.3)
 	K.bounce(J, sgM, Vector3.new(0.3, J.Size.Y * 0.62, -J.Size.Z * 0.45), { Cal = 75, K = 0.8 })
-	S.wait(0.5)
-	K.bounce(J, pakMuzzle, Vector3.new(-1.0, J.Size.Y * 0.4, -J.Size.Z * 0.5), { Cal = 75, K = 0.7 })
-	S.wait(0.4)
+	S.wait(0.3)
 	say("another")
-	S.wait(1.2)
+	S.wait(0.8)
 	K.bounce(J, sgM, Vector3.new(0.9, J.Size.Y * 0.85, -J.Size.Z * 0.1), { Cal = 75, K = 0.8 })
-	S.wait(1.0)
+	S.wait(0.7)
 	fstop()
 
 	mgOn = false
@@ -313,18 +312,18 @@ return function(S, X)
 	local laid = K.traverse(J, sgM, 0.6)
 	S.wait(math.max(1.2, l - 0.4))
 	say("otw")
-	S.wait(0.5)
+	S.wait(0.4)
 	K.fire(J, 76, { K = 1.2 })
 	S.wait(0.12)
 	if SG then K.kill(SG) end
-	S.wait(2.0)
+	S.wait(1.4)
 	l = say("he")
 	K.traverse(J, pakMuzzle, 0.6)
 	S.wait(math.max(1.4, l))
 	K.fire(J, 76, { K = 1.2 })
 	S.wait(0.12)
 	K.shot(pakMuzzle, pakMuzzle, { Hit = "he", K = 1.2, Dirt = Color3.fromRGB(150, 140, 130) })
-	S.wait(1.8)
+	S.wait(1.4)
 	bstop()
 
 	-- 5. on again: it rolls past the camera, snow and smoke, toward Bastogne
@@ -333,11 +332,11 @@ return function(S, X)
 	S.camCF = e0
 	S.fov(42)
 	local estop = S.every(function() S.camCF = CFrame.lookAt(e0.Position, J.Base.Position + Vector3.new(0, 2.4, 0)) end)
-	S.wait(0.8)
+	S.wait(0.6)
 	l = say("bast")
-	S.wait(math.max(3.4, l + 0.8))
+	S.wait(math.max(2.3, l + 0.4))
 	S.black(1.0)
 	estop()
 	K.silence()
-	S.wait(0.4)
+	S.wait(0.3)
 end

@@ -1038,6 +1038,15 @@ function F.Count(side)
 	for pl in live do if pl.Side == side and not pl.Dead and os.clock() < pl.Until then n += 1 end end
 	return n
 end
+-- (weather, owner 10 Dec 2026: the weather is closing in - this side's fighters break off and fly out the way they
+--  leave at the end of a patrol)
+function F.BreakOff(side)
+	local now, n = os.clock(), 0
+	for pl in live do
+		if pl.Side == side and not pl.Dead and pl.Until > now then pl.Until = now; n += 1 end
+	end
+	return n
+end
 function F.Clear()
 	for pl in live do pl.Dead = true; Battle.Fx("SupportPlane", "FighterGone", pl.Id) end
 	table.clear(live)

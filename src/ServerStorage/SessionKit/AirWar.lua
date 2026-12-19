@@ -10,6 +10,7 @@
 ]]
 local Kit = require(script.Parent.Kit)
 local Battle = require(script.Parent.Battle)
+local S = require(game.ReplicatedStorage.Squads.Support)   -- (S.Defence: each type's gunners' stations)
 local Feed = game.ReplicatedStorage.Squads:WaitForChild("SupplyFeed")
 local A = {}
 local list = {}
@@ -22,7 +23,8 @@ A.Names = { Ju87 = "Ju 87 Stuka", IL2 = "Il-2", P47 = "P-47", Ju88 = "Ju 88", He
 	La5 = "La-5FN", Yak3 = "Yak-3", Fw190D = "Fw 190 D-9", D520 = "Dewoitine D.520",
 	SpitfireVb = "Spitfire Mk Vb", Typhoon = "Typhoon Mk Ib", TempestV = "Tempest Mk V", Lancaster = "Lancaster B.I",
 	HurricaneII = "Hurricane Mk IIB/Trop", Meteor = "Meteor F.3", Mosquito = "Mosquito FB.VI", Me163 = "Me 163 Komet",
-	Bf110 = "Bf 110 G-2", Me410 = "Me 410 Hornisse", Ki45 = "Ki-45 Toryu", Ki102 = "Ki-102 Otsu" }
+	Bf110 = "Bf 110 G-2", Me410 = "Me 410 Hornisse", Ki45 = "Ki-45 Toryu", Ki102 = "Ki-102 Otsu",
+	MiG3 = "MiG-3", Pe3 = "Pe-3", Beaufighter = "Beaufighter Mk IC", Potez63 = "Potez 631", Ki44 = "Ki-44 Shoki" }
 function A.NewId()
 	n += 1
 	return tostring(math.random(100, 999) * 1000 + n)
@@ -36,15 +38,57 @@ end
 --   LWing / RWing: shredded, then the spar goes and the wing folds off: the plane snap-rolls in
 --   Tail:   the controls go, then the whole tail section breaks away: it tumbles in nose-first
 --   Pilot:  he's hit; killed, the plane just flies on, slowly rolls over and dives in
-local COMP = { Engine = 0.42, Fuel = 0.4, LWing = 0.5, RWing = 0.5, Tail = 0.38, Pilot = 0.3 }
+--   Radiator (liquid-cooled engines only - a radial has none): the coolant streams out as white vapour; the
+--           engine overheats, loses power, and seizes a quarter of a minute or so later
+--   Controls: the cables and rods to the ailerons and elevator: cut, the aircraft turns sluggishly (a fighter
+--           can't stay in a dogfight); shot away entirely, it can't be held and spins in
+--   Gunners: a bomber's or two-seater's gunners (Squads.Support S.Defence stations): each one hit leaves
+--           his gun silent
+local COMP = { Engine = 0.42, Fuel = 0.4, LWing = 0.5, RWing = 0.5, Tail = 0.38, Pilot = 0.3, Radiator = 0.22, Controls = 0.3, Gunners = 0.3 }
 local ASPECT = {
 	-- where the rounds go from dead astern / from the side / head-on
-	Tail  = { Tail = 0.3, Pilot = 0.12, Fuel = 0.16, Engine = 0.1, LWing = 0.16, RWing = 0.16 },
-	Side  = { Tail = 0.12, Pilot = 0.1, Fuel = 0.18, Engine = 0.16, LWing = 0.22, RWing = 0.22 },
-	Front = { Tail = 0.04, Pilot = 0.14, Fuel = 0.16, Engine = 0.34, LWing = 0.16, RWing = 0.16 },
+	Tail  = { Tail = 0.3, Pilot = 0.12, Fuel = 0.16, Engine = 0.1, LWing = 0.16, RWing = 0.16, Radiator = 0.04, Controls = 0.1, Gunners = 0.1 },
+	Side  = { Tail = 0.12, Pilot = 0.1, Fuel = 0.18, Engine = 0.16, LWing = 0.22, RWing = 0.22, Radiator = 0.06, Controls = 0.05, Gunners = 0.08 },
+	Front = { Tail = 0.04, Pilot = 0.14, Fuel = 0.16, Engine = 0.34, LWing = 0.16, RWing = 0.16, Radiator = 0.08, Controls = 0.02, Gunners = 0.03 },
 }
+-- liquid-cooled engines (Merlin, DB 601/603/605, Jumo 211/213, Allison, Klimov, AM-35/38, Ha-40): the rest
+-- are air-cooled radials, the jets and the rocket fighter - none of them has a radiator to hole
+local LIQUID = { Bf109 = true, P51 = true, P40 = true, P38 = true, Yak3 = true, Yak9 = true, SpitfireVb = true, Typhoon = true,
+	TempestV = true, HurricaneII = true, Mosquito = true, Fw190D = true, Ki61 = true, D520 = true, Bf110 = true, Me410 = true,
+	Ju87 = true, IL2 = true, Ju88 = true, He111 = true, Pe2 = true, Pe8 = true, Lancaster = true, MiG3 = true, Pe3 = true }
 -- how likely a hit in the tanks is to start a fire, by what hit it (incendiary .50s, HE cannon shells)
 local FIRE = { mg = 0.05, hmg = 0.14, cannon = 0.32, heavy = 0.55, flak = 0.25 }
+-- what the airframe is built of (everything not listed is stressed duralumin skin):
+--   fabric: doped linen over a frame - an HE shell's fuze often doesn't trigger on it, the round goes straight
+--           through and leaves a hole (Hurricane rear fuselage, Storch, I-16 wing covering, Yak rear fuselage)
+--   wood:   plywood / delta-wood laminate (Mosquito, La-5, the Yaks' wings, I-16 fuselage, Komet wing, IL-2 rear
+--           fuselage): rifle-calibre rounds punch neat holes in the thick skin, HE splinters it, and it burns
+--   steel:  the IL-2's armoured box round the engine, cockpit, tanks and radiator (4-12 mm): rifle-calibre and
+--           .50 rounds mostly bounce, cannon shells still get through
+-- (Wing = LWing/RWing, Fuse = Tail/Controls, Core = Engine/Pilot/Fuel/Radiator)
+local SKIN = {
+	HurricaneII = { Fuse = "fabric" }, Fi156 = { Wing = "fabric", Fuse = "fabric" }, I16 = { Wing = "fabric", Fuse = "wood" },
+	Mosquito = { Wing = "wood", Fuse = "wood" }, La5 = { Wing = "wood", Fuse = "wood" }, Yak9 = { Wing = "wood", Fuse = "fabric" },
+	Yak3 = { Wing = "wood", Fuse = "fabric" }, Me163 = { Wing = "wood" }, R10 = { Fuse = "wood" },
+	IL2 = { Core = "steel", Fuse = "wood" },
+	-- (the MiG-3: a steel-tube front fuselage, a plywood monocoque behind the cockpit and wooden outer wings)
+	MiG3 = { Wing = "wood", Fuse = "wood" },
+}
+local MAT = {
+	fabric = { mg = 1, hmg = 1, cannon = 0.7, heavy = 0.75, flak = 0.8 },
+	wood   = { mg = 0.85, hmg = 0.9, cannon = 1.1, heavy = 1.1, flak = 1 },
+	steel  = { mg = 0.2, hmg = 0.45, cannon = 0.8, heavy = 1, flak = 0.55 },
+}
+local GROUP = { LWing = "Wing", RWing = "Wing", Tail = "Fuse", Controls = "Fuse", Engine = "Core", Pilot = "Core", Fuel = "Core", Radiator = "Core" }
+local function skinOf(kind, c) local s = SKIN[kind or ""]; return s and s[GROUP[c] or ""] end
+-- control surfaces jammed or shot away: the aileron (a wing hit), the elevator or the rudder (the tail or the
+-- control runs). A fighter with one gone can't fly the way it did (Fighters reads pl.Jam)
+local function jam(pl, surface)
+	pl.Jam = pl.Jam or {}
+	if pl.Jam[surface] then return end
+	pl.Jam[surface] = true
+	Battle.Fx("SupportPlane", "PlaneDamage", pl.Id, "Tail", "Damaged")
+end
 local function pick(t)
 	local tot = 0
 	for _, w in t do tot += w end
@@ -123,7 +167,23 @@ function A.Hit(pl, dmg, how, opts)
 		local cls = opts.Class or "flak"
 		-- the rounds land on one component (most of the burst) and a little everywhere else
 		local c = pick(ASPECT[opts.Aspect or "Side"])
+		-- (an air-cooled radial has no radiator: those rounds go into the engine; a single-seater has no gunner:
+		-- those go into the fuselage)
+		if c == "Radiator" and not LIQUID[pl.Kind or ""] then c = "Engine" end
+		local def = pl.Kind and S and S.Defence and S.Defence[pl.Kind]
+		if c == "Gunners" and not def then c = "Tail" end
+		if c == "Gunners" then
+			-- a gunner's station: the man at it is hit (the heavier the rounds, the likelier he's killed)
+			if math.random() < ((cls == "mg" and 0.3) or (cls == "hmg" and 0.45) or 0.6) then
+				pl.GunnerDown = pl.GunnerDown or {}
+				local open = {}
+				for si in def do if not pl.GunnerDown[si] then table.insert(open, si) end end
+				if #open > 0 then pl.GunnerDown[open[math.random(#open)]] = true; tell(pl, "Gunners", "Dead") end
+			end
+		end
 		local armour = (c == "Pilot" and pl.Protected and (cls == "mg" or cls == "hmg")) and 0.35 or 1
+		local skin = skinOf(pl.Kind, c)
+		if skin then armour *= (MAT[skin][cls] or 1) end
 		local before = stateOf(pl, c)
 		pl.Comp[c] -= dmg * 0.8 * armour
 		local after = stateOf(pl, c)
@@ -141,14 +201,40 @@ function A.Hit(pl, dmg, how, opts)
 				if after == 1 then tell(pl, c, "Damaged") end
 			elseif c == "Pilot" and after == 1 then
 				tell(pl, c, "Wounded")
+			elseif c == "Radiator" and after >= 1 and not pl.Coolant then
+				-- holed: glycol vapour streams back; the engine runs hot, loses power, then seizes
+				pl.Coolant = true
+				tell(pl, "Engine", "Coolant")
+				task.delay(8 + math.random() * 8, function()
+					if pl.Dead then return end
+					pl.EngineHurt = true; tell(pl, "Engine", "Damaged")
+					task.delay(8 + math.random() * 10, function()
+						if pl.Dead then return end
+						pl.EngineDead = true; tell(pl, "Engine", "Dead")
+						down(pl, "Engine")
+					end)
+				end)
+			elseif c == "Controls" and after == 1 then
+				-- cables cut: it answers the stick sluggishly (Fighters: a third of its turn gone), and one surface's run
+				-- is gone with them
+				pl.ControlsHurt = true
+				tell(pl, "Tail", "Damaged")
+				local r = math.random()
+				jam(pl, r < 0.4 and "Elevator" or (r < 0.75 and "Aileron" or "Rudder"))
 			end
 		end
+		-- (any burst into a wing can jam its aileron, into the tail the elevator or rudder: hinges, horns, push-rods)
+		if (c == "LWing" or c == "RWing") and math.random() < (cls == "mg" and 0.04 or 0.1) then jam(pl, "Aileron")
+		elseif c == "Tail" and math.random() < (cls == "mg" and 0.06 or 0.14) then jam(pl, math.random() < 0.55 and "Elevator" or "Rudder") end
 		-- any hit in the tanks can start a fire, whether or not they were already leaking
-		if c == "Fuel" and math.random() < (FIRE[cls] or 0.15) * (pl.Protected and 0.5 or 1.3) then startFire(pl) end
+		-- (wooden wings hold their tanks in a box that burns once it's going)
+		local wingWood = skinOf(pl.Kind, "LWing") == "wood" and 1.15 or 1
+		if c == "Fuel" and math.random() < (FIRE[cls] or 0.15) * (pl.Protected and 0.5 or 1.3) * wingWood * armour then startFire(pl) end
 		pl.HP -= dmg
 		-- a component shot away brings it down now, the way it would
 		if after == 2 then
 			if c == "LWing" or c == "RWing" or c == "Tail" then down(pl, c) return true
+			elseif c == "Controls" then down(pl, "Tail") return true
 			elseif c == "Pilot" then down(pl, "Pilot") return true
 			elseif c == "Fuel" then startFire(pl) end
 		end
@@ -190,7 +276,10 @@ down = function(pl, how)
 	end
 end
 function A.Clear()
-	for pl in list do pl.Dead = true end
+	-- (a move to another front ends every flight as "down before it let anything go": DeadT = -huge, so every attack
+	--  loop's shot-down check - `DeadT - t0 < Release`, `DeadT < now - ROCKET_T` - skips the rest of its bombs and
+	--  rockets. Dead without a DeadT threw in the carpet loop: Tester v2520, a teleport during a carpet raid)
+	for pl in list do pl.Dead = true; pl.DeadT = -math.huge; pl.Cleared = true end
 	table.clear(list)
 end
 

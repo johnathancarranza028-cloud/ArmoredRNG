@@ -146,7 +146,8 @@ function GD.Shrubs(id, opts)
 		if f then
 			for _, d in f:GetDescendants() do
 				if d:IsA("Model") and (d.Name == "Shrub" or d.Name == "Bush") and isBallBush(d) then table.insert(list, d)
-				elseif d:IsA("Part") and d.Name == "Bush" and d.Shape == Enum.PartType.Ball and not d:FindFirstAncestor("Hedgerow") then table.insert(list, d) end
+				-- (11 Dec 2026: hedgerow ball bushes are converted too; B.Hedge now builds real bocage, no balls)
+				elseif d:IsA("Part") and d.Name == "Bush" and d.Shape == Enum.PartType.Ball then table.insert(list, d) end
 			end
 		end
 	end

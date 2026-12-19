@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	BLACK PRINCE - "A week too late". Vauxhall Motors, Luton, May 1945. The 'Super Churchill': the Churchill's
 	armour, wider, with the 17-pounder at last. Six prototypes, delivered as the war in Europe ran out.
@@ -103,32 +104,32 @@ return function(S, X)
 	S.focus(60, 80)
 	local c0, c1 = at(-26, 5, -20), at(-20, 4, -14)
 	S.camCF = CFrame.lookAt(c0, T.Base.Position + Vector3.new(0, 2, 0))
-	E.cranef({ c0, c1 }, { T.Base.Position + Vector3.new(0, 2, 0), T.Base.Position + Vector3.new(0, 2.4, -6) }, 4.2, nil)
+	E.cranef({ c0, c1 }, { T.Base.Position + Vector3.new(0, 2, 0), T.Base.Position + Vector3.new(0, 2.4, -6) }, 3.4, nil)
 	S.unblack(0.8)
-	K.card({ "ARMOUR PROOF TRIAL - BLACK PRINCE", "England, May 1945" }, 3.6)
-	S.wait(4.2)
+	K.card({ "ARMOUR PROOF TRIAL - BLACK PRINCE", "England, May 1945" }, 3.0)
+	S.wait(3.4)
 
 	-- 2. (4-11) the proof gun fires on it - twice. Low, close on the front plate.
 	local fp = (T.Base * CFrame.new(-3.2, 1.6, -7.5)).Position
 	S.fov(40)
 	S.focus(7, 5)
 	S.camCF = CFrame.lookAt(fp, (T.Base * CFrame.new(0, 2.2, -2)).Position)
-	S.wait(1.2)
+	S.wait(0.8)
 	E.gunFlash(gunM, (at(0, 2, 2) - gunM).Unit, 1)
 	S.wait(0.18)
 	K.bounce(T, gunM, Vector3.new(0.6, T.Size.Y * 0.34, -T.Size.Z * 0.48), { Cal = 76, K = 0, Blast = false, Dent = true, Rock = 0.7 })
-	S.wait(2.2)
+	S.wait(1.5)
 	-- (from behind the gun shield of the proof gun: it fires again, at the turret)
 	local gb = GP + (GP - at(0, 0, 2)).Unit * 10 + Vector3.new(4.5, 3.4, 0)
 	S.fov(15)
 	S.focus(110, 80)
 	S.camCF = CFrame.lookAt(gb, T.Base.Position + Vector3.new(0, 3, 0))
-	S.wait(0.9)
+	S.wait(0.7)
 	E.gunFlash(gunM, (at(0, 2, 2) - gunM).Unit, 1.2)
 	S.sound(SND.G75L, gunM, 1, 0.9, false, 200)
 	S.wait(0.2)
 	K.bounce(T, gunM, Vector3.new(-0.3, T.Size.Y * 0.8, -T.Size.Z * 0.15), { Cal = 76, K = 0, Blast = false, Dent = true, Rock = 0.6 })
-	S.wait(2.2)
+	S.wait(1.6)
 
 	-- 3. (11-14) it shrugs it off: the engine starts, the turret swings onto the Panther hulk
 	S.fov(46)
@@ -141,7 +142,7 @@ return function(S, X)
 	E.exhaust(T, Vector3.new(1.8, 2.0, 5), 1.2)
 	local aim = P and (P.Base * CFrame.new(0, 1.8, 0)).Position or PZ + Vector3.new(0, 2, 0)
 	if T.Turret then K.traverse(T, aim, 0.55) end
-	S.wait(3.2)
+	S.wait(2.6)
 	stopT()
 
 	-- 4. (14-21) the 17-pounder fires: down the range, the round goes in, the Panther brews up
@@ -149,11 +150,11 @@ return function(S, X)
 	S.fov(30)
 	S.focus(200, 200)
 	S.camCF = CFrame.lookAt(bp, aim)
-	S.wait(0.6)
+	S.wait(0.4)
 	K.fire(T, 76, { K = 1.4, Boom = true })
 	local mp = T.muzzle(T.Turret)
 	S.fov(8, 0.7)
-	task.spawn(function()
+	SCN.spawn(function()
 		S.tracer(mp, aim, Color3.fromRGB(255, 170, 100), 700, 0.35)
 		if P then
 			pcall(K.penetrate, P, mp)
@@ -163,17 +164,17 @@ return function(S, X)
 			S.bigBlast(aim, 1, Color3.fromRGB(120, 110, 90))
 		end
 	end)
-	S.wait(3.4)
+	S.wait(2.6)
 	S.fov(30, 0.6)
-	S.wait(1.4)
+	S.wait(1.0)
 	-- (the hulk burning, from the range side)
 	if P then
 		local hp = (P.Base * CFrame.new(-14, 2, -10)).Position
 		S.fov(44)
 		S.focus(16, 14)
 		S.camCF = CFrame.lookAt(hp, P.Base.Position + Vector3.new(0, 2, 0))
-		task.spawn(function() S.camMove(S.camCF, CFrame.lookAt(hp + Vector3.new(1.5, 0.5, 2), P.Base.Position + Vector3.new(0, 3, 0)), 2.6, "linear") end)
-		S.wait(2.6)
+		SCN.spawn(function() S.camMove(S.camCF, CFrame.lookAt(hp + Vector3.new(1.5, 0.5, 2), P.Base.Position + Vector3.new(0, 3, 0)), 2.0, "linear") end)
+		S.wait(2.0)
 	end
 
 	-- 5. (21-27) it drives out down the range past the camera, through the smoke
@@ -186,23 +187,23 @@ return function(S, X)
 	S.smoke(at(3, 1, -30), 30, 4, Color3.fromRGB(120, 116, 108), 2, 6, Vector3.yAxis, 120)
 	local stopL = E.watch(lp, T, Vector3.new(0, 1.8, 0))
 	local tw = 0
-	while tw < 5.5 do S.focus(math.max(4, (T.Base.Position - lp).Magnitude), 6); S.wait(0.05); tw += 0.05 end
+	while tw < 5.2 do S.focus(math.max(4, (T.Base.Position - lp).Magnitude), 6); S.wait(0.05); tw += 0.05 end
 	stopL()
 
 	-- 6. (27-32) the bells: the war in Europe is over
 	drv.want = 0
 	local bells = S.sound(BELLS, at(-120, 30, 160), 0.1, 1, true, 600)
-	task.spawn(function() for k = 1, 30 do bells.Volume = math.min(1, k / 30) * S.vol; S.wait(0.06) end end)
-	if T.__eng then local e = T.__eng; task.spawn(function() S.wait(1.2); for k = 1, 20 do if e.Parent then e.Volume *= 0.85; e.PlaybackSpeed *= 0.97 end; S.wait(0.06) end; e:Stop() end) end
+	SCN.spawn(function() for k = 1, 30 do bells.Volume = math.min(1, k / 30) * S.vol; S.wait(0.06) end end)
+	if T.__eng then local e = T.__eng; SCN.spawn(function() S.wait(1.2); for k = 1, 20 do if e.Parent then e.Volume *= 0.85; e.PlaybackSpeed *= 0.97 end; S.wait(0.06) end; e:Stop() end) end
 	S.fov(46)
 	S.focus(40, 60)
 	local e0, e1 = at(-18, 4, -64), at(-26, 11, -80)
 	S.camCF = CFrame.lookAt(e0, T.Base.Position + Vector3.new(0, 2, 0))
 	E.cranef({ e0, e1 }, { T.Base.Position + Vector3.new(0, 2, 0), T.Base.Position + Vector3.new(0, 3, -6) }, 6, "linear")
-	S.wait(0.8)
-	K.card({ "8 May 1945. Victory in Europe.", "Six Black Princes were built. None went to war." }, 4.2)
-	S.wait(4.6)
-	S.black(1.0)
+	S.wait(0.6)
+	K.card({ "8 May 1945. Victory in Europe.", "Six Black Princes were built. None went to war." }, 3.3)
+	S.wait(3.5)
+	S.black(0.8)
 	K.silence()
-	S.wait(0.3)
+	S.wait(0.2)
 end

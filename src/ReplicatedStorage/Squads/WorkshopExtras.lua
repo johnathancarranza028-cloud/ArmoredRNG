@@ -779,17 +779,46 @@ function X.Build(f, at, life, kit)
 			for k = 0, 1 do P("MarkerBand", Vector3.new(0.34, 0.6, 0.34), at(c[1], GRASS + 1.2 + k * 1.4, c[2]), Color3.fromRGB(190, 40, 34), M.Wood) end
 			P("MarkerFlag", Vector3.new(0.05, 0.8, 1.2), at(c[1], GRASS + 3.5, c[2] + 0.65), Color3.fromRGB(200, 50, 40), M.Fabric)
 		end
-		-- a belt of trees beyond the track, a post-and-rail fence along the near side
+		-- a belt of trees beyond the track, a post-and-rail fence along the near side.
+		-- The trees are real birches and oaks (Squads.CutsceneProps), never ball-topped ones (house rule; 11 Dec 2026,
+		-- replacing 16 cylinder trunks with 48 Ball crowns): the same two stands and 12-18 stud heights as before,
+		-- each crown kept clear of the others so nothing overlaps; no collision, like the old ones.
 		local trng = Random.new(31)
+		local CPt = SQ:FindFirstChild("CutsceneProps")
+		local belt = {}
+		local function clearOf(x, z, r)
+			for _, q in belt do if (q.X - x) ^ 2 + (q.Y - z) ^ 2 < (r + q.Z) ^ 2 then return false end end
+			return true
+		end
 		for k = 1, 16 do
-			local tx = trng:NextNumber(-130, 90)
-			local tz = trng:NextNumber(-232, -206)
-			if k > 11 then tx = trng:NextNumber(-134, -110); tz = trng:NextNumber(-200, -150) end
 			local hgt = trng:NextNumber(12, 18)
-			P("TrackTree", Vector3.new(1.2, hgt, 1.2), at(tx, GRASS + hgt / 2, tz), Color3.fromRGB(86, 66, 46), M.Wood)
-			for c = 0, 2 do
-				local cs = trng:NextNumber(6, 9)
-				P("TrackCrown", Vector3.new(cs, cs * 0.85, cs), at(tx + trng:NextNumber(-1.5, 1.5), GRASS + hgt - 1 + c * 2.2, tz + trng:NextNumber(-1.5, 1.5)), Color3.fromRGB(58 + trng:NextInteger(0, 26), 84 + trng:NextInteger(0, 26), 42), M.Grass, BALL)
+			local src = CPt and CPt:FindFirstChild(trng:NextNumber() < 0.65 and ("Birch" .. trng:NextInteger(1, 6)) or ("Oak" .. trng:NextInteger(1, 3)))
+			if src then
+				local _, s0 = src:GetBoundingBox()
+				local sc = hgt / s0.Y
+				local r = math.max(s0.X, s0.Z) * sc / 2
+				local tx, tz
+				for _ = 1, 14 do
+					local cx, cz = trng:NextNumber(-130, 90), trng:NextNumber(-232, -206)
+					if k > 11 then cx, cz = trng:NextNumber(-134, -110), trng:NextNumber(-200, -150) end
+					if clearOf(cx, cz, r) then tx, tz = cx, cz; break end
+				end
+				if tx then
+					table.insert(belt, Vector3.new(tx, tz, r))
+					local m = src:Clone(); m.Name = "TrackTree"
+					m:ScaleTo(m:GetScale() * sc)
+					for _, d in m:GetDescendants() do
+						if d:IsA("JointInstance") or d:IsA("WeldConstraint") then d:Destroy()
+						elseif d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false; d.CanQuery = false; d.CanTouch = false end
+					end
+					-- upright, turned at random, its foot just into the grass on the spot
+					local pv = m:GetPivot()
+					m:PivotTo(CFrame.new(pv.Position) * CFrame.Angles(0, trng:NextNumber(0, math.pi * 2), 0) * pv.Rotation)
+					local bcf, bs = m:GetBoundingBox()
+					local foot = at(tx, GRASS - 0.15, tz).Position
+					m:PivotTo(m:GetPivot() + (foot - Vector3.new(bcf.X, bcf.Y - bs.Y / 2, bcf.Z)))
+					m.Parent = ex
+				end
 			end
 		end
 		for fx = -96, 56, 8 do
@@ -1364,14 +1393,9 @@ function X.Build(f, at, life, kit)
 			elseif r < 0.9 then plant("Plant" .. rng:NextInteger(1, 2), x, z, rng:NextNumber(0.4, 0.6), y)
 			else plant("Shrub" .. rng:NextInteger(1, 7), x, z, rng:NextNumber(0.4, 0.65), y) end
 		end
-		-- the assault-gun range: real trees in place of the old ball-topped ones down in the valley
+		-- the assault-gun range's valley floor (its trees are FactoryClient's RangeTrees, real meshes since batch 7;
+		-- the old swap loop for ball-topped "Tree" / "Crown" parts had nothing left to swap and was removed 11 Dec 2026)
 		local VALLEY = -1.44
-		for _, c in f:GetChildren() do
-			if c:IsA("BasePart") and (c.Name == "Tree" or c.Name == "Crown") and (c.Position.X - O.X) > 200 then
-				if c.Name == "Tree" then tree(c.Position.X - O.X, c.Position.Z - O.Z, VALLEY) end
-				c:Destroy()
-			end
-		end
 		-- copses along the valley's sides and at its far end, scrub round the targets, grass everywhere
 		for _, g in { { 250, -130, 26, 8 }, { 560, -160, 28, 9 }, { 300, -380, 30, 10 }, { 520, -400, 30, 9 }, { 420, -440, 36, 12 } } do
 			for _ = 1, g[4] do

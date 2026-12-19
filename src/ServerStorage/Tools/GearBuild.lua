@@ -7,15 +7,16 @@
 local B = {}
 local G = require(script.Parent.GearScan)
 local C = require(game.ReplicatedStorage.Squads.TankCatalog)
-local REAR_DRIVE = { FT17_Small = true, MatildaII_Small = true, Valentine_Small = true, CharB1_Small = true, CharB1b_Small = true }
+local REAR_DRIVE = { FT17_Small = true, MatildaII_Small = true, Valentine_Small = true, CharB1_Small = true, CharB1b_Small = true,
+	Cromwell_Small = true, BT5_Small = true, BT7_Small = true, M26_Small = true, T26E4_Small = true }
 -- what each one really ran on, per side: road wheels, return rollers; Pairs = in two-wheel bogies (the
 -- spacing inside a pair is tighter than between pairs); Interleaved = overlapping wheels (Schachtellaufwerk)
 local EXP = {
 	BT5_Small = { 4, 0 }, BT7_Small = { 4, 0 }, Ferdinand_Small = { 6, 0, Pairs = true }, H39_Small = { 6, 2, Pairs = true },
-	HoNi_Small = { 6, 3, Pairs = true }, ISU152_Small = { 6, 3 }, KV1L11_Small = { 6, 3 }, KV2_Small = { 6, 3 }, KV85_Small = { 6, 3 },
+	HoNi_Small = { 6, 3, Pairs = true }, ISU152_Small = { 6, 3 }, KV1L11_Small = { 6, 3 }, KV2_Small = { 6, 3 }, KV85_Small = { 6, 3, Set = "KV" },
 	JgPzIV_Small = { 8, 4, Pairs = true }, PzIV_Small = { 8, 4, Pairs = true }, PzIVF2_Small = { 8, 4, Pairs = true }, PzIVG_Small = { 8, 4, Pairs = true },
 	PzIVH_Small = { 8, 4, Pairs = true }, PzIV70_Small = { 8, 4, Pairs = true },
-	Jumbo_Small = { 6, 3, Pairs = true }, Jumbo75_Small = { 6, 3, Pairs = true }, M10_Small = { 6, 3, Pairs = true }, M36_Small = { 6, 3, Pairs = true },
+	Jumbo_Small = { 6, 3, Pairs = true, Set = "Sherman" }, Jumbo75_Small = { 6, 3, Pairs = true, Set = "Sherman" }, M10_Small = { 6, 3, Pairs = true }, M36_Small = { 6, 3, Pairs = true },
 	M4A1_76W_Small = { 6, 3, Pairs = true }, M7_Small = { 6, 3, Pairs = true },
 	M18_Small = { 5, 4 }, M24_Small = { 5, 4 }, M26_Small = { 6, 5 }, T26E4_Small = { 6, 5 }, M3Stuart_Small = { 4, 3, Pairs = true },
 	Marder3H_Small = { 4, 1 }, PzIIIJ1_Small = { 6, 3 }, PzIIIL_Small = { 6, 3 }, PzIIIM_Small = { 6, 3 }, StuG_Small = { 6, 3 },
@@ -23,7 +24,15 @@ local EXP = {
 	PantherA_Small = { 8, 0, Interleaved = true }, PantherG_Small = { 8, 0, Interleaved = true }, PantherSperber_Small = { 8, 0, Interleaved = true },
 	Sturmtiger_Small = { 8, 0, Interleaved = true }, MatildaII_Small = { 10, 5, Pairs = true }, CharB1b_Small = { 12, 5, Pairs = true },
 	SU100Y_Small = { 8, 4, Pairs = true }, KeNi_Small = { 4, 2, Pairs = true }, PW42_Small = { 4, 0 },
+	-- (Bug Audit A1, Dec 2026: the VVSS Shermans whose wheels are one both-sides mesh)
+	M4A1_Small = { 6, 3, Pairs = true, Set = "Sherman" }, M4A1DD_Small = { 6, 3, Pairs = true, Set = "Sherman" }, ShermanUK_Small = { 6, 3, Pairs = true, Set = "Sherman" },
+	Firefly_Small = { 6, 0, Pairs = true, Set = "Sherman" }, StuGG_Small = { 6, 3, Set = "PzIII" }, StuH42_Small = { 6, 3, Set = "PzIII" },
+	Nashorn_Small = { 8, 4, Pairs = true, Set = "PzIV", Bogie = "Leaf" }, PzJgI_Small = { 5, 4 }, Cromwell_Small = { 5, 0 },
 }
+-- (the suspension to build over a side whose baked suspension went with the hidden side piece)
+for _, n in { "StuGG_Small", "StuH42_Small" } do EXP[n].Bogie = "Torsion" end
+-- (a model painted against its catalog year: the StuH 42 model is in panzer grey)
+EXP.StuH42_Small.Paint = Color3.fromRGB(80, 86, 88)
 B.EXP = EXP
 -- the layout from what's known when the scan can't be trusted: n wheels along the flat of the bottom run
 local function layout(a, pr, e, mirrorFrom)
@@ -151,6 +160,13 @@ function B.One(template, opts)
 				local pr = G.Profile(t)
 				if e.Interleaved or #road ~= e[1] then
 					road, rolls = layout(use, pr, e); how = "layout"
+				elseif #rolls > e[2] and e[2] > 0 then
+					-- (more than it ran on: the biggest are the rollers, the rest are bits of bracket)
+					local r2 = table.clone(rolls)
+					table.sort(r2, function(p, q) return p.R > q.R end)
+					for i = #r2, e[2] + 1, -1 do table.remove(r2, i) end
+					table.sort(r2, function(p, q) return p.Z < q.Z end)
+					rolls = r2; how = "scan, rollers trimmed"
 				elseif #rolls ~= e[2] then
 					local _, r2 = layout(use, pr, e); rolls = r2; how = "scan+rollers"
 				end
@@ -165,15 +181,23 @@ function B.One(template, opts)
 			if not opts.DryRun then
 				t:SetAttribute("Gear", spec)
 				t:SetAttribute("GearX", t:GetAttribute("ProfX"))
-				t:SetAttribute("GearPaint", paintOf(template.Name))
+				t:SetAttribute("GearPaint", (e and e.Paint) or paintOf(template.Name))
 				t:SetAttribute("GearDrive", driveOf(template.Name))
+				if e and e.Bogie then t:SetAttribute("GearBogie", e.Bogie) end
 				-- the baked side pieces this side's gear replaces (measured on this side; mirrored: that side's own)
 				local r = sides[sx]
-				if r and r.How == "side" then
+				if r and (r.How == "side" or r.How == "both") then
 					for _, p in r.Hide do local orig = byGid[p:GetAttribute("_gid")]; if orig then orig:SetAttribute("GearMesh", sx) end end
 				end
 			end
 		end
+	end
+	local e = EXP[template.Name]
+	if not opts.DryRun and e and e.Set and not template:GetAttribute("WheelSet") then
+		-- (the family's modelled wheels, in the paint the M4S and M4A3 76W use)
+		template:SetAttribute("WheelSet", e.Set)
+		if e.Set == "Sherman" and not template:GetAttribute("WheelPaint") then template:SetAttribute("WheelPaint", Color3.fromRGB(80, 75, 54)) end
+		table.insert(lines, "WheelSet " .. e.Set)
 	end
 	if not opts.DryRun and template:GetAttribute("KeepTrack") then
 		template:SetAttribute("KeepTrack", nil); template:SetAttribute("KeepTrackWas", true)

@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	CutsceneDuel — the "one shot" film shared by the IS-2 and Tiger legendary scenes (a documentary-style duel):
 	 1. An enemy gun in the treeline fires first: the camera skims low through the grass beside it, then rides the
@@ -165,7 +166,7 @@ return function(S, X, cfg)
 	patch((HP + GP) / 2, 66, 140, 170, 1.6, 2.8, nil)
 
 	-- (only things near the action cast shadows: far trees, houses and the horizon do without)
-	task.defer(function()
+	SCN.defer(function()
 		for _, d in S.folder:GetDescendants() do
 			if d:IsA("BasePart") and d.CastShadow then
 				local p = d.Position
@@ -260,7 +261,7 @@ return function(S, X, cfg)
 			b.TextColor3 = Color3.fromRGB(255, 255, 255); b.TextTransparency = 1; b.TextStrokeTransparency = 1; b.Parent = fr
 			table.insert(labels, a); table.insert(labels, b)
 		end
-		task.spawn(function()
+		SCN.spawn(function()
 			TS:Create(title, TweenInfo.new(0.35), { TextTransparency = 0, TextStrokeTransparency = 0.6 }):Play()
 			for i = 2, #labels, 2 do
 				task.wait(0.12)
@@ -291,7 +292,7 @@ return function(S, X, cfg)
 		S.camCF = CFrame.lookAt(p, fc + fwd * (2.5 + 3 * k))
 	end)
 	S.unblack(0.5)
-	S.wait(1.35)
+	S.wait(1.2)
 	-- (the muzzle: the front end of the longest part of the gun - some casemate models fool T.muzzle)
 	local fmp, fdir = F.muzzle(F.Turret)
 	do
@@ -307,7 +308,7 @@ return function(S, X, cfg)
 		end
 		if best then fmp, fdir = best[1], best[2] end
 	end
-	S.gunBlast(fmp, fdir, math.clamp(cfg.FoeCal / 90, 0.5, 2.2), { Smoke = 0.3, Dust = Color3.fromRGB(150, 136, 110) })
+	S.gunBlast(fmp, fdir, math.clamp(cfg.FoeCal / 90, 0.5, 2.2), { Cal = cfg.FoeCal, Tank = F, Smoke = 0.3, Dust = Color3.fromRGB(150, 136, 110) })
 	do local g = K.GUN[cfg.FoeCal] or K.GUN[75]; S.sound(g[1], fmp, 1, g[2], false, 300) end
 	F.Shake = math.max(F.Shake or 0, 0.6)
 	-- (cut away on the flash, before the camera is swallowed by the gun's smoke)
@@ -351,13 +352,13 @@ return function(S, X, cfg)
 	-- the turret starts round toward the enemy
 	local isDone, stopTrav = K.traverse(I, hitPt, 0.22)
 	local whine = S.sound(SND.Gear or SND.Wind, ring0, 0.25, 0.8, true, 30)
-	S.wait(1.8)
+	S.wait(1.4)
 	stop2()
 	-- side-on, the camera sliding along the hull through the grass
 	S.focus(12, 7)
 	local t3 = 0
-	local stop3 = S.every(function(dt) t3 += dt; local p = b0:Lerp(b1, math.min(1, t3 / 2.8)); S.camCF = CFrame.lookAt(p, ic + Vector3.new((p.X - HP.X) * 0.3, 0.4, 0)) end)
-	S.wait(2.8)
+	local stop3 = S.every(function(dt) t3 += dt; local p = b0:Lerp(b1, math.min(1, t3 / 2.3)); S.camCF = CFrame.lookAt(p, ic + Vector3.new((p.X - HP.X) * 0.3, 0.4, 0)) end)
+	S.wait(2.2)
 	stop3()
 	-- on the line of fire: the barrel swings round until it stares down the lens
 	S.fov(36)
@@ -367,7 +368,7 @@ return function(S, X, cfg)
 	S.camCF = CFrame.lookAt(camP, ringNow)
 	local w0 = os.clock()
 	while not isDone() and os.clock() - w0 < 6 do S.wait(0.05) end
-	S.wait(0.7)
+	S.wait(0.5)
 	stopTrav()
 	if whine and whine.Parent then whine:Stop() end
 
@@ -383,7 +384,7 @@ return function(S, X, cfg)
 	S.fov(34)
 	S.focus((camM - mp).Magnitude, 3)
 	S.camCF = CFrame.lookAt(camM, mp + dir * 1.2)
-	S.wait(1.1)
+	S.wait(0.9)
 
 	-- ===================================== 4. the shot, in slow motion =====================================
 	local D = boreD * 0.96
@@ -395,13 +396,9 @@ return function(S, X, cfg)
 		S.sound(g[1], mp, 1, g[2], false, 300)
 		S.sound(SND.Boom, mp, 0.6, 0.8, false, 400)
 		I.Shake = math.max(I.Shake or 0, 1.1)
-		local fb = S.fire(mp + dir * 0.6, 46, 1.5, 7, 1.4, dir, 55)
-		S.fire(mp + dir * 0.3, 20, 0.9, 4, 1.0, dir, 90)
-		S.smoke(mp + dir * 0.8, 26, 1.4, Color3.fromRGB(206, 200, 190), 4, 4, dir, 60)
-		S.smoke(mp, 14, 1.0, Color3.fromRGB(190, 186, 178), 3, 4, dir, 100)
-		local lp = S.P("BlastLight", Vector3.one * 0.1, CFrame.new(mp + dir * 1.2)); lp.Transparency = 1
-		local bl = Instance.new("PointLight"); bl.Color = Color3.fromRGB(255, 170, 90); bl.Range = 10; bl.Brightness = 1.5; bl.Parent = lp
-		S.shockwave(Vector3.new(mp.X, O.Y, mp.Z) + dir * 2, 12, Color3.fromRGB(170, 160, 130), 1.6)
+		-- (the battlefield's muzzle blast, as every film gun now fires - the D-25T's brake throws it out sideways;
+		--  the camera is in its path, so S.gunBlast thins the smoke and leaves out the hanging cloud)
+		S.gunBlast(mp, dir, 1.4, { Cal = cfg.HeroCal, Tank = I, Shake = false, Dust = Color3.fromRGB(170, 160, 130) })
 	end
 	S.slow(0.05)
 	S.shake = 0
@@ -415,7 +412,7 @@ return function(S, X, cfg)
 		sPos += dir * vScene * dt
 		shell.set(CFrame.lookAt(sPos, sPos + dir))
 	end)
-	W(1.5)
+	W(1.2)
 	-- then the camera picks it up and travels with it
 	S.fov(30)
 	S.focus(2.4, 1.2)
@@ -423,8 +420,8 @@ return function(S, X, cfg)
 		local c = sPos + dir * (shell.Len * 0.5)
 		S.camCF = CFrame.lookAt(c + dir * (D * 15) + side * (D * 3.6) + Vector3.new(0, D * 1.3, 0), c - side * (D * 2.6))
 	end)
-	statCard(4.3)
-	W(1.9)
+	statCard(3.8)
+	W(1.6)
 	stopCam()
 	-- side-on: the round hanging in the air, the meadow streaming past
 	S.fov(32)
@@ -433,7 +430,7 @@ return function(S, X, cfg)
 		local c = sPos + dir * (shell.Len * 0.5)
 		S.camCF = CFrame.lookAt(c + side * (D * 9) + dir * (D * 1.5) + Vector3.new(0, D * 0.8, 0), c)
 	end)
-	W(2.4)
+	W(1.8)
 	stopCam()
 
 	-- ===================================== 5. past the tree =====================================
@@ -441,7 +438,7 @@ return function(S, X, cfg)
 	dir = dirS
 	sPos = hitPt - dirS * 24
 	vScene = 38
-	S.slow(0.13)
+	S.slow(0.16)
 	-- a locked-off camera low beside the tree, looking back up the line: the round comes at us out of the
 	-- meadow and streaks past the trunk (the trunk big in the foreground, the round just clearing it)
 	local tLine = (treeAt - hitPt):Dot(dirS)                  -- (where the tree stands along the line; < 0)
@@ -462,7 +459,7 @@ return function(S, X, cfg)
 	local hp = strikeH and strikeH.Position or hitPt
 	local hn = strikeH and strikeH.Normal or -dirS
 	sPos = hp - dirS * 14
-	S.slow(0.08)
+	S.slow(0.11)
 	local camI = hp + hn * 2.5 + perpS * 5.5 + Vector3.new(0, 0.9, 0)
 	S.fov(40)
 	S.focus((camI - hp).Magnitude, 3)
@@ -506,7 +503,7 @@ return function(S, X, cfg)
 	S.debris(GP + Vector3.new(0, 3, 0), 10, Color3.fromRGB(70, 66, 60), Enum.Material.Metal, 30, 1.2, 0.8)
 	S.shake = 1.2
 	-- the hull burns black: paint gone, matte soot-black steel (the kit's char goes coppery-red in sunlight)
-	task.delay(0.6, function()
+	SCN.delay(0.6, function()
 		if not F.Model.Parent then return end
 		local TS = game:GetService("TweenService")
 		for _, d in F.Model:GetDescendants() do
@@ -531,14 +528,14 @@ return function(S, X, cfg)
 	S.every(function() if fl.Parent then fl.Brightness = 1.1 + math.noise(os.clock() * 6, 3) * 0.6 end end)
 	local t6 = 0
 	local stop6 = S.every(function(dt) t6 += dt; S.camCF = CFrame.lookAt(topP + Vector3.new(0, t6 * 1.2, 0), GP, fwd) * CFrame.Angles(0, 0, t6 * 0.05) end)
-	S.wait(1.4)
+	S.wait(1.2)
 	-- dark smoke starts rising, thin enough to see the burning tank through it
 	local bl = S.smoke(hatch + Vector3.new(0, 1, 0), 0, 2.4, Color3.fromRGB(26, 24, 22), 7, 5, Y, 14)
 	bl.Transparency = S.NS(0, 0.35, 0.6, 0.6, 1, 1); bl.Drag = 0.8; bl.Acceleration = Vector3.new(0.6, 0.6, 0)
 	bl.Rate = 6; bl.Enabled = true
 	local smokeKeep = bl.Parent:Clone(); bl.Parent:Destroy(); smokeKeep.Parent = S.folder
 	smokeKeep:FindFirstChildOfClass("ParticleEmitter").Enabled = true
-	S.wait(1.7)
+	S.wait(1.4)
 	stop6()
 
 	-- ===================================== 7. the wreck burning =====================================
@@ -547,8 +544,8 @@ return function(S, X, cfg)
 	local t7 = 0
 	S.handheld = 0.8
 	local stop7 = S.every(function(dt) t7 += dt; S.camCF = CFrame.lookAt(e0:Lerp(e1, math.min(1, t7 / 4.5)), GP + Vector3.new(0, 2.6, 0)) end)
-	S.wait(3.6)
-	S.black(1.2)
+	S.wait(2.6)
+	S.black(1.0)
 	stop7()
 	K.silence()
 	S.wait(0.3)

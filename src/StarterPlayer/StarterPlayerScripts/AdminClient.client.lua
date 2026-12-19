@@ -414,9 +414,25 @@ for k, c in { { "DAWN", 6.2 }, { "NOON", 12 }, { "DUSK", 17.6 }, { "NIGHT", 23 }
   b.Activated:Connect(function() call("Clock", c[2]) end)
   clockBtns[k] = { B = b, H = c[2] }
 end
+-- weather (owner, 10 Dec 2026): pins one weather class on every front (workspace WeatherOverride); AUTO = each
+-- front's own. WITH WARNING: it arrives in under 2 minutes with the card and countdown, like a real change.
+section(E, "WEATHER (whole server)", 333)
+local wg = grid(E, 357, 65, 58, 30)
+local wxBtns, wxWarn = {}, false
+local wxWarnB = btn(E, "ARRIVES: AT ONCE", UDim2.fromOffset(180, 26), UDim2.fromOffset(0, 395), COL.Panel2); wxWarnB.TextSize = 11
+wxWarnB.Activated:Connect(function()
+  wxWarn = not wxWarn
+  wxWarnB.Text = wxWarn and "ARRIVES: WITH WARNING" or "ARRIVES: AT ONCE"
+  wxWarnB.BackgroundColor3 = wxWarn and COL.Accent or COL.Panel2
+end)
+for k, c in { { "FOG", "FOG" }, { "SAND", "SANDSTORM" }, { "STORM", "STORM" }, { "SNOW", "SNOWSTORM" }, { "RAIN", "RAIN" }, { "CLEAR", "CLEAR" }, { "AUTO", nil } } do
+  local b = btn(wg, c[1], UDim2.new(), nil, COL.Panel2); b.LayoutOrder = k; b.TextSize = 11
+  b.Activated:Connect(function() call("Weather", c[2], wxWarn) end)
+  wxBtns[k] = { B = b, C = c[2] }
+end
 -- pushing an update: publish first, then move everyone onto the new version (each asks for a second click)
-section(E, "PUSH AN UPDATE (publish first, then press one)", 333)
-local ug = grid(E, 357, 2 * 35, 212, 30)
+section(E, "PUSH AN UPDATE (publish first, then press one)", 433)
+local ug = grid(E, 457, 2 * 35, 212, 30)
 for k, u in {
   { "REJOIN ALL SERVERS", "Rejoin", "All", COL.GreenB }, { "REJOIN THIS SERVER", "Rejoin", "This", COL.BlueB },
   { "SHUT DOWN ALL SERVERS", "Shutdown", "All", COL.RedB }, { "SHUT DOWN THIS SERVER", "Shutdown", "This", COL.RedB },
@@ -425,7 +441,7 @@ for k, u in {
   b.LayoutOrder = k; b.TextSize = 11
 end
 local un = lbl(E, "Rejoin: players are saved, shown a 10 s countdown, then moved into a fresh server on the new version. Shut down: saved and kicked.",
-  UDim2.new(1, -6, 0, 30), UDim2.fromOffset(0, 432), 10, COL.Dim, Enum.Font.Gotham)
+  UDim2.new(1, -6, 0, 30), UDim2.fromOffset(0, 532), 10, COL.Dim, Enum.Font.Gotham)
 un.TextWrapped = true; un.TextTruncate = Enum.TextTruncate.None
 
 -- ================= DEBUG =================
@@ -552,7 +568,10 @@ do
     hideConn:Disconnect()
     for _, d in hiddenChar do if d.Parent then d.LocalTransparencyModifier = 0 end end
     cam.CameraType = oldType; cam.CFrame = oldCF
-    if hum and oldWalk then hum.WalkSpeed = oldWalk end
+    -- (a reset during the film: the camera and walk speed go to the body the player has now, not the dead one)
+    local nowHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if nowHum then cam.CameraSubject = nowHum end
+    if hum and oldWalk and hum:IsDescendantOf(workspace) then hum.WalkSpeed = oldWalk end
     for _, g in hidden do if g.Parent then g.Enabled = true end end
     game:GetService("TweenService"):Create(fade, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
     task.delay(0.55, function() sgui:Destroy() end)
@@ -592,6 +611,10 @@ function refreshInfo()
   for _, c in clockBtns do
     local on = (c.H == nil and d.Clock == nil) or (c.H ~= nil and d.Clock ~= nil and math.abs(d.Clock - c.H) < 0.01)
     c.B.BackgroundColor3 = on and COL.Accent or COL.Panel2
+  end
+  for _, w in wxBtns do
+    local cur = typeof(d.Weather) == "string" and (d.Weather:match("^([%w_]+)") or d.Weather) or nil
+    w.B.BackgroundColor3 = (w.C == cur) and COL.Accent or COL.Panel2
   end
   evNow.Text = d.Event and ("Running: " .. d.Event) or "No event running."
   evNow.TextColor3 = d.Event and COL.Gold or COL.Dim

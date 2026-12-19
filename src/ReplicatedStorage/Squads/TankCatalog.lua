@@ -253,8 +253,9 @@ C.Armour = {
 	         { Front = { 50, 10 }, Mantlet = { 50, 0 }, Side = { 30, 0 }, Rear = { 30, 0 }, Roof = 10 }),
 	-- Tiger I: the driver's visor is a 100 mm block - no weaker than the plate. The Soviet 1943 manual's weak
 	-- spots: the sides and rear (76/57/45 mm AP), the 60 mm lower side behind the interleaved wheels, the
-	-- turret (at 500 m or closer) and the vision ports (to blind it, not to pierce it)
-	Tiger = A({ Front = { 100, 10 }, Glacis = { 60, 80 }, Driver = { 100, 10 }, Visor = { 100, 0 }, Lower = { 100, 24 }, Side = { 80, 0 }, SideLow = { 68, 0, Weak = true }, Rear = { 80, 8 }, Top = 25, DriverSide = -1 },
+	-- turret (at 500 m or closer) and the vision ports (to blind it, not to pierce it). SideLow is the bare
+	-- plate (60): Armor adds no +8 wheel allowance when a tank lists SideLow (it was 68 = 60 + 8 by mistake)
+	Tiger = A({ Front = { 100, 10 }, Glacis = { 60, 80 }, Driver = { 100, 10 }, Visor = { 100, 0 }, Lower = { 100, 24 }, Side = { 80, 0 }, SideLow = { 60, 0, Weak = true }, Rear = { 80, 8 }, Top = 25, DriverSide = -1 },
 	         { Front = { 100, 8 }, Mantlet = { 120, 0 }, Side = { 80, 0 }, Rear = { 80, 0 }, Roof = 25 }),
 	-- 1942-43 German armour (Stalingrad crate)
 	PzIIIJ1 = A({ Front = { 50, 9 }, Glacis = { 25, 52 }, Driver = { 50, 9 }, Lower = { 50, 21 }, Side = { 30, 0 }, Rear = { 50, 10 }, Top = 16, DriverSide = -1 },
@@ -281,7 +282,9 @@ C.Armour = {
 	         { Front = { 80, 9 }, Mantlet = { 80, 0 }, Side = { 30, 0 }, Rear = { 30, 0 }, Roof = 10 }),
 	StuGF = A({ Front = { 80, 10 }, Glacis = { 50, 75 }, Driver = { 80, 10 }, Visor = { 50, 0, Weak = true }, Lower = { 80, 21 }, Side = { 30, 0 }, Rear = { 30, 10 }, Top = 10, DriverSide = -1 },
 	         { Front = { 80, 10 }, Mantlet = { 50, 0 }, Side = { 30, 0 }, Rear = { 30, 0 }, Roof = 10 }),
-	StuGG = A({ Front = { 80, 10 }, Glacis = { 50, 75 }, Driver = { 80, 10 }, Visor = { 50, 0, Weak = true }, Lower = { 80, 21 }, Side = { 30, 11 }, Rear = { 30, 10 }, Top = 10, DriverSide = -1 },
+	-- (17 Dec 2026, Tank Expert's StuG G dossier: hull rear 50 (the casemate rear is 30), roof 16 (casemate 10-16,
+	--  hull 15-16); the StuH 42 shares this hull)
+	StuGG = A({ Front = { 80, 10 }, Glacis = { 50, 75 }, Driver = { 80, 10 }, Visor = { 50, 0, Weak = true }, Lower = { 80, 21 }, Side = { 30, 11 }, Rear = { 50, 10 }, Top = 16, DriverSide = -1 },
 	         { Front = { 80, 10 }, Mantlet = { 60, 0 }, Side = { 30, 11 }, Rear = { 30, 0 }, Roof = 10 }),
 	HaGo = A({ Front = { 12, 20 }, Driver = { 12, 0, Weak = true }, Lower = { 12, 20 }, Side = { 12, 0 }, Rear = { 10, 0 }, Top = 9, DriverSide = 1 },
 	         { Front = { 12, 0 }, Mantlet = { 12, 0 }, Side = { 12, 0 }, Rear = { 12, 0 }, Roof = 9 }),
@@ -379,15 +382,15 @@ C.Armour = {
 	-- M4A1 (76)W: the large-hatch cast hull (no driver's hoods) under the T23 turret
 	M4A1_76 = A({ Front = { 64, 47 }, Driver = { 64, 47 }, Lower = { 60, 25 }, Side = { 38, 0 }, Rear = { 38, 10 }, Top = 19, DriverSide = -1 },
 	         { Front = { 64, 30 }, Mantlet = { 89, 0 }, Side = { 64, 13 }, Rear = { 64, 0 }, Roof = 25 }),
-	TigerII = A({ Front = { 150, 50 }, Driver = { 150, 50 }, Lower = { 100, 50 }, Side = { 80, 25 }, Rear = { 80, 30 }, Top = 40, DriverSide = -1 },
+	TigerII = A({ Front = { 150, 50 }, Driver = { 150, 50 }, Lower = { 100, 50 }, Side = { 80, 25 }, SideLow = { 80, 0 }, Rear = { 80, 30 }, Top = 40, DriverSide = -1 },
 	         { Front = { 180, 9 }, Mantlet = { 180, 0 }, Side = { 80, 21 }, Rear = { 80, 20 }, Roof = 40 }),
 	Jagdpanther = A({ Front = { 80, 55 }, Driver = { 80, 55 }, Lower = { 60, 55 }, Side = { 50, 30 }, SideLow = { 40, 0, Weak = true }, Rear = { 40, 35 }, Top = 25, DriverSide = -1 },
 	         { Front = { 80, 55 }, Mantlet = { 100, 0 }, Side = { 50, 30 }, Rear = { 40, 35 }, Roof = 25 }),
-	Ferdinand = A({ Front = { 200, 10 }, Driver = { 200, 10 }, Lower = { 100, 35 }, Side = { 80, 0 }, Rear = { 80, 0 }, Top = 30, DriverSide = -1 },
+	Ferdinand = A({ Front = { 200, 10 }, Driver = { 200, 10 }, Lower = { 100, 35 }, Side = { 80, 0 }, SideLow = { 60, 0, Weak = true }, Rear = { 80, 0 }, Top = 30, DriverSide = -1 },
 	         { Front = { 200, 25 }, Mantlet = { 125, 0 }, Side = { 80, 30 }, Rear = { 80, 0 }, Roof = 30 }),
-	Jagdtiger = A({ Front = { 150, 50 }, Driver = { 150, 50 }, Lower = { 100, 50 }, Side = { 80, 25 }, Rear = { 80, 30 }, Top = 40, DriverSide = -1 },
+	Jagdtiger = A({ Front = { 150, 50 }, Driver = { 150, 50 }, Lower = { 100, 50 }, Side = { 80, 25 }, SideLow = { 80, 0 }, Rear = { 80, 30 }, Top = 40, DriverSide = -1 },
 	         { Front = { 250, 15 }, Mantlet = { 250, 0 }, Side = { 80, 25 }, Rear = { 80, 5 }, Roof = 40 }),
-	Sturmtiger = A({ Front = { 100, 10 }, Driver = { 150, 45 }, Lower = { 100, 24 }, Side = { 80, 0 }, SideLow = { 68, 0, Weak = true }, Rear = { 80, 8 }, Top = 25, DriverSide = -1 },
+	Sturmtiger = A({ Front = { 100, 10 }, Driver = { 150, 45 }, Lower = { 100, 24 }, Side = { 80, 0 }, SideLow = { 60, 0, Weak = true }, Rear = { 80, 8 }, Top = 25, DriverSide = -1 },
 	         { Front = { 150, 45 }, Mantlet = { 150, 0 }, Side = { 80, 20 }, Rear = { 80, 10 }, Roof = 40 }),
 	M18 = A({ Front = { 13, 38 }, Driver = { 13, 38 }, Lower = { 13, 55 }, Side = { 13, 23 }, Rear = { 13, 13 }, Top = 8, DriverSide = -1 },
 	         { Front = { 25, 23 }, Mantlet = { 19, 0 }, Side = { 13, 20 }, Rear = { 13, 20 }, Roof = 0 }),
@@ -474,7 +477,7 @@ C.Tanks = {
 		-- the main gun can't depress over the sub-turrets: { from, to bearing (deg, + = left), lowest pitch }
 		PitchFloor = { { -48, 18, 0 }, { 102, 208, 0 }, { -95, -65, -3 }, { 55, 85, -4 } },
 		Blurb = "Five turrets, eleven crew and 50 tonnes: a short 76 mm main gun, two 45 mm turrets and two MG turrets all fighting at once. Thin armour, painfully slow — the last of them were lost around Moscow in 1941." },
-	KV1  = { Name = "KV-1 (L-11)", Short = "KV-1", Faction = "USSR", Type = "Heavy", Template = "KV1L11_Small", Rarity = "Epic",
+	KV1  = { Name = "KV-1 (L-11)", Short = "KV-1", Faction = "USSR", Type = "Heavy", Template = "KV1L11_Small", Rarity = "Rare",
 		Health = 160, Speed = 9.5, Traverse = 20, Gun = "L11", Armour = "KV1", Year = 1940,
 		Blurb = "The first production KV-1 with the short 76 mm L-11. 75 mm of armour all round — 1941 German guns bounce off it. Slow." },
 	KV1Z = { Name = "KV-1 (ZiS-5)", Short = "KV-1 ZiS-5", Faction = "USSR", Type = "Heavy", Template = "KV1_Small", Rarity = "Legendary",
@@ -526,16 +529,16 @@ C.Tanks = {
 	M4A1DD = { Name = "M4A1 Sherman DD", Short = "Sherman DD", Faction = "US", Type = "Medium", Template = "M4A1DD_Small", Rarity = "Epic",
 		Health = 118, Speed = 12, Traverse = 30, Gun = "M3_75", Armour = "M4A1", Year = 1944,
 		Blurb = "A Sherman that swims: a folding canvas screen and two propellers made it a boat for the run in to the beach. Off Omaha most were launched too far out and sank in the swell - the few that got ashore were the only armour the first wave had." },
-	M4A2 = { Name = "M4A2 Sherman", Short = "M4A2", Faction = "US", Type = "Medium", Template = "M4A2_Small", Rarity = "Rare",
+	M4A2 = { Name = "M4A2 Sherman", Short = "M4A2", Faction = "US", Type = "Medium", Template = "M4A2_Small", Rarity = "Uncommon",
 		Health = 128, Speed = 13, Traverse = 30, Gun = "M3_75", Armour = "M4", Year = 1942,
 		Blurb = "Twin diesel Sherman: welded 51 mm glacis, more torque, harder to set alight." },
-	M10  = { Name = "M10 Wolverine", Short = "M10", Faction = "US", Type = "TD", Template = "M10_Small", Rarity = "Epic",
+	M10  = { Name = "M10 Wolverine", Short = "M10", Faction = "US", Type = "TD", Template = "M10_Small", Rarity = "Uncommon",
 		Health = 105, Speed = 13, Traverse = 9, Gun = "M7_76", Armour = "M10", Year = 1942, OpenTop = true,
 		Blurb = "A 3-inch gun on a Sherman chassis in an open turret: punches through a Panzer IV front at range, slow to traverse." },
-	M7   = { Name = "M7 Priest", Short = "Priest", Faction = "US", Type = "Artillery", Template = "M7_Small", Rarity = "Legendary",
+	M7   = { Name = "M7 Priest", Short = "Priest", Faction = "US", Type = "Artillery", Template = "M7_Small", Rarity = "Rare",
 		Health = 95, Speed = 12, Traverse = 14, Gun = "M2A1_105", Armour = "M7", Year = 1942, Casemate = 22, OpenTop = true,
 		Blurb = "Self-propelled artillery: a 105 mm howitzer that drops shells on anything your platoon spots, up to 250 studs away. Stays back from the line." },
-	M3GMC = { Name = "M3 GMC", Short = "M3 GMC", Faction = "US", Type = "TD", Template = "M3GMC_Small", Rarity = "Epic",
+	M3GMC = { Name = "M3 GMC", Short = "M3 GMC", Faction = "US", Type = "TD", Template = "M3GMC_Small", Rarity = "Rare",
 		Health = 80, Speed = 15, Traverse = 18, Gun = "M1897", Armour = "M3GMC", Year = 1941, Casemate = 19, OpenTop = true,
 		Secondary = { { Kind = "Crew", Static = true, Pos = Vector3.new(-0.42, 0.4, 0.55), Arc = { 0, 0 } }, { Kind = "Crew", Static = true, Pos = Vector3.new(0.42, 0.4, 0.72), Arc = { 0, 0 } } },
 		Blurb = "A 75 mm field gun on a half-track: kills anything it sees, but open-topped and paper-thin." },
@@ -573,9 +576,11 @@ C.Tanks = {
 	Type1AT = { Name = "Type 1 47 mm AT gun", Short = "Type 1", Faction = "Japan", Type = "AT", Template = "Type1AT_Small", Rarity = "Enemy",
 		Health = 30, Speed = 0, Traverse = 22, Gun = "Type1_47", Armour = "ATGun", Year = 1942, Casemate = 30, Static = true,
 		Blurb = "Japan's best anti-tank gun of the war, dug into jungle cover.", Secondary = { { Kind = "Crew", Static = true, Pos = Vector3.new(-0.55, 0.05, 0.25), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(128, 116, 72), Legs = Color3.fromRGB(120, 108, 70), Helmet = Color3.fromRGB(104, 98, 64) } }, { Kind = "Crew", Static = true, Pos = Vector3.new(0.5, 0.05, 0.45), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(128, 116, 72), Legs = Color3.fromRGB(120, 108, 70), Helmet = Color3.fromRGB(104, 98, 64) } } } },
+	-- (its two crew stand between the trail legs, gunner left of the breech, loader behind on the right: both stood
+	--  across a trail leg until 16 Dec 2026 - measured in Play, 0.2-stud legs at knee height)
 	ZiS3 = { Name = "76 mm ZiS-3", Short = "ZiS-3", Faction = "USSR", Type = "AT", Template = "ZiS3_Small", Rarity = "Enemy",
 		Health = 40, Speed = 0, Traverse = 20, Gun = "ZiS3_76", Armour = "ATGun", Year = 1942, Casemate = 30, Static = true,
-		Blurb = "Soviet divisional gun used as an anti-tank gun: a tough, simple 76 mm.", Secondary = { { Kind = "Crew", Static = true, Pos = Vector3.new(-0.55, 0.05, 0.25), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(120, 112, 76), Legs = Color3.fromRGB(96, 92, 66), Helmet = Color3.fromRGB(70, 86, 56) } }, { Kind = "Crew", Static = true, Pos = Vector3.new(0.5, 0.05, 0.45), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(120, 112, 76), Legs = Color3.fromRGB(96, 92, 66), Helmet = Color3.fromRGB(70, 86, 56) } } } },
+		Blurb = "Soviet divisional gun used as an anti-tank gun: a tough, simple 76 mm.", Secondary = { { Kind = "Crew", Static = true, Pos = Vector3.new(-0.02, 0.05, 0.4), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(120, 112, 76), Legs = Color3.fromRGB(96, 92, 66), Helmet = Color3.fromRGB(70, 86, 56) } }, { Kind = "Crew", Static = true, Pos = Vector3.new(0.04, 0.05, 0.62), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(120, 112, 76), Legs = Color3.fromRGB(96, 92, 66), Helmet = Color3.fromRGB(70, 86, 56) } } } },
 	M1AT57 = { Name = "57 mm Gun M1", Short = "57mm M1", Faction = "US", Type = "AT", Template = "M1AT57_Small", Rarity = "Enemy",
 		Health = 38, Speed = 0, Traverse = 20, Gun = "M1_57", Armour = "ATGun", Year = 1943, Casemate = 30, Static = true,
 		Blurb = "The US copy of the British 6-pounder: a light, hard-hitting 57 mm anti-tank gun.", Secondary = { { Kind = "Crew", Static = true, Pos = Vector3.new(-0.55, 0.05, 0.25), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(104, 100, 72), Legs = Color3.fromRGB(110, 98, 74), Helmet = Color3.fromRGB(84, 92, 62) } }, { Kind = "Crew", Static = true, Pos = Vector3.new(0.5, 0.05, 0.45), Arc = { 0, 0 }, Tint = { Coat = Color3.fromRGB(104, 100, 72), Legs = Color3.fromRGB(110, 98, 74), Helmet = Color3.fromRGB(84, 92, 62) } } } },
@@ -604,16 +609,16 @@ C.Tanks = {
 	PzIIIJ1 = { Name = "Panzer III J1", Short = "Pz.III J1", Faction = "Germany", Type = "Medium", Template = "PzIIIJ1_Small", Rarity = "Common",
 		Health = 105, Speed = 13, Traverse = 28, Gun = "KwK39_50", Armour = "PzIIIJ1", Year = 1942,
 		Blurb = "The long 50 mm L/60 in the old Pz.III turret: quick, handy, and finally able to hurt a T-34 from the side." },
-	PzIIIM = { Name = "Panzer III M", Short = "Pz.III M", Faction = "Germany", Type = "Medium", Template = "PzIIIM_Small", Rarity = "Uncommon",
+	PzIIIM = { Name = "Panzer III M", Short = "Pz.III M", Faction = "Germany", Type = "Medium", Template = "PzIIIM_Small", Rarity = "Rare",
 		Health = 112, Speed = 12.5, Traverse = 28, Gun = "KwK39_50", Armour = "PzIIIM", Year = 1942,
 		Blurb = "Spaced plate up front and skirts down the sides: the toughest of the 50 mm Pz.IIIs." },
 	PzIIIN = { Name = "Panzer III N", Short = "Pz.III N", Faction = "Germany", Type = "Medium", Template = "PzIIIN_Small", Rarity = "Uncommon",
 		Health = 115, Speed = 12.5, Traverse = 28, Gun = "KwK37_75N", Armour = "PzIIIM", Year = 1942,
 		Blurb = "Close-support Pz.III with the short 75: devastating HE on infantry, and hollow-charge rounds that punch the same at any range." },
-	PzIVF2 = { Name = "Panzer IV F2", Short = "Pz.IV F2", Faction = "Germany", Type = "Medium", Template = "PzIVF2_Small", Rarity = "Rare",
+	PzIVF2 = { Name = "Panzer IV F2", Short = "Pz.IV F2", Faction = "Germany", Type = "Medium", Template = "PzIVF2_Small", Rarity = "Epic",
 		Health = 115, Speed = 12, Traverse = 24, Gun = "KwK40_43", Armour = "PzIVF2", Year = 1942,
 		Blurb = "The 'Mark IV Special': the long 75 turned the Pz.IV into a tank-killer overnight." },
-	PzIVG = { Name = "Panzer IV G", Short = "Pz.IV G", Faction = "Germany", Type = "Medium", Template = "PzIVG_Small", Rarity = "Epic",
+	PzIVG = { Name = "Panzer IV G", Short = "Pz.IV G", Faction = "Germany", Type = "Medium", Template = "PzIVG_Small", Rarity = "Rare",
 		Health = 120, Speed = 11.5, Traverse = 24, Gun = "KwK40_48", Armour = "PzIVG", Year = 1942,
 		Blurb = "80 mm on the nose and the L/48: built from spring 1942, the workhorse that carried the German panzer arm from Stalingrad into 1943." },
 	StuGF = { Name = "StuG III F", Short = "StuG F", Faction = "Germany", Type = "SPG", Template = "StuGF_Small", Rarity = "Rare",
@@ -623,12 +628,12 @@ C.Tanks = {
 	StuIG33B = { Name = "Sturm-Infanteriegeschuetz 33B", Short = "StuIG 33B", Faction = "Germany", Type = "SPG", Template = "StuIG33B_Small", Rarity = "Unique",
 		Health = 115, Speed = 11, Traverse = 16, Gun = "sIG33", Armour = "StuIG33B", Year = 1942, Casemate = 3,
 		Blurb = "A 15 cm infantry gun in a tall armoured box on a StuG III: built to blast Stalingrad's buildings apart at point-blank range. The gun only swings 3 degrees each way - the hull turns to aim. Lobs HE onto anything the platoon spots when nothing is in its own sights." },
-	StuGG = { Name = "StuG III G", Short = "StuG G", Faction = "Germany", Type = "SPG", Template = "StuGG_Small", Rarity = "Epic",
-		Health = 115, Speed = 11.5, Traverse = 18, Gun = "StuK40_48", Armour = "StuGG", Year = 1943, Casemate = 12,
+	StuGG = { Name = "StuG III G", Short = "StuG G", Faction = "Germany", Type = "SPG", Template = "StuGG_Small", Rarity = "Uncommon",
+		Health = 115, Speed = 11.5, Traverse = 18, Gun = "StuK40_48", Armour = "StuGG", Year = 1943, Casemate = 10,
 		Blurb = "The definitive StuG: wider superstructure, L/48 gun, 80 mm front. The most numerous German AFV of the war." },
 	-- an assault howitzer, not artillery: it rolls up with the platoon and fires straight at what it sees,
 	-- and only lobs HE (StuH42_105.Indirect) when nothing is in its own sights (TankCombat: dual-role)
-	StuH42 = { Name = "StuH 42", Short = "StuH 42", Faction = "Germany", Type = "SPG", Template = "StuH42_Small", Rarity = "Epic",
+	StuH42 = { Name = "StuH 42", Short = "StuH 42", Faction = "Germany", Type = "SPG", Template = "StuH42_Small", Rarity = "Rare",
 		Health = 115, Speed = 11.5, Traverse = 18, Gun = "StuH42_105", Armour = "StuGG", Year = 1943, Casemate = 12,
 		Blurb = "An assault howitzer: a StuG III G with a 10.5 cm gun. It advances with the tanks and fires HEAT and HE straight at what it sees, and lobs HE up to 180 studs onto anything your platoon spots when nothing is in its own sights." },
 	-- EXOTIC: the single SU-100Y prototype (1940) - built on the failed T-100 heavy tank, tried against the
@@ -657,13 +662,13 @@ C.Tanks = {
 	Bison = { Name = "Sturmpanzer I Bison", Short = "Bison", Faction = "Germany", Type = "Artillery", Template = "Bison_Small", Rarity = "Epic",
 		Health = 65, Speed = 9, Traverse = 10, Gun = "sIG33", Armour = "Bison", Year = 1940, Casemate = 12, OpenTop = true,
 		Blurb = "The first German self-propelled gun: a 15 cm infantry gun bolted, wheels and all, onto a Panzer I. Top-heavy, overloaded and slow - but its 38 kg shell flattens anything it lands on, up to 160 studs away." },
-	Wespe = { Name = "Wespe (Sd.Kfz. 124)", Short = "Wespe", Faction = "Germany", Type = "Artillery", Template = "Wespe_Small", Rarity = "Epic",
+	Wespe = { Name = "Wespe (Sd.Kfz. 124)", Short = "Wespe", Faction = "Germany", Type = "Artillery", Template = "Wespe_Small", Rarity = "Rare",
 		Health = 80, Speed = 13, Traverse = 14, Gun = "LeFH18", Armour = "Wespe", Year = 1943, Casemate = 20, OpenTop = true,
 		Blurb = "A 10.5 cm field howitzer in an open box on a Panzer II chassis: drops HE up to 220 studs onto anything your platoon spots. Paper-thin - keep it at the back." },
 	Marder3 = { Name = "Marder III Ausf. M (Sd.Kfz. 138)", Short = "Marder III", Faction = "Germany", Type = "TD", Template = "Marder3_Small", Rarity = "Enemy",
 		Health = 70, Speed = 12, Traverse = 16, Gun = "Pak40", Armour = "Marder3", Year = 1943, Casemate = 21, OpenTop = true,
 		Blurb = "A 7.5 cm PaK 40 on the little Czech Pz 38(t) chassis, fighting compartment at the back. Hits like a Panther from ambush, but the open 10 mm box shrugs off nothing - HE through the roof finishes it." },
-	KV85 = { Name = "KV-85", Short = "KV-85", Faction = "USSR", Type = "Heavy", Template = "KV85_Small", Rarity = "Rare",
+	KV85 = { Name = "KV-85", Short = "KV-85", Faction = "USSR", Type = "Heavy", Template = "KV85_Small", Rarity = "Epic",
 		Health = 185, Speed = 9, Traverse = 20, Gun = "D5T", Armour = "KV85", Year = 1943,
 		Blurb = "The stop-gap that bridged the KV-1 and the IS-2: the KV-1S hull with the IS-85 turret and an 85 mm gun. Only 148 were built, but they reached the front in time to shoot it out with Tigers and Panthers in Ukraine." },
 	IS1 = { Name = "IS-1 (IS-85)", Short = "IS-1", Faction = "USSR", Type = "Heavy", Template = "IS1_Small", Rarity = "Legendary",
@@ -677,10 +682,10 @@ C.Tanks = {
 	PzIVJ = { Name = "Panzer IV Ausf. J", Short = "Pz.IV J", Faction = "Germany", Type = "Medium", Template = "PzIVJ_Small", Rarity = "Common",
 		Health = 120, Speed = 11, Traverse = 20, Gun = "KwK40_48", Armour = "PzIVH", Year = 1945,
 		Blurb = "The last, simplified Panzer IV: no turret motor - the gunner cranks it round by hand - wire-mesh skirts and fewer return rollers. Built fast, built cheap, still dangerous." },
-	PantherA = { Name = "Panther Ausf. A", Short = "Panther A", Faction = "Germany", Type = "Medium", Template = "PantherA_Small", Rarity = "Epic",
+	PantherA = { Name = "Panther Ausf. A", Short = "Panther A", Faction = "Germany", Type = "Medium", Template = "PantherA_Small", Rarity = "Rare",
 		Health = 160, Speed = 11.7, Traverse = 25, Gun = "KwK42", Armour = "PantherEarly", Year = 1944,
 		Blurb = "The mature Panther with the new cast cupola and ball-mounted hull MG. The 75 L/70 goes through a T-34-85 at any range it can see." },
-	PantherG = { Name = "Panther Ausf. G", Short = "Panther G", Faction = "Germany", Type = "Medium", Template = "PantherG_Small", Rarity = "Epic",
+	PantherG = { Name = "Panther Ausf. G", Short = "Panther G", Faction = "Germany", Type = "Medium", Template = "PantherG_Small", Rarity = "Rare",
 		Health = 166, Speed = 11.2, Traverse = 22, Gun = "KwK42", Armour = "Panther", Year = 1944,
 		Blurb = "The final production Panther: simpler hull sides, no driver's visor in the glacis. Germany's premier tank, sent to Hungary by the hundred for the last offensive." },
 	PantherSperber = { Name = "Panther Ausf. G (Sperber)", Short = "Panther Sperber", Faction = "Germany", Type = "Medium", Template = "PantherSperber_Small", Rarity = "Mythic",
@@ -704,7 +709,7 @@ C.Tanks = {
 	Panther = { Name = "Panther Ausf. D", Short = "Panther", Faction = "Germany", Type = "Medium", Template = "Panther_Small", Rarity = "Epic",
 		Health = 160, Speed = 11.5, Traverse = 22, Gun = "KwK42", Armour = "PantherEarly", Year = 1943,
 		Blurb = "The answer to the T-34: 80 mm of sloped glacis and a long 75 that goes through almost anything. First blooded at Kursk, where half broke down before the fight; by 1944 the best tank of the war." },
-	TigerII = { Name = "Tiger II (Henschel)", Short = "Tiger II", Faction = "Germany", Type = "Heavy", Template = "TigerII_Small", Rarity = "Mythic",
+	TigerII = { Name = "Tiger II (Henschel)", Short = "Tiger II", Faction = "Germany", Type = "Heavy", Template = "TigerII_Small", Rarity = "Legendary",
 		Health = 230, Speed = 8.5, Traverse = 12, Gun = "KwK43", Armour = "TigerII", Year = 1944,
 		Blurb = "The King Tiger: 150 mm at 50 degrees, 180 mm on the turret and the 88 L/71 that kills anything at any range. Under 500 built, mechanically fragile, nearly invulnerable from the front." },
 	Jagdpanther = { Name = "Jagdpanther", Short = "Jagdpanther", Faction = "Germany", Type = "TD", Template = "Jagdpanther_Small", Rarity = "Legendary",
@@ -713,13 +718,13 @@ C.Tanks = {
 	Ferdinand = { Name = "Panzerjaeger Tiger (P) Ferdinand", Short = "Ferdinand", Faction = "Germany", Type = "TD", Template = "Ferdinand_Small", Rarity = "Mythic",
 		Health = 240, Speed = 6.5, Traverse = 9, Gun = "PaK43", Armour = "Ferdinand", Year = 1943, Casemate = 12,
 		Blurb = "91 built on Porsche's failed Tiger chassis: 200 mm of front armour and the 88 L/71. Unstoppable at Kursk from the front, slow and helpless without infantry." },
-	Jagdtiger = { Name = "Jagdtiger", Short = "Jagdtiger", Faction = "Germany", Type = "TD", Template = "Jagdtiger_Small", Rarity = "Unique",
+	Jagdtiger = { Name = "Jagdtiger", Short = "Jagdtiger", Faction = "Germany", Type = "TD", Template = "Jagdtiger_Small", Rarity = "Mythic",
 		Health = 260, Speed = 7, Traverse = 9, Gun = "PaK44", Armour = "Jagdtiger", Year = 1944, Casemate = 10,
 		Blurb = "The heaviest armoured vehicle to fight in the war: 250 mm of casemate and a 128 mm gun. Only about 80 were built, and most broke down before they fired." },
 	Sturmtiger = { Name = "Sturmtiger", Short = "Sturmtiger", Faction = "Germany", Type = "SPG", Template = "Sturmtiger_Small", Rarity = "Mythic",
 		Health = 200, Speed = 7, Traverse = 10, Gun = "RW61", Armour = "Sturmtiger", Year = 1944, Casemate = 10,
 		Blurb = "18 built: a Tiger I with a 380 mm naval rocket mortar meant to level whole buildings. Each round weighs 350 kg; reloading takes a crane and minutes." },
-	M18 = { Name = "M18 Hellcat", Short = "M18", Faction = "US", Type = "TD", Template = "M18_Small", Rarity = "Epic",
+	M18 = { Name = "M18 Hellcat", Short = "M18", Faction = "US", Type = "TD", Template = "M18_Small", Rarity = "Rare",
 		Health = 75, Speed = 18, Traverse = 30, Gun = "M1_76", Armour = "M18", Year = 1944, OpenTop = true,
 		Blurb = "The fastest tracked vehicle of the war - 55 mph on a road. A 76 mm gun in an open turret, armour you could punch through with a rifle; hit and run." },
 	Jumbo = { Name = "M4A3E2 Jumbo (76 mm)", Short = "Jumbo (76)", Faction = "US", Type = "Medium", Template = "Jumbo_Small", Rarity = "Legendary",
@@ -728,25 +733,25 @@ C.Tanks = {
 	Jumbo75 = { Name = "M4A3E2 Sherman Jumbo", Short = "Jumbo", Faction = "US", Type = "Medium", Template = "Jumbo75_Small", Rarity = "Epic",
 		Health = 175, Speed = 8.5, Traverse = 22, Gun = "M3_75", Armour = "Jumbo", Year = 1944,
 		Blurb = "The assault Sherman as built: 100 mm on the hull front, 150 mm on the turret and the dual-purpose 75 mm with its good HE. Only 254 built; they led the column at every ambush in the Bulge and the relief of Bastogne." },
-	M4A1_76W = { Name = "M4A1 (76)W Sherman", Short = "M4A1 (76)W", Faction = "US", Type = "Medium", Template = "M4A1_76W_Small", Rarity = "Rare",
+	M4A1_76W = { Name = "M4A1 (76)W Sherman", Short = "M4A1 (76)W", Faction = "US", Type = "Medium", Template = "M4A1_76W_Small", Rarity = "Uncommon",
 		Health = 120, Speed = 12.5, Traverse = 30, Gun = "M1_76", Armour = "M4A1_76", Year = 1944,
 		Blurb = "The first 76 mm Sherman in battle: the cast M4A1 hull with the big T23 turret and the long 76. Rushed into Normandy for Operation Cobra in July 1944, when the 75 couldn't get through a Panther's front." },
 	M4A3_76W = { Name = "M4A3 (76)W Sherman", Short = "M4A3 (76)W", Faction = "US", Type = "Medium", Template = "M4A3_76W_Small", Rarity = "Uncommon",
 		Health = 125, Speed = 13, Traverse = 30, Gun = "M1_76", Armour = "M4A3E8", Year = 1944,
 		Blurb = "The Ford V8 Sherman with the T23 turret and the 76 mm, still on the old narrow bogie suspension. The most common 76 mm Sherman in the Ardennes." },
-	M26 = { Name = "M26 Pershing", Short = "M26", Faction = "US", Type = "Heavy", Template = "M26_Small", Rarity = "Mythic",
+	M26 = { Name = "M26 Pershing", Short = "M26", Faction = "US", Type = "Heavy", Template = "M26_Small", Rarity = "Legendary",
 		Health = 170, Speed = 10, Traverse = 22, Gun = "M3_90", Armour = "M26", Year = 1945,
 		Blurb = "America's first real heavy tank: 102 mm of armour and a 90 mm gun that could face a Tiger. Only about twenty reached combat in Europe before the war ended." },
 	T26E4 = { Name = "T26E4 Super Pershing", Short = "Super Pershing", Faction = "US", Type = "Heavy", Template = "T26E4_Small", Rarity = "Unique",
 		Health = 185, Speed = 9.5, Traverse = 18, Gun = "T15E1", Armour = "T26E4", Year = 1945,
 		Blurb = "One of a kind: a Pershing with the long T15E1 90 mm and extra plate welded on in the field. Knocked out a Panther in Cologne in its only action." },
-	IS2 = { Name = "IS-2 (1944)", Short = "IS-2", Faction = "USSR", Type = "Heavy", Template = "IS2_Small", Rarity = "Mythic",
+	IS2 = { Name = "IS-2 (1944)", Short = "IS-2", Faction = "USSR", Type = "Heavy", Template = "IS2_Small", Rarity = "Legendary",
 		Health = 200, Speed = 9, Traverse = 16, Gun = "D25T", Armour = "IS2", Year = 1944,
 		Blurb = "The breakthrough tank of the Red Army: 120 mm of sloped armour and a 122 mm gun whose shell could knock a Panther's turret off. Slow to reload - 28 rounds carried." },
 	Pz38t = { Name = "Panzer 38(t) Ausf. B", Short = "Pz.38(t)", Faction = "Germany", Type = "Light", Template = "Pz38t_Small", Rarity = "Common",
 		Health = 75, Speed = 15, Traverse = 34, Gun = "KwK38t", Armour = "Pz38t", Year = 1940,
 		Blurb = "The Czech tank the Wehrmacht took over in 1939 - a third of the panzers in France were Czech-built. Fast and reliable, with a sharp little 37 mm gun, but only 25 mm of riveted plate." },
-	PzJgI = { Name = "Panzerjaeger I", Short = "Pz.Jg. I", Faction = "Germany", Type = "TD", Template = "PzJgI_Small", Rarity = "Uncommon",
+	PzJgI = { Name = "Panzerjaeger I", Short = "Pz.Jg. I", Faction = "Germany", Type = "TD", Template = "PzJgI_Small", Rarity = "Rare",
 		Health = 55, Speed = 13, Traverse = 30, Gun = "Pak36t_47", Armour = "PzJgI", Year = 1940, Casemate = 17, OpenTop = true,
 		Blurb = "Germany's first tank destroyer: a Czech 47 mm gun behind a small shield on a Panzer I. Out-hits every tank in France 1940 - but a rifle bullet through the open back is a real risk." },
 	Marder2 = { Name = "Marder II (Sd.Kfz. 131)", Short = "Marder II", Faction = "Germany", Type = "TD", Template = "Marder2_Small", Rarity = "Rare",
@@ -755,10 +760,10 @@ C.Tanks = {
 	Marder3H = { Name = "Marder III Ausf. H (Sd.Kfz. 138)", Short = "Marder III H", Faction = "Germany", Type = "TD", Template = "Marder3H_Small", Rarity = "Rare",
 		Health = 70, Speed = 12, Traverse = 16, Gun = "Pak40", Armour = "Marder3H", Year = 1942, Casemate = 21, OpenTop = true,
 		Blurb = "The PaK 40 on the Czech 38(t) chassis, gun up front. Low, quick and deadly from cover - 50 mm on the hull nose, but only 15 mm round the gun and nothing on top." },
-	PW42 = { Name = "Panzerwerfer 42 (Maultier)", Short = "Panzerwerfer", Faction = "Germany", Type = "Artillery", Template = "PW42_Small", Rarity = "Unique",
+	PW42 = { Name = "Panzerwerfer 42 (Maultier)", Short = "Panzerwerfer", Faction = "Germany", Type = "Artillery", Template = "PW42_Small", Rarity = "Epic",
 		Health = 70, Speed = 12, Traverse = 20, Gun = "NbW41", Armour = "Maultier", Year = 1943,
 		Blurb = "Ten 15 cm rocket tubes on an armoured half-track: a screaming 10-rocket salvo onto anything your platoon spots up to 240 studs away, then a 40 s reload. The launcher turns all the way round, but there's no direct fire." },
-	BM13 = { Name = "BM-13 Katyusha", Short = "Katyusha", Faction = "USSR", Type = "Artillery", Template = "BM13_Small", Rarity = "Legendary",
+	BM13 = { Name = "BM-13 Katyusha", Short = "Katyusha", Faction = "USSR", Type = "Artillery", Template = "BM13_Small", Rarity = "Rare",
 		Health = 45, Speed = 11, Traverse = 10, Gun = "M13", Armour = "Lorry", Year = 1941, Casemate = 10,
 		Blurb = "'Stalin's organ': 16 rockets rippled off in three seconds onto anything your platoon spots, up to 260 studs away. No direct fire and no armour - keep it well back." },
 	HoNi = { Name = "Type 1 Ho-Ni I", Short = "Ho-Ni I", Faction = "Japan", Type = "Artillery", Template = "HoNi_Small", Rarity = "Enemy",
@@ -792,19 +797,19 @@ C.Tanks = {
 	M4A3E8 = { Name = "M4A3E8 Sherman", Short = "Easy Eight", Faction = "US", Type = "Medium", Template = "M4A3E8_Small", Rarity = "Rare",
 		Health = 125, Speed = 13.5, Traverse = 28, Gun = "M1_76", Armour = "M4A3E8", Year = 1944,
 		Blurb = "The 'Easy Eight': wide-track HVSS suspension, the T23 turret and the 76 mm with a muzzle brake. First reached the front at the Battle of the Bulge." },
-	M36 = { Name = "M36 Jackson", Short = "M36", Faction = "US", Type = "TD", Template = "M36_Small", Rarity = "Epic",
+	M36 = { Name = "M36 Jackson", Short = "M36", Faction = "US", Type = "TD", Template = "M36_Small", Rarity = "Rare",
 		Health = 110, Speed = 13.5, Traverse = 22, Gun = "M3_90", Armour = "M36", Year = 1944, OpenTop = true,
 		Blurb = "An open-topped turret with the 90 mm M3: the only American gun of 1944 that could kill a Panther from the front at range." },
 	M24 = { Name = "M24 Chaffee", Short = "M24", Faction = "US", Type = "Light", Template = "M24_Small", Rarity = "Uncommon",
 		Health = 80, Speed = 15.5, Traverse = 30, Gun = "M3_75", Armour = "M24", Year = 1944,
 		Blurb = "The Stuart's replacement: torsion-bar suspension, a light 75 mm and a speed of 56 km/h. Rushed to the Ardennes in December 1944." },
-	Puma = { Name = "Sd.Kfz. 234/2 Puma", Short = "Puma", Faction = "Germany", Type = "Light", Template = "Puma_Small", Rarity = "Rare",
+	Puma = { Name = "Sd.Kfz. 234/2 Puma", Short = "Puma", Faction = "Germany", Type = "Light", Template = "Puma_Small", Rarity = "Epic",
 		Health = 60, Speed = 17, Traverse = 30, Gun = "KwK39_50", Armour = "Puma", Year = 1944,
 		Blurb = "An eight-wheeled armoured car with a 50 mm L/60 in a closed turret: the fastest thing on the battlefield, and a scout that bites." },
 	Nashorn = { Name = "Nashorn", Short = "Nashorn", Faction = "Germany", Type = "TD", Template = "Nashorn_Small", Rarity = "Epic",
 		Health = 85, Speed = 12, Traverse = 14, Gun = "PaK43", Armour = "Nashorn", Year = 1943, Casemate = 15, OpenTop = true,
 		Blurb = "The 88 L/71 on a tall, open, thin-skinned hull: it kills anything from very far away, and must never be caught up close." },
-	Sdkfz251_22 = { Name = "Sd.Kfz. 251/22", Short = "251/22", Faction = "Germany", Type = "TD", Template = "Sdkfz251_22_Small", Rarity = "Unique",
+	Sdkfz251_22 = { Name = "Sd.Kfz. 251/22", Short = "251/22", Faction = "Germany", Type = "TD", Template = "Sdkfz251_22_Small", Rarity = "Epic",
 		Health = 55, Speed = 15, Traverse = 20, Gun = "Pak40", Armour = "Sdkfz251_22", Year = 1944, Casemate = 20, OpenTop = true,
 		Blurb = "A last-ditch tank destroyer of 1944-45: a whole PaK 40, shield and all, bolted into a 251 half-track. Fast and deadly, with armour that stops only rifle bullets." },
 	-- Japan's first production tank (1929): slow, thinly armoured, with a stubby 57 mm and a tail skid for
@@ -841,9 +846,12 @@ end
 C.Defaults = { USSR = "T26", US = "M2A4", Germany = "PzII" }
 -- every player tank comes out of a crate now (nothing is simply issued); the enemy armour you meet early on
 -- turns up in the crates of the later fronts where that nation is yours to command
+-- (Dec 2026: base rarities follow how rare the real vehicle was - how many were built and how many fought -
+-- with every tank that has a film kept at Legendary or above and the starter tanks kept Common. The per-crate
+-- tables further down still rank tanks inside each crate by how they fight on that front)
 local CRATE_RARITY = {
-	PzII = "Common", PzIIIE = "Uncommon", PzIIIL = "Rare", StuG = "Rare", PzIV = "Epic", Tiger = "Legendary",
-	T34 = "Rare", T34_1940 = "Uncommon", T34_1942 = "Rare", T34_1943 = "Epic",
+	PzII = "Common", PzIIIE = "Rare", PzIIIL = "Rare", StuG = "Rare", PzIV = "Rare", Tiger = "Legendary",
+	T34 = "Uncommon", T34_1940 = "Rare", T34_1942 = "Uncommon", T34_1943 = "Uncommon",
 }
 for id, r in CRATE_RARITY do C.Tanks[id].Rarity = r end
 C.Crates.Germany = { Name = "German Supply Crate" }
@@ -973,6 +981,13 @@ for nation, d in { US = { "M32 TRV", "M32 tank recovery vehicle", "M4", 150 }, G
 	C.Tanks[id] = { Id = id, Name = d[2], Short = d[1], Type = "Recovery", Template = id, Soft = true, Health = d[4], Speed = 9,
 		Faction = nation, Armour = d[3], FrontArmour = 0, SideArmour = 0, Rarity = "Enemy", Hidden = true }
 end
+-- each ARV's perk, from what the real vehicle was known for (SessionKit.Recovery carries them out)
+for id, p in {
+	ARV_US = { "81 mm smoke mortar", "Early M32s carried an 81 mm mortar that fired only smoke. Lays a screen between each wreck and the nearest enemy while it works." },
+	ARV_Germany = { "Earth spade and 40 t winch", "Digs its rear spade in to anchor the 40-tonne winch: strips wrecks 40% faster." },
+	ARV_USSR = { "Field conversion", "Converted from worn-out T-34s in the field and plentiful: a replacement rolls out in 20 s instead of 45." },
+	ARV_Japan = { "7.7 mm turret MG", "The only ARV with a turret: its machine gun fires at enemy infantry within 70 studs." },
+} do C.Tanks[id].Perk = p[1]; C.Tanks[id].PerkText = p[2] end
 -- self-propelled AA (the Defensive "Mobile AA" support, Squads.Support.MobileAAFor): follows the platoon and
 -- shoots at enemy aircraft. Open-topped half-tracks: soft. Never in crates.
 -- (Squads.Support.MobileAAFor / HeavyAAFor pick one by nation and the year of the front)
@@ -1255,6 +1270,39 @@ function C.ShellsFor(gunId, faction)
 	if not g.HEAT and (g.Cal or 0) >= 37 and (g.Cal or 0) <= 76 and (faction == "Germany" or faction == "USSR") then table.insert(out, "APCR") end
 	return out
 end
+-- ---------------- ammunition families ----------------
+-- The round's real designation (D) decides how it behaves, beyond its penetration figures:
+--   AP     solid shot, no caps: the plain cone of spall; can SHATTER on a plate it only just gets through
+--   APC    an armour-piercing cap on the nose: resists shatter, bites better on slopes
+--   APBC   a ballistic cap (windshield): less drag - keeps its penetration further out
+--   APCBC  both caps: no shatter, better on slopes, less drag (the late-war standard)
+--   APHE   any of those with a bursting charge (APHE, APHEBC, APC-HE, APCBC-HE): fuse delay, then a burst
+--   APCR   a tungsten core in a light carrier (HVAP): huge penetration close in, loses it fast, poor on slopes
+--   APDS   a tungsten core in a discarded sabot: very fast and flat-shooting, poor on slopes, little spall
+-- Combat.Interior throws each family's own fragments; Battle.ShellHit applies shatter.
+C.FAMILY_BEHAVIOUR = {
+	AP = { Shatter = true }, APBC = { Shatter = true, BCap = true }, APC = { Cap = true }, APCBC = { Cap = true, BCap = true },
+	APHE = { Shatter = true }, APHEBC = { Shatter = true, BCap = true }, APCHE = { Cap = true }, APCBCHE = { Cap = true, BCap = true },
+	APCR = { Core = true }, APDS = { Core = true, Sabot = true },
+}
+function C.FamilyOf(T, D)
+	local d = string.upper(tostring(D or "")):gsub("%s*%(EST%)", "")
+	if T == "HE" then return "HE", "HE" end
+	if T == "HEAT" then return "HEAT", "HEAT" end
+	if d:find("APDS") then return "APDS", "APDS" end
+	if T == "APCR" or d:find("HVAP") or d:find("APCR") then return "APCR", "APCR" end
+	-- (with a bursting charge: the APHE family, in its capped forms)
+	if T == "APHE" or d:find("HE") then
+		if d:find("APCBC") then return "APHE", "APCBCHE" end
+		if d:find("APC") then return "APHE", "APCHE" end
+		if d:find("APHEBC") then return "APHE", "APHEBC" end
+		return "APHE", "APHE"
+	end
+	if d:find("APCBC") then return "APCBC", "APCBC" end
+	if d:find("APBC") then return "APBC", "APBC" end
+	if d:find("APC") then return "APC", "APC" end
+	return "AP", "AP"
+end
 -- the gun's numbers as fired with a given shell
 local shellCache = {}
 function C.ShellGun(gunId, shell)
@@ -1286,6 +1334,23 @@ function C.ShellGun(gunId, shell)
 	elseif shell == "HE" then
 		v.Filler = math.floor((g.Cal or 50) ^ 3 / 600 + 0.5)
 	end
+	-- the family: how the round behaves (caps, core, sabot) - Interior / ShellHit read v.Family and the flags
+	local fam, kind = C.FamilyOf(shell, r and r.D)
+	v.Family, v.FamilyKind = fam, kind
+	local b = C.FAMILY_BEHAVIOUR[kind] or {}
+	v.Capped, v.BCap, v.CanShatter, v.Sabot = b.Cap, b.BCap, b.Shatter, b.Sabot
+	-- (a cap bites on a sloped plate: it turns the nose into the plate a little more)
+	if b.Cap then v.NormMul = math.min(1.3, (v.NormMul or 1) * 1.12) end
+	-- (a ballistic cap keeps the speed up: where the wiki gives no 1,000 m figure, the fall-off is a fifth less)
+	if b.BCap and not (r and r.K) then v.Drop = (v.Drop or 0) * 0.8 end
+	-- (the APDS dart: flat-shooting - it holds its penetration far better than an APCR core - but it doesn't
+	-- normalise and glances off slopes early)
+	if b.Sabot then
+		v.NormMul = 0.45; v.RicoShift = -6; v.SlopePow = 1.2
+		if not (r and r.K) then v.Drop = (g.Drop or 6) * 0.7 end
+	end
+	-- the name the player sees on a hit
+	v.RoundLabel = (r and r.D and tostring(r.D):gsub("%s*%(est%)", "")) or shell
 	shellCache[g][shell] = v
 	return v
 end
@@ -1383,22 +1448,22 @@ C.Armour.OI    = A({ Front = { 150, 0 }, Driver = { 150, 0, Weak = true }, Lower
 C.Tanks.ChiHaKai = { Name = "Type 97 Chi-Ha Kai", Short = "Chi-Ha Kai", Faction = "Japan", Type = "Medium", Template = "ChiHaKai_Small", Rarity = "Uncommon",
 	Health = 92, Speed = 11.5, Traverse = 26, Gun = "Type1_47", Armour = "ChiHa", Year = 1942,
 	Blurb = "The Chi-Ha with the new 'Shinhoto' turret and a 47 mm high-velocity gun - the answer to the M3 Stuart." }
-C.Tanks.ChiHe = { Name = "Type 1 Chi-He", Short = "Chi-He", Faction = "Japan", Type = "Medium", Template = "ChiHe_Small", Rarity = "Rare",
+C.Tanks.ChiHe = { Name = "Type 1 Chi-He", Short = "Chi-He", Faction = "Japan", Type = "Medium", Template = "ChiHe_Small", Rarity = "Epic",
 	Health = 100, Speed = 13, Traverse = 26, Gun = "Type1_47", Armour = "ChiHe", Year = 1943,
 	Blurb = "A welded, 50 mm-faced Chi-Ha successor. Most were held back in Japan for the defence of the home islands." }
 C.Tanks.ChiNu = { Name = "Type 3 Chi-Nu", Short = "Chi-Nu", Faction = "Japan", Type = "Medium", Template = "ChiNu_Small", Rarity = "Epic",
 	Health = 105, Speed = 12, Traverse = 24, Gun = "Type3_75", Armour = "ChiNu", Year = 1944,
 	Blurb = "Japan's answer to the Sherman: a 75 mm field gun in a big turret on the Chi-He hull. Kept at home for the final battle that never came." }
-C.Tanks.KaMi = { Name = "Type 2 Ka-Mi", Short = "Ka-Mi", Faction = "Japan", Type = "Light", Template = "KaMi_Small", Rarity = "Uncommon",
+C.Tanks.KaMi = { Name = "Type 2 Ka-Mi", Short = "Ka-Mi", Faction = "Japan", Type = "Light", Template = "KaMi_Small", Rarity = "Rare",
 	Health = 60, Speed = 10, Traverse = 30, Gun = "Type1_37", Armour = "KaMi", Year = 1942,
 	Blurb = "The Navy's swimming tank: pontoons fore and aft let it come ashore from the sea. Fought on Saipan and Kwajalein." }
-C.Tanks.KaChi = { Name = "Type 3 Ka-Chi", Short = "Ka-Chi", Faction = "Japan", Type = "Medium", Template = "KaChi_Small", Rarity = "Rare",
+C.Tanks.KaChi = { Name = "Type 3 Ka-Chi", Short = "Ka-Chi", Faction = "Japan", Type = "Medium", Template = "KaChi_Small", Rarity = "Epic",
 	Health = 85, Speed = 9.5, Traverse = 24, Gun = "Type1_47", Armour = "KaChi", Year = 1943,
 	Blurb = "A bigger amphibious tank on the Chi-He's running gear, with a 47 mm gun - built to be launched from submarines." }
-C.Tanks.ChiTo = { Name = "Type 4 Chi-To", Short = "Chi-To", Faction = "Japan", Type = "Medium", Template = "ChiTo_Small", Rarity = "Legendary",
+C.Tanks.ChiTo = { Name = "Type 4 Chi-To", Short = "Chi-To", Faction = "Japan", Type = "Medium", Template = "ChiTo_Small", Rarity = "Mythic",
 	Health = 115, Speed = 12.5, Traverse = 22, Gun = "Type5_75", Armour = "ChiTo", Year = 1945,
 	Blurb = "Japan's best tank to be finished: 75 mm of armour and a long 75 mm anti-tank gun. Only two were completed before the surrender." }
-C.Tanks.ChiRi = { Name = "Type 5 Chi-Ri", Short = "Chi-Ri", Faction = "Japan", Type = "Medium", Template = "ChiRi_Small", Rarity = "Legendary",
+C.Tanks.ChiRi = { Name = "Type 5 Chi-Ri", Short = "Chi-Ri", Faction = "Japan", Type = "Medium", Template = "ChiRi_Small", Rarity = "Mythic",
 	Health = 125, Speed = 11.5, Traverse = 20, Gun = "Type5_75", Armour = "ChiRi", Year = 1945,
 	Blurb = "A 37-tonne giant with an autoloading 75 mm. A single unfinished prototype - here it reaches the front." }
 C.Tanks.OI = { Name = "O-I super-heavy tank", Short = "O-I", Faction = "Japan", Type = "Heavy", Template = "OI_Small", Rarity = "Mythic",
@@ -1504,7 +1569,7 @@ C.RarityRebalance = {
 	{ "Pacific",      { LVT = "Uncommon" } },
 	{ "Leningrad",    { KV1Z = "Epic" } },
 	{ "Paris",        { PzIVC = "Rare" } },
-	{ "Moscow",       { BM13 = "Rare", T35 = "Epic" } },
+	{ "Moscow",       { BM13 = "Rare", T34 = "Rare" } },   -- (the T-35 stays Unique: a few of the 61 fought before Moscow, winter 1941-42)
 	{ "Stalingrad",   { PzIV = "Uncommon", PzIVG = "Rare", StuGF = "Rare" } },
 	{ "Tunisia",      { M10 = "Epic" } },
 	{ "Kursk",        { T28 = "Uncommon", T34 = "Uncommon", T34_1942 = "Uncommon", T34_1943 = "Rare", BM13 = "Rare" } },
@@ -1547,7 +1612,7 @@ local REBALANCE = {
 	JSaipan = { HoNi = "Epic", KaChi = "Rare" },
 	JPeleliu = { HoNi = "Epic", KaChi = "Rare" },
 	JLeyte = { HoNi = "Epic" },
-	JLuzon = { HoNi = "Epic" },
+	JLuzon = { HoNi = "Epic", HoNiII = "Epic" },
 	JIwoJima = { HoNi = "Epic" },
 	-- (the last home-island crates hold no light tanks at all: against Pershings the weakest tank there IS the
 	--  basic pull, so it is the Common of that crate - and every 1 in N stays inside its rarity's range)
@@ -1624,7 +1689,7 @@ for id, a in {
 	         { Front = { 220, 0 }, Mantlet = { 250, 0 }, Side = { 200, 30 }, Rear = { 200, 15 }, Roof = 60 }),
 	PantherII = A({ Front = { 100, 55 }, Driver = { 100, 55 }, Lower = { 60, 55 }, Side = { 60, 30 }, Rear = { 40, 30 }, Top = 30, DriverSide = -1 },
 	         { Front = { 120, 10 }, Mantlet = { 150, 0 }, Side = { 60, 25 }, Rear = { 60, 25 }, Roof = 30 }),
-	TigerP = A({ Front = { 100, 0 }, Driver = { 100, 0 }, Lower = { 100, 35 }, Side = { 60, 0 }, Rear = { 60, 0 }, Top = 25, DriverSide = -1 },
+	TigerP = A({ Front = { 100, 0 }, Driver = { 100, 0 }, Lower = { 100, 35 }, Side = { 80, 0 }, SideLow = { 60, 0, Weak = true }, Rear = { 80, 0 }, Top = 25, DriverSide = -1 },
 	         { Front = { 100, 0 }, Mantlet = { 110, 0 }, Side = { 80, 0 }, Rear = { 80, 0 }, Roof = 25 }),
 	Brummbar = A({ Front = { 100, 40 }, Driver = { 100, 40, Weak = true }, Lower = { 80, 14 }, Side = { 30, 0 }, Rear = { 20, 10 }, Top = 20, DriverSide = -1 },
 	         { Front = { 100, 40 }, Mantlet = { 100, 0 }, Side = { 50, 15 }, Rear = { 30, 0 }, Roof = 20 }),
@@ -1661,16 +1726,16 @@ local NEW = {
 	PantherII = { Name = "Panther II", Short = "Panther II", Faction = "Germany", Type = "Medium", Template = "PantherII_Small", Rarity = "Mythic",
 		Health = 215, Speed = 9, Traverse = 17, Gun = "KwK43", Armour = "PantherII", Year = 1945, Elev = 15, Depress = 8, FrontArmour = 100, SideArmour = 60,
 		Blurb = "The up-armoured Panther meant for 1945, with the 88 mm L/71 of the Tiger II. Only a hull was ever finished." },
-	TigerP = { Name = "Tiger (P)  VK 45.01 (P)", Short = "Tiger (P)", Faction = "Germany", Type = "Heavy", Template = "TigerP_Small", Rarity = "Legendary",
-		Health = 200, Speed = 7.5, Traverse = 14, Gun = "KwK36_88", Armour = "TigerP", Year = 1942, Elev = 17, Depress = 8, FrontArmour = 100, SideArmour = 60,
+	TigerP = { Name = "Tiger (P)  VK 45.01 (P)", Short = "Tiger (P)", Faction = "Germany", Type = "Heavy", Template = "TigerP_Small", Rarity = "Mythic",
+		Health = 200, Speed = 7.5, Traverse = 14, Gun = "KwK36_88", Armour = "TigerP", Year = 1942, Elev = 17, Depress = 8, FrontArmour = 100, SideArmour = 80,
 		Blurb = "Porsche's losing Tiger: petrol-electric drive and the 88 mm KwK 36. Ten were built; one served as a command tank with the Ferdinands." },
 	Brummbar = { Name = "Sturmpanzer IV Brummbaer", Short = "Brummbaer", Faction = "Germany", Type = "SPG", Template = "Brummbar_Small", Rarity = "Legendary",
 		Health = 170, Speed = 7.5, Traverse = 10, Gun = "StuH43", Armour = "Brummbar", Year = 1943, Casemate = 10, Elev = 30, Depress = 8, FrontArmour = 100, SideArmour = 30,
 		Blurb = "A 15 cm assault howitzer in a 100 mm box on the Panzer IV hull - a 38 kg shell for houses, bunkers and anything else in the way." },
-	Hummel = { Name = "Hummel (Sd.Kfz. 165)", Short = "Hummel", Faction = "Germany", Type = "Artillery", Template = "Hummel_Small", Rarity = "Epic",
+	Hummel = { Name = "Hummel (Sd.Kfz. 165)", Short = "Hummel", Faction = "Germany", Type = "Artillery", Template = "Hummel_Small", Rarity = "Rare",
 		Health = 90, Speed = 9, Traverse = 10, Gun = "sFH18", Armour = "Hummel", Year = 1943, Casemate = 15, Elev = 42, Depress = 3, OpenTop = true, FrontArmour = 30, SideArmour = 20,
 		Blurb = "The heavy 15 cm field howitzer on an open Panzer III/IV chassis: drops a 43 kg shell onto anything your platoon spots, up to 260 studs away." },
-	Pz35t = { Name = "Panzer 35(t)", Short = "Pz.35(t)", Faction = "Germany", Type = "Light", Template = "Pz35t_Small", Rarity = "Common",
+	Pz35t = { Name = "Panzer 35(t)", Short = "Pz.35(t)", Faction = "Germany", Type = "Light", Template = "Pz35t_Small", Rarity = "Uncommon",
 		Health = 60, Speed = 11, Traverse = 20, Gun = "KwK34t", Armour = "Pz35t", Year = 1939, Elev = 25, Depress = 10, FrontArmour = 25, SideArmour = 16,
 		Blurb = "A Czech LT vz. 35 taken over in 1939: a 37 mm gun and riveted 25 mm plate. The 6th Panzer Division drove them into France." },
 	Sdkfz222 = { Name = "Sd.Kfz. 222", Short = "Sd.Kfz. 222", Faction = "Germany", Type = "Light", Template = "Sdkfz222_Small", Rarity = "Common",
@@ -1679,13 +1744,13 @@ local NEW = {
 	KV220 = { Name = "KV-220", Short = "KV-220", Faction = "USSR", Type = "Heavy", Template = "KV220_Small", Rarity = "Mythic",
 		Health = 230, Speed = 7, Traverse = 13, Gun = "F30_85", Armour = "KV220", Year = 1941, Elev = 25, Depress = 6, FrontArmour = 100, SideArmour = 100,
 		Blurb = "The one KV-220: 100 mm all round and an 85 mm gun. Rushed out of the Kirov works into the defence of Leningrad in October 1941." },
-	T50 = { Name = "T-50", Short = "T-50", Faction = "USSR", Type = "Light", Template = "T50_Small", Rarity = "Uncommon",
+	T50 = { Name = "T-50", Short = "T-50", Faction = "USSR", Type = "Light", Template = "T50_Small", Rarity = "Epic",
 		Health = 75, Speed = 12, Traverse = 30, Gun = "K20_45", Armour = "T50", Year = 1941, Elev = 25, Depress = 7, FrontArmour = 37, SideArmour = 37,
 		Blurb = "The light tank meant to replace the T-26: sloped 37 mm plate, a 45 mm gun and torsion bars. Only 69 were built; some fought at Leningrad." },
 	T3457 = { Name = "T-34-57", Short = "T-34-57", Faction = "USSR", Type = "Medium", Template = "T3457_Small", Rarity = "Legendary",
 		Health = 140, Speed = 11, Traverse = 23, Gun = "ZiS4_57", Armour = "T34", Year = 1941, Elev = 25, Depress = 5, FrontArmour = 45, SideArmour = 40,
 		Blurb = "A T-34 with the long 57 mm ZiS-4 - a tank-hunter's gun. A handful went to the 21st Tank Brigade before Moscow in October 1941." },
-	SU122 = { Name = "SU-122", Short = "SU-122", Faction = "USSR", Type = "SPG", Template = "SU122_Small", Rarity = "Epic",
+	SU122 = { Name = "SU-122", Short = "SU-122", Faction = "USSR", Type = "SPG", Template = "SU122_Small", Rarity = "Rare",
 		Health = 150, Speed = 10, Traverse = 10, Gun = "M30S", Armour = "SU122", Year = 1942, Casemate = 10, Elev = 25, Depress = 3, FrontArmour = 45, SideArmour = 45,
 		Blurb = "The 122 mm M-30 howitzer in a casemate on the T-34 hull, for blasting fieldworks at close range - and its HEAT shell hurts a Tiger." },
 	SU100 = { Name = "SU-100", Short = "SU-100", Faction = "USSR", Type = "TD", Template = "SU100_Small", Rarity = "Legendary",
@@ -1764,7 +1829,7 @@ for id, a in {
 		{ Front = { 12, 10 }, Mantlet = { 12, 0 }, Side = { 12, 0 }, Rear = { 0, 0 }, Roof = 0 }),
 } do C.Armour[id] = a end
 for id, t in {
-	PzIIIF = { Name = "Panzer III F", Short = "Pz.III F", Faction = "Germany", Type = "Medium", Template = "PzIIIF_Small", Rarity = "Common",
+	PzIIIF = { Name = "Panzer III F", Short = "Pz.III F", Faction = "Germany", Type = "Medium", Template = "PzIIIF_Small", Rarity = "Uncommon",
 		Health = 105, Speed = 12.5, Traverse = 14, Gun = "KwK38_50", Armour = "PzIIIF", Year = 1940, Elev = 20, Depress = 10, FrontArmour = 30, SideArmour = 30,
 		Blurb = "A 1940 Panzer III refitted with the 5 cm KwK 38 L/42 and its single-MG outer mantlet - the backbone of the panzer divisions into 1942." },
 	M5A1 = { Name = "M5A1 Stuart", Short = "M5A1", Faction = "US", Type = "Light", Template = "M5A1_Small", Rarity = "Uncommon",
@@ -1778,7 +1843,7 @@ for id, t in {
 	Calliope = { Name = "T34 Calliope (M4A1)", Short = "Calliope", Faction = "US", Type = "Artillery", Template = "Calliope_Small", Rarity = "Epic",
 		Health = 120, Speed = 12, Traverse = 24, Gun = "T34_M8", Gun2 = "M3_75", Armour = "Calliope", Year = 1944, Elev = 25, Depress = 10, FrontArmour = 51, SideArmour = 38,
 		Blurb = "A Sherman with sixty 4.5-inch rocket tubes over the turret: a whole salvo onto anything your platoon spots, and its 75 mm for everything else. Q for the rockets." },
-	HoNiII = { Name = "Type 1 Ho-Ni II", Short = "Ho-Ni II", Faction = "Japan", Type = "Artillery", Template = "HoNiII_Small", Rarity = "Rare",
+	HoNiII = { Name = "Type 1 Ho-Ni II", Short = "Ho-Ni II", Faction = "Japan", Type = "Artillery", Template = "HoNiII_Small", Rarity = "Epic",
 		Health = 80, Speed = 11, Traverse = 10, Gun = "Type91_105", Armour = "HoNiII", Year = 1943, Casemate = 10, OpenTop = true, Elev = 20, Depress = 10, FrontArmour = 25, SideArmour = 20,
 		Blurb = "The 105 mm Type 91 howitzer behind a shield on the Chi-Ha hull: direct fire against bunkers and armour, or shells dropped from far back." },
 	HaTo = { Name = "Type 4 Ha-To", Short = "Ha-To", Faction = "Japan", Type = "Artillery", Template = "HaTo_Small", Rarity = "Epic",
@@ -1951,7 +2016,7 @@ for id, t in {
 	ChurchillVII = { Name = "Churchill VII", Short = "Churchill VII", Faction = "UK", Type = "Heavy", Template = "ChurchillVII_Small", Rarity = "Rare",
 		Health = 165, Speed = 7.5, Traverse = 16.8, Gun = "QF75", Armour = "ChurchillVII", Year = 1944, Elev = 20, Depress = 12, FrontArmour = 152, SideArmour = 95,
 		Blurb = "The heaviest-armoured Allied tank in Normandy: 152 mm on the nose, a 75 mm and a crawl of 20 km/h. It climbed slopes nothing else could - the infantry's own tank." },
-	Firefly = { Name = "Sherman Vc Firefly", Short = "Firefly", Faction = "UK", Type = "Medium", Template = "Firefly_Small", Rarity = "Epic",
+	Firefly = { Name = "Sherman Vc Firefly", Short = "Firefly", Faction = "UK", Type = "Medium", Template = "Firefly_Small", Rarity = "Rare",
 		Health = 125, Speed = 12, Traverse = 16.8, Gun = "QF17", Armour = "Firefly", Year = 1944, Elev = 25, Depress = 5, FrontArmour = 51, SideArmour = 38,
 		Blurb = "A Sherman with the 17-pounder crammed into its turret - the radio moved into a box on the back. One in every troop of four, and the one the Tigers and Panthers were told to kill first." },
 	Comet = { Name = "Comet I", Short = "Comet", Faction = "UK", Type = "Medium", Template = "Comet_Small", Rarity = "Legendary",
@@ -1991,6 +2056,12 @@ do
 	C.Tanks.Crocodile = t
 end
 C.Built.Crocodile = { 800, "About 800 Crocodile kits built" }
+-- no bow machine gun at all: the Valentine (its only MG was the coaxial Besa), the StuG III (a casemate with the
+-- MG carried inside or on the roof), the Ferdinand as built for Kursk in 1943 (the 1944 Elefant rebuild added the
+-- ball-mounted MG 34) and the towed guns. TankCombat drops u.HullMG for these (spec.NoHullMG)
+for _, id in { "Valentine", "ValentineUK", "StuG", "StuGF", "StuGG", "Ferdinand", "Pak38", "Pak40", "M1AT57", "ZiS3", "Type1AT", "Flak88" } do
+	if C.Tanks[id] then C.Tanks[id].NoHullMG = true end
+end
 C.Built.Cromwell = { 4016, "4,016 Cromwells built" }; C.Built.ChurchillVII = { 1600, "About 1,600 Churchill VIIs built" }
 C.Built.Firefly = { 2100, "About 2,100 Fireflies converted" }; C.Built.Comet = { 1186, "1,186 built" }
 C.Built.TOGII = { 1, "One prototype" }; C.Built.BlackPrince = { 6, "Six prototypes" }
@@ -2058,5 +2129,18 @@ function C.RollCrate(crateId, minRank, lucky, rng)
 	local x = (rng and rng:NextNumber() or math.random()) * tot
 	for _, id in ids do x -= odds[id].P; if x <= 0 then return id, odds[id].Rarity end end
 	return ids[#ids], odds[ids[#ids]].Rarity
+end
+-- soft-ground class per vehicle ("Good" | "Poor"): Squads.Flotation (H4 rule, 11 Dec 2026)
+do local Fl = require(script.Parent:WaitForChild("Flotation")); for id, t in C.Tanks do t.Flotation = t.Flotation or Fl.Of(id) end end
+-- real gun limits and turret speeds (Squads.GunLimits, owner 16 Dec 2026): Elev / Depress, a casemate's arc each
+-- way (CasemateL / CasemateR; Casemate = the wider, for the code that only asks "is it a casemate"), Traverse
+do local GL = require(script.Parent:WaitForChild("GunLimits"))
+	for id, t in C.Tanks do local g = GL[id]
+		if g then
+			t.Elev, t.Depress = g[1], g[2]
+			if g[3] then t.CasemateL, t.CasemateR = g[3], g[4]; t.Casemate = math.max(g[3], g[4]) end
+			if g[5] then t.Traverse = g[5] end
+		end
+	end
 end
 return C

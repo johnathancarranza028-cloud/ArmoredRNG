@@ -122,10 +122,17 @@ local function setup()
 	holder.Parent = workspace
 	holder:SetAttribute("Status", "building")
 	local ok, res = pcall(Outskirts.Build, area, holder, uid, { Quality = (function()
-		-- (the player's graphics level: Automatic counts as fairly high)
+		-- (the player's graphics level: Automatic counts as fairly high - on a PC as full (owner, 10 Dec 2026: no
+		--  automatic lowering on PC; a level the player set by hand is still followed). Test switch FidOff_Outskirts:
+		--  Automatic counts as 0.85 again - it takes effect at the next build, on entering a front)
 		local ok, lvl = pcall(function() return UserSettings():GetService("UserGameSettings").SavedQualityLevel.Value end)
 		lvl = ok and lvl or 0
-		local q = (lvl == 0) and 0.85 or (0.35 + lvl * 0.065)
+		local pc = true
+		pcall(function() pc = not game:GetService("GuiService"):IsTenFootInterface() end)
+		local UIS = game:GetService("UserInputService")
+		if (UIS.TouchEnabled and not UIS.KeyboardEnabled) or workspace:GetAttribute("ForceMobile") or workspace:GetAttribute("ForceConsolePerf") then pc = false end
+		local auto = (pc and not workspace:GetAttribute("FidOff_Outskirts")) and 1 or 0.85
+		local q = (lvl == 0) and auto or (0.35 + lvl * 0.065)
 		local g = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("Garage")
 		if g and (g:GetAttribute("Detail") == "Low" or g:GetAttribute("Potato")) then q = math.min(q, 0.45) end
 		return q

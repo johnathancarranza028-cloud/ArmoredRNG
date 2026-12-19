@@ -1,3 +1,4 @@
+local SCN = require(script.Parent:WaitForChild("CutsceneThreads"))   -- (threads and tweens a skipped film must stop: see CutsceneThreads)
 --[[
 	COMET - "The Rhine". Wesel, late March 1945. 11th Armoured Division's new Comets cross the Rhine on a
 	Royal Engineers' Bailey pontoon bridge, under the drifting white of the smoke screen that hid the crossings.
@@ -214,11 +215,11 @@ return function(S, X)
 	S.focus(6, 4)
 	local w0 = CFrame.lookAt(at(-8, WY + 0.6, 8), at(-3.6, -0.9, 2))
 	S.camCF = w0
-	E.cranef({ w0.Position, at(-9, WY + 2.5, 12), at(-14, 4, 22) }, { at(-3.6, -0.9, 2), at(-1, -0.5, -8), at(0, 0, -30) }, 4.6, nil)
+	E.cranef({ w0.Position, at(-9, WY + 2.5, 12), at(-14, 4, 22) }, { at(-3.6, -0.9, 2), at(-1, -0.5, -8), at(0, 0, -30) }, 3.5, nil)
 	S.unblack(1.0)
-	K.card({ "THE RHINE AT WESEL", "Late March 1945" }, 3.6)
+	K.card({ "THE RHINE AT WESEL", "Late March 1945" }, 3.2)
 	E.rack(6, 40, 4, 60, 3)
-	S.wait(4.5)
+	S.wait(3.4)
 
 	-- 2. (4.5-10 s) at the ramp, by the yellow class sign: the Comet comes down and rolls out onto the deck
 	place(32, 5.5)
@@ -226,7 +227,7 @@ return function(S, X)
 	S.fov(44)
 	local stopR = E.watch(r0, A, Vector3.new(0, 1.8, -1))
 	local tR = 0
-	while tR < 5.5 do
+	while tR < 4.0 do
 		S.focus((A.Base.Position - r0).Magnitude, 6)
 		S.wait(0.05); tR += 0.05
 	end
@@ -240,13 +241,13 @@ return function(S, X)
 		local p = A.Base.Position
 		S.camCF = CFrame.lookAt(Vector3.new(O.X + 13, O.Y + WY + 1.3, p.Z + 5), p + Vector3.new(0, 1.6, -1))
 	end)
-	S.wait(2.2)
-	task.spawn(waterShell, Vector3.new(A.Base.Position.X - 7, O.Y + WY + 0.2, A.Base.Position.Z - 5))
+	S.wait(1.8)
+	SCN.spawn(waterShell, Vector3.new(A.Base.Position.X - 7, O.Y + WY + 0.2, A.Base.Position.Z - 5))
 	S.wait(1.4)
 	-- (the commander ducks; the turret swings round to the far bank, the column doesn't stop)
 	local _, travStop
 	if A.Turret then _, travStop = K.traverse(A, function() return (A.Base * CFrame.new(-12, 2.2, -60)).Position end, 0.45) end
-	S.wait(3.4)
+	S.wait(2.2)
 	ride()
 	if travStop then travStop() end
 	if A.Turret then A.Turret.Yaw = math.rad(-9); A.Turret.Pitch = 0.02; A.place() end
@@ -264,7 +265,7 @@ return function(S, X)
 	S.fov(52)
 	local stopP = E.watch(pc, A, Vector3.new(0, 1.8, 0))
 	local tP = 0
-	while tP < 7.5 do
+	while tP < 6.5 do
 		S.focus(math.max(5, (A.Base.Position - pc).Magnitude), 6)
 		S.wait(0.05); tP += 0.05
 	end
@@ -278,10 +279,10 @@ return function(S, X)
 	S.camCF = CFrame.lookAt(h0, at(0, 0, 0))
 	E.cranef({ h0, h1 }, { at(-4, 0, -10), at(0, 0, 10) }, 6, "linear")
 	E.look({ Brightness = 2.2, ExposureCompensation = 0.3 }, { Saturation = -0.12, Tint = Color3.fromRGB(252, 246, 236) }, 4)
-	S.wait(1.0)
-	K.card({ "11th Armoured Division.", "The Rhine to the Baltic in five weeks." }, 4)
-	S.wait(4.4)
-	S.black(1.0)
+	S.wait(0.6)
+	K.card({ "11th Armoured Division.", "The Rhine to the Baltic in five weeks." }, 3.0)
+	S.wait(3.2)
+	S.black(0.8)
 	K.silence()
 	S.wait(0.3)
 end
